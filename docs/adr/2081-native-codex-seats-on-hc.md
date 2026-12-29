@@ -56,3 +56,7 @@ read. The spec said the binary came from the install record but named no key for
 §17.6 item 1: init prints the approval run's command line and stops before the landing entries while the team's
 `[codex.hooks_sha256]` is missing or stale; a person runs it and init's rerun copies the trust and records the hash.
 Init does not open the session itself, which keeps the approval a person's act in their own terminal.
+
+## Amendment 6 (2026-12-29, Designer-Dan2x; fix-forward uxzklxzo#4)
+
+herdr-core §13 runtime's tools records the companion-tool hold as published in runtime c6d8c86e8: `codeteam-type-all` and `codeteam-continue` hold every Codex seat and never type into its approval or idle pane; an invalid `harness` value is isolated to its seat.

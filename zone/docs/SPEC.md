@@ -532,14 +532,17 @@ for that check in HEAD. See `zone/tests/test_codeteam_jin_receipts_passing.py`.
 
 ### Installer records in `dan.team.install`
 
-- `install_record(path=None, *, files) -> dict` reads the record that `codeteam install` writes (SPEC v5.5 §25). With no `path` it reads
+- `install_record(path=None, *, files, team=None) -> dict` reads the record that `codeteam install` writes (SPEC v5.5 §25). With no `path` it reads
   `DEFAULT_PATH = "~/.codeteam/install.toml"`, and `~` is expanded each time it is called; `path` may be a `str` or a `Path`.
-  The file is TOML with three tables: `[harness]` holds one boolean per harness (`claude_code = true|false`), `[branches]`
-  holds the strings `develop`, `candidate` and `main`, and `[mirror]` holds the string `remote`, the default mirror remote.
+  The file is TOML: `[harness]` holds one boolean per harness (`claude_code`, `codex`), `[branches]` holds the strings
+  `develop`, `candidate` and `main`, and `[codex]` holds `path` and `version` (herdr-core §17.2) and the table
+  `[codex.hooks_sha256]`, keyed by team (§17.6).
 - It returns `{"exists": bool, "harness": {name: bool}, "branches": {"develop": str, "candidate": str, "main": str},
-  "mirror_remote": str}`. `exists` is False when there is no file, so a caller can print "codeteam install has not been run".
-- `harness` always holds `claude_code`, False when missing; other boolean keys pass through. A missing or blank branch reads as
-  its own name; a missing or blank mirror remote reads `origin`.
+  "codex_path": str|None, "codex_version": str|None, "hooks_sha256": str|None}`. `exists` is False when there is no
+  file, so a caller can print "codeteam install has not been run".
+- `harness` always holds `claude_code` and `codex`, False when missing; other boolean keys pass through. A missing or
+  blank branch reads as its own name. `codex_path` and `codex_version` are None when missing; `hooks_sha256` is `team`'s
+  entry, None with no `team` or no entry.
 - A file that does not parse, a section that is not a table, or a value of the wrong type raises `ValueError` naming the file path.
 
 ### Team history through dan.wujiflow
@@ -1295,7 +1298,7 @@ zone `CODETEAM_ZONE`, else `.`) at the run's level: group `unit` is ccjin level 
 4. The rest run in one `ccjin run <ids>`.
 
 On an owns lane (its manifest `[[lanes]]` entry has `jin_checks`; the lane is the entry whose owns, joined with ':',
-equal `CODETEAM_OWNS`, else the one named `CODETEAM_SESSION`; an entry with `jin_checks` needs a `name` key, since the reader finds the lane by its owns, else by its name, and takes the lane's name from that key; a nameless entry, a `jin_checks` table and no `name`, prints one stderr line, `ccjin: lane with owns <owns> has jin_checks but no name`, and for its zone or the repo root refuses with exit 2 and no ccjin call: `test`, `test-one`, `covered`, `commit-record`, `test-status` with no args, and `job submit`'s proven reading, which leaves the job to `test`; any other DIR keeps the folder form; a session with no lane entry at all acts as for no lane, bar the orc zone below) whose DIR is the lane's zone (its `path`, default `.`,
+equal `CODETEAM_OWNS`, else the one named `CODETEAM_SESSION`; an entry with `jin_checks` needs a `name` key, since the reader finds the lane by its owns, else by its name, and takes the lane's name from that key; `sync_lanes` refuses an entry with `jin_checks` and no `name` (below), so no such lane reaches the reader; any other DIR keeps the folder form; a session with no lane entry at all acts as for no lane, bar the orc zone below) whose DIR is the lane's zone (its `path`, default `.`,
 which is also the default scope) or the repo root (`.`, `./`, the root's absolute path, or a `~` form of it, a leading `~` read as HOME), ccjin is given the ids `jin_checks` lists for the run's level (for group `integration`, its `jin_checks.zone` ids, else its `jin_checks.integration` ids), in full and in listed
 order, in place of `--level <level> <DIR>` and `<DIR>`. Any other DIR is read by what it is:
 - A DIR that is an existing file runs alone as one `ccjin run -- <command>`: a `test_*.py` or `*_test.py` file through pytest, another `.py` file by the interpreter (`ZONE_PYTHON`, else `/opt/homebrew/bin/python3`), a `.sh` file by bash; no status call and no type check, so no check whose covers reach the file runs whole. Exit 0 is 0, 1 is 1, any other 2; any other kind of file prints `test-one: <DIR>: a by-file run takes a .py or .sh file` and exits 2 with no ccjin call.
@@ -1304,7 +1307,7 @@ order, in place of `--level <level> <DIR>` and `<DIR>`. Any other DIR is read by
 - Only a missing DIR keeps the folder form, `--level <level> <DIR>`, and exits 8 when it selects no check at its level.
 
 A lane that lists no ids for the level prints
-`ccjin: lane <name> lists no <level> checks (jin_checks.<level>)`, exits 8 and makes no ccjin call; a nameless lane still exits 2.
+`ccjin: lane <name> lists no <level> checks (jin_checks.<level>)`, exits 8 and makes no ccjin call.
 The orchestrator session (CODETEAM_SESSION `orc`), when the manifest has a top-level `orchestrator_jin_checks` table, is
 the zone orc (SPEC-tatertot-stage5 §1 "An owns zone's check lists"): path `.`, owns `orchestrator_owns`, matched only
 after the owns and name matches, so a queued step carrying a lane's CODETEAM_OWNS still gets that lane. Its check lists
@@ -1325,7 +1328,7 @@ Each call prints `ccjin run <words>`, then one line per check. The exit is 0 onl
 count of `whole[key]` rises only after a `zone-tool test` on a folder DIR, whatever its filter words, whose whole call (step 4) ran a check (`"answered": false`). The type-check call and the `--failed` calls
 never count, so one test counts at most one whole run. A run answered wholly from receipts costs nothing. Submit answers
 with no job and no guard when `ccjin status` says every selected check is proven. That status runs to its end. When it does not prove every selected check, the job is queued, and the runner runs it, or job submit's fallback does when no runner is live. On an owns lane the selected checks are its ids for the level.
-A status selecting no check is not proven, nor is a nameless lane's zone or the repo root, nor a folder zone with no own checks at the level, nor a scope that is an existing file or a folder that is no zone (neither asks ccjin), so the job goes on and `zone-tool test` exits 8 (2 for a nameless lane; for a file or a folder that is no zone, the exit of its one ccjin run). The type-check guard
+A status selecting no check is not proven, nor a folder zone with no own checks at the level, nor a scope that is an existing file or a folder that is no zone (neither asks ccjin), so the job goes on and `zone-tool test` exits 8 (for a file or a folder that is no zone, the exit of its one ccjin run). The type-check guard
 (`ZONE_CHECK_CMD` / `make check`) and the whole-rerun lock do not apply: step 2's level-`unit` `command` checks and
 step 3's `--failed` run take their place.
 
@@ -1333,16 +1336,16 @@ step 3's `--failed` run take their place.
 - `zone-tool test-status` passes `ccjin status <args>` through: its exits 0 and 1 are kept, any other exit is 2; a ccjin that cannot start exits 2 with one line, `ccjin could not start: <error>`. With no args on a lane
   listing `jin_checks`, or the orc zone listing `orchestrator_jin_checks`, the args are every id it lists: unit, zone, integration, then validation, each once. A lane listing no id
   exits 2 with the line `ccjin: lane <name> lists no checks (jin_checks)` (the orc zone: `ccjin: the orc
-  zone lists no checks (orchestrator_jin_checks)`) and makes no ccjin call. On a nameless lane with no args it exits 2 with no ccjin call, the stderr line its one line; a session with no lane entry and no orc table runs a bare `ccjin status`.
+  zone lists no checks (orchestrator_jin_checks)`) and makes no ccjin call. a session with no lane entry and no orc table runs a bare `ccjin status`.
 - `zone-tool covered` reads `ccjin status --level unit <zone>` (on an owns lane, the lane's unit ids in its place; a lane listing no unit
-  checks prints one line and exits 2; a folder zone with no own unit checks prints `not covered: no unit check is proven on this exact code` and exits 1; a nameless lane with its zone or the repo root as DIR exits 2 after the stderr line): exit 0 when at least one check is proven and none is
+  checks prints one line and exits 2; a folder zone with no own unit checks prints `not covered: no unit check is proven on this exact code` and exits 1): exit 0 when at least one check is proven and none is
   failed, hung, broken, disputed or not available, else 1. Push-up's record door reads it unchanged.
 - `zone-tool commit-record <commit>` reads `ccjin proven <commit>`'s level-`unit` checks: any failed exits 1; at least
   one proven and none failed exits 0; none proven exits 2 with `none: no clean unit-group record at <sha>`. `--key`
   cannot narrow under ccjin; it is ignored, with one printed line.
   On a lane listing `jin_checks` (the orc zone, `orchestrator_jin_checks`), only the checks whose id is in
   its unit list count; a lane listing none exits 2 with `ccjin: lane <name> lists no unit checks (jin_checks.unit)`
-  (the orc zone: `ccjin: the orc zone lists no unit checks (orchestrator_jin_checks.unit)`). On a nameless lane it exits 2 with no ccjin call, the stderr line its one line.
+  (the orc zone: `ccjin: the orc zone lists no unit checks (orchestrator_jin_checks.unit)`).
 
 **Counting runs.** Each `ccjin run --json` that made or answered a check and did not exit 2 carries `saved.runs_made` and
 `saved.runs_answered` (SPEC-tatertot-stage5 4, 5.1 "Done when"). ccjin also appends one line to `~/.local/state/ccjin/savings.jsonl` for each `ccjin run` call that
