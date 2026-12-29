@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 from dan.manifest.seats import seat_name
 from dan.model.check_launch import check_launch
 from dan.model.errors import ProcessError
-from dan.model.validate_launch import validate_launch
 
 from .team_claude_child_launch import ClaudeChildLaunch
 
@@ -42,8 +41,7 @@ def _check(team, parent_seat, flags, env):
     if seat is None or seat.harness != "codex":
         raise ValueError(f"{parent_seat} is not a Codex seat of this team")
     routing = team.data.manifest.get("routing")
-    check_launch(seat.display, ["--print", *flags[1:]], env, {}, routing=routing)
-    validate_launch("claude", flags, env, parent=seat.harness, routing=routing)
+    check_launch(seat.display, flags, env, {}, routing=routing, parent=seat.harness)
     return seat
 
 
