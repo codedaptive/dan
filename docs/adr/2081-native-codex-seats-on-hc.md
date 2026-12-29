@@ -82,3 +82,8 @@ readers used `team/codex-home`, so every Codex launch after init refused with pr
 
 Runtime's tools: harness per seat (seat, else team, else `claude`), §17.2 per seat; the v1 launch side refuses or
 skips Codex seats by name and never starts them on Claude.
+
+## Amendment 11 (2026-12-29, Coord-loop #20370, Kong on ff-codex-start-record)
+
+§17.2 names the three folders: `-C` is the launch folder (a lane seat's worktree); `.thread.json` and the session
+directory are in the seat home; `CODEX_HOME` is the team's `codex-home`, not per seat.

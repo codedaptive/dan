@@ -64,8 +64,11 @@ The record of why is ADR 2011.
    orchestrator with the reason. The assignment does not move to another harness or model (rule 5 for every family).
 4c. **The reported model is checked** (Designer-Dan #20147, 1.x decision grok-reported-model-check: grok 2.0.31 with
    no model selected answered on `claude-sonnet-5-5`). The agy and grok drivers always pass the resolver's model
-   explicitly, and after the first turn read the model the CLI reports (grok's `modelUsage`, agy's equivalent). A
+   explicitly, and after the first turn read the model the CLI reports (grok's `modelUsage`, proven on `grok-4.7`). A
    family other than the selected one stops the assignment with a fault to the orchestrator; it is never a pass.
+   agy 1.6.5 reports no answering model, only an echo of the selected one: a matching echo is accepted as the
+   first-turn check, recorded as evidence kind `selection-echo`; a missing or different echo stops the assignment.
+   Once agy reports the answering model, the check moves to it (Designer-Dan #20315, 1.x decision agy-selection-echo).
 5. **An agy-only assignment stops; it never falls back.** When a seat or role needs agy and agy is missing, not
    executable, or ends with a non-zero exit, the assignment stops and Dan reports it to the orchestrator with the
    reason. It is not retried, and it does not move to another harness or model. Appendix C's rule 2 (fallback is a

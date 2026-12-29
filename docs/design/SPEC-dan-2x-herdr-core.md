@@ -1724,9 +1724,13 @@ unchanged by anything here.
   the Claude line: the Codex binary from the install record, `install.toml`'s `[codex] path` (an absolute path, never an alias or
   wrapper), with the version it was checked at in `[codex] version`; the table sits beside `[codex.hooks_sha256]`,
   and `[harness] codex` stays a boolean. 1.2's `[harness.codex]` table is not read,
-  `-C <seat folder> -p <checked profile snapshot> -m <model> -s danger-full-access -a never`, with the team's own
+  `-C <launch folder> -p <checked profile snapshot> -m <model> -s danger-full-access -a never`, with the team's own
   `CODEX_HOME` exported: `<team folder>/codex-home`, the one folder init writes (profiles, approval profile, plugin,
   agents, MCP servers) and every launch and reader uses (Kong #20200). The script is started under hc exactly as a Claude seat's is.
+  - **Which folder is which** (Coord-loop #20370). `-C` (and grok's `--cwd`) is the seat's launch folder, where
+    it works: a lane seat's worktree. The seat's `.thread.json` and session directory live in its seat home
+    (`workcrews/<lane>` for a lane seat), not in the launch folder. `CODEX_HOME` is neither: it is the team's
+    `<team folder>/codex-home`, shared by the team's Codex seats.
 - **The profile and policy** follow §33 step 1: the host policy `~/.codeteam/codex-launch-policy.toml`, the team's
   `config.toml` allowlist, the hashed read-only profile snapshot re-checked just before start, never a direct login or
   another provider. The policy file has the team config's shape, `model_provider` plus one
@@ -1900,7 +1904,7 @@ ADR 2083. Shared wording with Dan 1.x (Orc-Dan #65779).
 2. **Launch lines.** Written by `Team.write_launch_script` and started under hc as any seat:
    - agy: `<path> --model <model> --effort <effort> --add-dir <launch dir>...`, the model one of the eight agy models
      (SPEC-model-routing rule 1), effort from the resolver;
-   - grok: `<path> -m <model> --reasoning-effort <effort> --cwd <seat folder> --add-dir <launch dir>...
+   - grok: `<path> -m <model> --reasoning-effort <effort> --cwd <launch folder> --add-dir <launch dir>...
      --permission-mode default`, with Dan's walls given as `--allow`/`--deny` where the CLI supports them.
    - Never: agy's `--dangerously-skip-permissions`, grok's `--always-approve` or `--permission-mode
      bypassPermissions`. `validate_launch` refuses a line carrying any of them.

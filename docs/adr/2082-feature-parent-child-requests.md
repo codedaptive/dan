@@ -71,3 +71,8 @@ closed or withdrawn child exits 3 `transition-not-allowed`; a repeated edge exit
 §8 step 1 merged in approval order, which nothing ordered, so a consumer approved first could land before its
 producer. Now a feature's children in a batch are ordered producers first by their recorded dependencies; approval
 order governs only everything else.
+
+## Amendment 7 (2026-12-29, land #20257, Orc #20261)
+
+§17A item 9: a case-only duplicate child id answers exit 3 `id-clash`, not `record-exists` (5048ea8, creator #20096);
+exit 3 carries a `rule`, exit 4 `error: not-found`.

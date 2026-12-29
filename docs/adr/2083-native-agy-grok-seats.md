@@ -52,3 +52,8 @@ named fields are the only ones acted on, and `grok_build` is never one of them.
 SPEC-model-routing rule 4c and §17.9 item 2: agy and grok always get an explicit model, and the model the CLI reports
 after the first turn is checked; another family stops the assignment. Grok 2.0.31 with no model answered on a Claude
 model, outside Claude Code. Same rule as 1.x's grok-reported-model-check.
+
+## Amendment 8 (2026-12-29, Designer-Dan #20315)
+
+Rule 4c: agy 1.6.5 reports only a selection echo; a matching echo passes as evidence kind `selection-echo`, a missing
+or different one stops; the check moves to the answering model once agy reports it. Grok proven by `modelUsage`.

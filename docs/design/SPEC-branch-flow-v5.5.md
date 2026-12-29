@@ -1414,9 +1414,11 @@ feature cut after it lands. A set named before then finishes under §17 (Orc #19
    one child not withdrawn and every such child closed with no unmet dependency; a withdrawn producer never satisfies
    a consumer. A dependency found after the cut is added with `ccwko add-dependency B --depends-on A --at T --actor X
    [--evidence E]`, once, on a child not yet closed or withdrawn, with no recut. Verified on 5048ea8 (creator #20097): a
-   second cut of an existing child id (ids compared without case) exits 3, rule `record-exists`; a new dependency on a
+   second cut of an existing child id exits 3, rule `record-exists`; a cut whose id differs from an existing one only
+   in case (`CHILD` after `child`) exits 3, rule `id-clash` (creator #20096), and land treats both as a duplicate; a new dependency on a
    closed or withdrawn child exits 3, `transition-not-allowed`; repeating an existing edge, even after close or
-   withdrawal, exits 0 unchanged with nothing written, so Dan may retry it. ccwko does not show which producer
+   withdrawal, exits 0 unchanged with nothing written, so Dan may retry it. A refusal (exit 3) carries a `rule`; an absent order (exit 4) carries
+   `error: not-found` and no rule; land maps on the exit and that field, never on message text. ccwko does not show which producer
    revision a child ran against: Dan records it in the child's tool-check and join records, and gives it to ccwko as
    the affected-input key with each result and at `evaluate --order B --revision K [--revision-of NAME=K2]`, so a
    change to a non-producer leaves the child's results current (step 5). ccwko holds the records and answers; Dan does
