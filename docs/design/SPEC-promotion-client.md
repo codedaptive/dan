@@ -30,10 +30,15 @@ what the trial proves. The inventory it builds on is land's report at 045a36c79 
    - Land and runtime use only this interface (house rule 2). Land reaches it as `LandingPorts.promotion`, a field
      the program binds after the ports are built (house rule 3), as runtime's `RuntimePorts.git` is bound.
 2. **The real implementation** is `dan.adapters.ccwko.Ccwko`. It runs `ccwko evaluate --transition --parent
-   --revision --scope --policy <file> --results <file> --json`, adding `--order` and `--store` when supplied. Its
-   `record_result` calls `ccwko result` with the result's fields, repeated `--evidence` arguments and optional
-   `--supersedes`, adding `--store` when supplied. Shared's adapter supports both methods as of
-   `lwymnmyznknrsmmwytquvvrrwzklmwov`; land's switch remains §3.1's separate work. It parses the answer.
+   --revision --scope --policy <file> --results <file> --json`, adding `--order` and `--store` only when the caller
+   gives them (so without them no store is opened), and parses the answer. `record_result` runs `ccwko result` for
+   the order with the result's fields, repeated `--evidence` arguments and optional `--supersedes`, adding `--store`
+   when supplied; success returns `None`. Shared's adapter supports both methods as of
+   `lwymnmyznknrsmmwytquvvrrwzklmwov`; land's switch remains §3.1's separate work.
+   - Unknown orders and a missing store raise `PolicyFault` with outcome `exit 4` and `exit 5`; a refused result
+     keeps ccwko's rule as its outcome.
+   - The fake (`FakePolicy`) keeps accepted results per store and order and picks fixture answers by exact request and
+     stored history; it never judges promotion itself. Both run the shared promotion contract suite (house rule 6).
    - Exit 0 with `"ok": true` is an `Evaluation`.
    - Anything else raises `PolicyFault`, naming the outcome (`bad-policy`, `transition-unknown`, `bad-results`, a
      missing binary, unreadable JSON, or `io-error` when the client cannot write or read its temporary policy and

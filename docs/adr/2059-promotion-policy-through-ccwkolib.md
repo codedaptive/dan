@@ -90,3 +90,10 @@ the joined revision, the squash and the published tip. A squash or tip covering 
 (from `Wuji-Request` trailers) and is eligible only when every covered order is. Land adds `record_result` beside
 the JSONL append and switches site by site after the shadow run agrees; the JSONL file retires when no site writes it.
 Open gaps: docs-seat squashes, hotfixes and squashes without a `Wuji-Request` trailer have no order and keep JSONL.
+
+## Amendment 10 (2026-12-29, Designer-Dan2x; lwymnmyz#12, oootswtz#1, Orc-Dan2x #20442)
+
+Closes amendment 8's "not yet joined": shared's wuji-evidence-ccwko lands in lwymnmyz with `record_result`, the
+optional `order`/`store` on `evaluate` and `Evaluation.state`, as §1 item 1 promised. §1 item 2 now states the real
+adapter's `--order`/`--store` forwarding, `ccwko result`, the exit 4/5 faults and the fake's rule. Recording through
+ccwko stays switched site by site (§3.1, amendment 9).

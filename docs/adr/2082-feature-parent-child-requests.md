@@ -76,3 +76,10 @@ order governs only everything else.
 
 §17A item 9: a case-only duplicate child id answers exit 3 `id-clash`, not `record-exists` (5048ea8, creator #20096);
 exit 3 carries a `rule`, exit 4 `error: not-found`.
+
+## Amendment 8 (2026-12-29, Designer-Dan2x, Designer-Dan #20636, creator #66428)
+
+§17A item 2 mirrors Dan 1.2 §17 step 5 (ADR 0293 am7): before a consumer's join or rebase, a producer tip its zone
+no longer contains is replaced by the zone's current tip, only the consumer's patch is replayed, equivalence is
+checked, rule-19 results are kept, and a real leftover conflict goes to the coordinator with no recut. Why: the
+install-record layer's false conflicts in ccwko.py came from replaying a rewritten producer's old commits.
