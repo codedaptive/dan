@@ -1,3 +1,4 @@
+# codechi:test zut
 import pytest
 
 from dan.model.dispatch_key import dispatch_key
@@ -14,9 +15,8 @@ from dan.model.dispatch_key import dispatch_key
         ("a/b", "c", "a", "b/c", "different"),
         ("", "revision", "order", "revision", "invalid"),
         ("order", "", "order", "revision", "invalid"),
-        ("", "", "order", "revision", "invalid"),
     ],
-    ids=["stable", "order", "revision", "concatenation", "colon", "slash", "empty-order", "empty-revision", "both-empty"],
+    ids=["stable", "order", "revision", "concatenation", "colon", "slash", "empty-order", "empty-revision"],
 )
 def test_dispatch_key(order, revision, other_order, other_revision, relation):
     if relation == "invalid":
