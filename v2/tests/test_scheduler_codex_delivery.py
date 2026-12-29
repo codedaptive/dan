@@ -159,6 +159,35 @@ def test_deliver_codex_first_mail_after_command(scenario, command):
     assert not rt.ports.proc.processes
 
 
+@pytest.mark.parametrize("harness,thread,expected", [
+    pytest.param("codex", False, "waking", id="fresh-codex"),
+    pytest.param("claude_code", False, "non-ride", id="claude"),
+    pytest.param("codex", True, "non-ride", id="threaded-codex"),
+])
+def test_tick_waking_mail_beyond_bundle_cap(scenario, tmp_path, harness, thread, expected):
+    team, herdr, store, rt = scenario
+    rt.seat_harness = seat_harness_stand_in({"a": harness})
+    team.state["a"].pop("sid")
+    if thread:
+        swt = tmp_path / "seat" / "worktree"
+        rt.files.ensure_folder(team.dir / "launch")
+        rt.files.write(team.dir / "launch" / "a.sh", f"export {env_name('CODETEAM_SWT')}={quote(str(swt))}\n")
+        rt.files.ensure_folder(swt.parent / "ledger")
+        rt.files.write(swt.parent / "ledger" / "ctx-state.thread.json", thread_record_stand_in("T"))
+        rt.ports.proc.programs[CODEX] = lambda request: (0, Result(0))
+    rides = [store.add("general", "Orc", "NOTE", "Coord-a", "a", f"Ride {i}",
+                       ride=True, flags=FLAG_NO_WAKE) for i in range(11)]
+    quiet = [store.add("general", "Orc", "NOTE", "Coord-a", "a", f"Quiet {i}",
+                       flags=FLAG_NO_WAKE) for i in range(11)]
+    waking = store.add("general", "Orc", "REQUEST", "Coord-a", "a", "Waking mail")
+    rt.tick()
+    delivered = [mid for mid in rides + quiet + [waking] if store.get(mid)["state"] == "delivered"]
+    assert delivered == ([waking] if expected == "waking" else quiet[:10])
+    if expected == "waking":
+        assert len(herdr.typed) == 1
+        assert "Waking mail" in herdr.typed[0][1]
+
+
 def test_tick_codex_first_mail_no_turn_holds(scenario):
     team, herdr, store, rt = scenario
     rt.seat_harness = seat_harness_stand_in({"a": "codex"})
