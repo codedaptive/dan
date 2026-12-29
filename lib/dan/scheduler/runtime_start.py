@@ -56,10 +56,11 @@ def _can_start(rt, s, st, fresh, resume_sid, run_ended):
     return True
 
 
-def _claim_start(rt, key, fresh, seat):
+def _claim_start(rt, key, fresh, seat, harness="claude"):
     record = fresh.setdefault(key, {})
     mail = []
-    if getattr(rt.team, "mail_in_first_prompt", True) and not seat and not record.get("refresh_mids"):
+    if (harness != "codex" and getattr(rt.team, "mail_in_first_prompt", True) and not seat
+            and not record.get("refresh_mids")):
         mail = [m for m in rt.store.pending(key) if m["kind"] != RUNTIME][:BUNDLE_MAX]
     starting_at = rt.clock.now()
     claim = record | {"starting_at": starting_at, "startup_mids": [m["id"] for m in mail],
@@ -124,7 +125,7 @@ def start(self, s: Session, st, resume=False, reason="mail") -> bool:
         resume_sid = st.get(s.key, {}).get("sid") if resume and not seat else None
         if not _can_start(self, s, st, fresh, resume_sid, had_run):
             return False
-        starting_at, mail = _claim_start(self, s.key, fresh, seat)
+        starting_at, mail = _claim_start(self, s.key, fresh, seat, getattr(s, "harness", "claude"))
         first = {"first_prompt": f"/seat-resume {seat}"} if seat else {}
         script, sid = self.team.write_launch_script(
             s, resume_sid=resume_sid, mail=self.message_text(s, mail) if mail else None, **first)

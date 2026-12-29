@@ -25,4 +25,4 @@ bin/codeteam-continue reads plain, draft and PROMPT off this package (through da
 bin/codeteam-type-all reads exit_dialog, agent_view and draft.
 """
 
-KIND = "logic"
+KIND = "pure"

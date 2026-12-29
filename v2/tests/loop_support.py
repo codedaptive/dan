@@ -323,6 +323,7 @@ def make_runtime(team, log=print, herdr=None, store=None, transport=None, clock=
     from dan.scheduler.team_seat_record import TeamSeatRecord
     from dan.seat.terminals_transport import TerminalsTransport
     from dan.fakes.net import FakeNet
+    from dan.testing.scheduler_codex import FakeCodexScreen
 
     panes = herdr or FakePanes(clock or loop.clock)
     terminals = terminals or FakeTerminals()
@@ -339,7 +340,8 @@ def make_runtime(team, log=print, herdr=None, store=None, transport=None, clock=
         ports = replace(ports, clock=clock)
     if isinstance(getattr(team, "dir", None), Path):
         ports.files.ensure_folder(team.dir)
-    return Runtime(team, ports, log, hc_core=FakeHcCore() if hc_core is None else hc_core)
+    return Runtime(team, ports, log, hc_core=FakeHcCore() if hc_core is None else hc_core,
+                   codex_screen=FakeCodexScreen)
 
 
 def deck_inputs():

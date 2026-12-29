@@ -12,14 +12,21 @@ def write_launch_script(self, s: Session, resume_sid=None, mail=None, first_prom
     (a [codeteam] prompt) goes at the end of the first prompt, so a session started for mail
     takes it in its first turn. `first_prompt`, on a fresh start, is the whole first prompt instead
     (a lane ended by clear mode starts on `/seat-resume <key>`). `resume_sid` resumes only when its transcript is
-    under the launch cwd; otherwise the start is fresh."""
+    under the launch cwd; otherwise the start is fresh. A Codex seat instead resumes the thread its thread record
+    names, and its prompt carries no mail."""
     target, exports, flags, refusal = launch_line(self, s, resume_sid, self.ports.clock.new_sid)
     if refusal:
         raise refusal
+    if isinstance(flags, tuple):
+        command, resumed = flags, flags[1] == "resume"
+        sid = flags[2] if resumed else self.ports.clock.new_sid()
+        mail = None
+    else:
+        command, resumed, sid = [target.claude_bin, *flags], flags[-2] == "--resume", flags[-1]
     cwd, display = target.cwd, target.display
     ledger = target.session_dir / "ledger"
     tail = f"\n\nMail waiting for you:\n{mail}" if mail else ""
-    if flags[-2] == "--resume":
+    if resumed:
         first_prompt = ("codeteam v2 restarted you. Carry on with the work in progress; "
                         "new messages arrive as prompts that begin with [codeteam]." + tail)
     elif not first_prompt:
@@ -31,10 +38,10 @@ def write_launch_script(self, s: Session, resume_sid=None, mail=None, first_prom
              "[ \"$(cat .claude/.gitignore 2>/dev/null | tr -d '[:space:]')\" = '*' ] && rm -f .claude/settings.local.json",
              f"mkdir -p {shlex.quote(str(target.session_dir / 'scratchpad'))} {shlex.quote(str(ledger / 'memory/auto'))}"]
     lines += [_export_line(name, value) for name, value in exports]
-    lines.append("exec " + " ".join(shlex.quote(x) for x in [target.claude_bin, *flags, first_prompt]))
+    lines.append("exec " + " ".join(shlex.quote(x) for x in [*command, first_prompt]))
     path = self.dir / "launch" / f"{s.key}.sh"
     self.ports.files.write_text(path, "\n".join(lines) + "\n", mode=0o755)
-    return path, flags[-1]
+    return path, sid
 
 
 def _export_line(name, value):
