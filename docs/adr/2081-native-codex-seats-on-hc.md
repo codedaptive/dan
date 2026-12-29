@@ -31,3 +31,16 @@ marketplace table and `features`/`agents`; a refused launch never falls back to 
 prompt carries no mail, which waits for `.thread.json` (this replaces the first text, which sent first-prompt mail as
 for Claude). §17.8 separates what is verified from the pilot's findings and states how hooks, paths and approvals stay
 enforced.
+
+## Amendment 2 (2026-12-28, Coord-loop #18890, loop-codex-inventory.md)
+
+§17.4 adds: an unknown screen holds mail on a Codex seat; transcript-reading features use `read_codex_turn` or are off
+and named for Codex; stop and halt use Codex's own exit and interrupt; handoffs are written by the seat through the
+verb, with hook equivalents through the map.
+
+## Amendment 3 (2026-12-28, runtime #18962 via Orc-Dan2x #18968)
+
+§17.6 writes out the trust steps instead of citing 1.x §33 step 11: init runs the approval, runtime copies only the
+plugin's hook-trust tables and `[tui]` plus project trust, runtime hashes the highest installed plugin version's
+`hooks/hooks.json`, and shared's writer records it per team under `[codex.hooks_sha256]` because `install.toml` is
+host-wide. Hooks writes `.thread.json`; loop reads it.

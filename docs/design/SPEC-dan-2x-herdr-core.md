@@ -114,8 +114,9 @@ Not yet seen: Codex in a real turn; behaviour with a team's number of agents; An
   its conversation, as in 1.x.
 - **Permission prompts.** `blocked` says an agent is waiting. Dan still decides and presses the keys.
 - **Mail.** The mail store, routing, holds and the record of what was delivered are Dan's. hc only carries the text.
-- **Walls for harnesses other than Claude Code.** The zone guard is a Claude Code hook. A Codex or Antigravity
-  agent's diff is checked against the walls at the gate.
+- **Walls for harnesses other than Claude Code.** A Codex seat runs the zone guard through the team plugin's hook map,
+  with the changed-paths check before a join behind it (§17.5, §17.8). An Antigravity agent's diff is checked against
+  the walls at the gate.
 - **Limits.** How many agents and helpers run at once.
 - **Transcript reading** for tokens, models and cost.
 
@@ -1744,6 +1745,21 @@ unchanged by anything here.
   Claude transcript: the first-prompt answer, the context check, the handoff check, cost and quota (§33 steps 9-10).
 - **Approval prompts** are Codex's pane views, read by Screen readers for Codex (§33 step 7's patterns). Dan decides
   and presses keys as for Claude.
+- **An unknown screen holds mail on a Codex seat** (loop inventory 3b). Until Codex's detectors are proven, any
+  screen the readers do not recognise holds delivery, so mail is never typed into a Codex approval or trust prompt.
+  A Claude seat keeps today's rule.
+- **Features that read a transcript** (API-error retry, model switch, idle refresh, redelivery, the dead-helper check)
+  read Codex's rollout through `read_codex_turn` (loop inventory 4b-4d). One with no Codex form yet is off for Codex
+  seats and named in the seat's run record, never run against a Claude path.
+- **Loop commands on a Codex seat** (Coord-loop #18893, from §33 step 7): the context refresh types a bare `/compact`
+  into the pane, and state returns from the handoff and a queued resume line; `/seat-resume` and Dan's other slash
+  commands go as mail naming the steps' file ("Do the steps of <file>"). The idle `/clear`, the model switch and the
+  API-retry screen line are off for Codex seats, each with one log line, until this section names an equivalent;
+  quota and API errors come from the rollout (§33 step 9).
+- **Stop and halt** use Codex's own exit (`/exit`, then its confirm view if any) and its interrupt in place of
+  Claude's exit dialog, both confirmed on the first demonstration (loop inventory 7a-7b).
+- **Handoffs** on a Codex seat are written by the seat through the handoff verb; the Stop and SessionStart hook
+  equivalents come through `codex-map.json` (loop inventory 6b).
 
 ### 17.5 Hooks, walls and MCP
 
@@ -1754,10 +1770,29 @@ unchanged by anything here.
 
 ### 17.6 Trust
 
-- Init runs §33 step 11's approval once per team: it copies the hook trust into the team's `config.toml`, records
-  `hooks_sha256` in `install.toml`, and approves the team's project paths alongside the launch folders and team root
-  (§15.10, F4). Normal trust decisions stay; the trust-bypass flag is never used. A trust prompt at launch is a
-  refusal to fix, not a key to press.
+Dan 1.x's §33 step 11, written out for 2.x (runtime #18962). There is no installer; init does it.
+
+1. **The approval run.** Once per team, and again whenever the installed plugin's hooks change, a person approves the
+   plugin's hooks in one Codex session that init opens in the team's `CODEX_HOME` with the approval profile. Codex
+   records hook trust only from its own prompt; Dan never presses it and never uses `--dangerously-bypass-hook-trust`.
+2. **The copy** (runtime, `init`): from that approval profile's bytes, init copies into the team's
+   `$CODEX_HOME/config.toml` only:
+   - the hook-trust tables `[hooks.state."ccdan@dan-<team>:…"]` for this team's plugin;
+   - `[tui]`, when present.
+   It also writes, with a TOML parser, one `[projects."<path>"]` table holding only `trust_level = "trusted"` for each
+   seat folder, the team root and each launch folder (with §15.10's F4 approval). It refuses a team config holding
+   another key under `[hooks]`, or a copy that would change any other setting.
+3. **The hash** (runtime computes; written through shared's `install.toml` writer): the sha256 of
+   `$CODEX_HOME/plugins/…/ccdan@dan-<team>/<version>/hooks/hooks.json`, taken from the highest numeric installed plugin
+   version, computed in the same run as the copy. Because `install.toml` is host-wide (pilot G7), it is kept per team:
+   `[codex.hooks_sha256]` with the team name as key. The writer creates the record and its parent when needed and keeps
+   every other key.
+4. **The launch check** hashes the same file again before each Codex start. A mismatch, or no hash for the team,
+   refuses the launch with one fault line, `codex-trust-stale`, naming the approval step. A seat never starts into a
+   trust prompt.
+5. **A trust prompt in a seat's pane anyway** is never answered by loop: one fault line, `codex-trust-prompt`, and the
+   seat's mail is held (§17.4).
+6. **`.thread.json`** is written by hooks (`codex-thread.py` on SessionStart, ADR 0244); loop only reads it.
 
 ### 17.7 Demonstration and trial
 
