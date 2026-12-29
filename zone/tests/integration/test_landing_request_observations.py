@@ -1,0 +1,85 @@
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from dan.landing.approval.storage import save_approval
+from dan.landing.folders.setup import ensure_ccwuji_repo
+from dan.landing.folders.zone_push_command import cmd_zone_push
+from dan.landing.landing.change import cmd_land_change
+from dan.landing.landing.verdict import cmd_land_verdict
+from dan.testing.landing_folders import exit_code, joined
+from test_land_zone_push import zone_push_case
+from test_landing_backout_record import _batch, _git
+
+
+@pytest.mark.parametrize("outcome", ["landed", "published", "failed"])
+def test_landing_request_observation(tmp_path, monkeypatch, outcome):
+    ports, team, repo, folder, waiting, _ = _batch(tmp_path, monkeypatch, 0, jin=False)
+    waiting.unlink()
+    _git(repo, "config", "codeteam.publishPush", "false")
+    team.m["local_only"] = True
+    team.local_only = True
+    base = _git(repo, "rev-parse", "main")
+    _git(repo, "checkout", "-b", "source")
+    (repo / "A").write_text("changed content\n")
+    _git(repo, "add", "A")
+    _git(repo, "commit", "-m", "request work\n\nWuji-Request: rwt-work")
+    source = _git(repo, "rev-parse", "HEAD")
+    tree = _git(repo, "rev-parse", "HEAD^{tree}")
+    change = "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+    squash = _git(repo, "commit-tree", tree, "-p", base, "-m",
+                  f"zone squash\n\nWuji-Change-Id: {change}\nWuji-Zone: A\nWuji-Squash-Of: {source}")
+    _git(repo, "update-ref", "refs/wuji/squash/A", squash)
+    ensure_ccwuji_repo(ports, team)
+    save_approval(ports, team, "A", squash, "review", None)
+    team.save_wo({"wo": "work", "zone": "A", "workspace": "rwt-work", "joined": "then"})
+    record_path = team.wo_file("work").with_suffix(".retired.json")
+    team.wo_file("work").rename(record_path)
+
+    cmd_land_change(ports, team, SimpleNamespace(change=change))
+    landed = _git(repo, "rev-parse", "refs/heads/integration")
+    assert landed != base
+    assert _git(repo, "rev-parse", "refs/heads/main") == base
+    assert "published" not in json.loads(record_path.read_text())
+    if outcome == "landed":
+        return
+
+    verdict = "pass" if outcome == "published" else "fail"
+    failures = None
+    if outcome == "failed":
+        rec = json.loads(waiting.read_text())
+        rec["g7_failures"] = [{"step": "tests A", "check": None, "tests": ["A:1 broken"]}]
+        waiting.write_text(json.dumps(rec))
+        failures = ["A:1 broken"]
+    cmd_land_verdict(ports, team, SimpleNamespace(change=None, verdict=verdict, failure=failures))
+    record = json.loads(record_path.read_text())
+    if outcome == "published":
+        target = _git(repo, "rev-parse", "refs/heads/main")
+        assert target == landed
+        assert record["published"]["commit"] == target
+        assert record["published"]["change_id"] == change
+        assert record["published"]["time"]
+        assert record["published"]["read_back"] == "local"
+    else:
+        assert _git(repo, "rev-parse", "refs/heads/main") == base
+        assert "published" not in record
+        assert "landed_commit" not in record and "landed_at" not in record
+        assert all(record["failure"][key] for key in ("step", "reason", "evidence"))
+
+
+@pytest.mark.parametrize("case", ["read-back-mismatch"])
+def test_zone_push_pending_observation(zone_push_case, capsys, case):
+    c = zone_push_case
+    tip, retired = joined(c, capsys)
+    c.team.log({"zit": "zone/app", "commit": tip, "tip": tip, "passed": True})
+    hook = c.remote / "hooks/post-receive"
+    hook.write_text('#!/bin/sh\nwhile read old new ref; do git update-ref "$ref" "${new}^"; done\n')
+    hook.chmod(0o755)
+
+    assert exit_code(cmd_zone_push, c.ports, c.team, SimpleNamespace(zone="app")) == 7
+    assert not retired.exists()
+    record = json.loads(c.team.wo_file("APP").read_text())
+    assert record["joined"]
+    assert record["push_pending"]["commit"] == tip
+    assert "published" not in record
