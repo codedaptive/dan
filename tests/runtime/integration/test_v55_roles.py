@@ -119,22 +119,32 @@ def test_kong_files_only_own_findings(lab_roles):
     assert "File your own code finding" in rows and "FIX-FORWARD:" not in rows
 
 
-@pytest.mark.parametrize("approval,review,lab", [
-    ("kong", "fix-forward", False),
-    ("scripted", "send-back", False),
-    ("scripted", "fix-forward", True),
+@pytest.mark.parametrize("approval,review", [
+    pytest.param("scripted", "fix-forward", id="scripted"),
+    pytest.param("kong", "send-back", id="kong-send-back"),
+    pytest.param("kong", "fix-forward", id="kong-fix-forward"),
 ])
-def test_zone_squash_findings(lab_roles, approval, review, lab):
-    t = lab_roles.team(lab)
-    t.m["land"].update(v55=True, approval=approval)
-    t.m["review"] = review
-    text = lab_roles.cl.land_role_values(t)["zone_kong_review"]
-    assert "landing tool files each `FIX-FORWARD:` line of the squash message at publish" in text
-    assert "one line each, at column 0" in text
-    assert "`FIX-FORWARD: <file:line> sev <1-3> (<zone>) <kind>: <what>`" in text
-    assert "spec, architecture, boundary, layer, security, test, comment, convention or other" in text
-    assert ("Kong" in text) == (approval == "kong")
-    assert "send-back" not in text and "in his approval" not in text
+@pytest.mark.parametrize("jin", [0, 2], ids=["default", "jin"])
+def test_zone_request_review_instructions(runtime_session, seat_role_team, approval, review, jin):
+    seat_role_team.m["land"].update(approval=approval, jin=jin)
+    seat_role_team.m["review"] = review
+    seat_role_team.mirror_remote = "none"
+    values = runtime_session.common_values(seat_role_team)
+    values.update(runtime_session.ccjin_values(seat_role_team, {"path": "lib/app"}, values["ccjin"]))
+    values.update(dict.fromkeys(("lane", "coord", "job", "cwd", "walls", "guide", "ledger", "lane_channel"), "fixture"))
+    template = Path(__file__).resolve().parents[3] / "roles" / "zone-v55.md"
+    text = runtime_session.render(template.read_text(), values)
+    brief = text.split("## Your leads' commands", 1)[1].split("\n## ", 1)[0]
+    after_plan = brief.split(f"{values['plan_check']} <wo>", 1)[1]
+    assert "change-reviewer" in after_plan
+    assert "spec-guard-check" in after_plan
+    assert "FIX-FORWARD: <file:line> sev <1-3> (<zone>) <kind>: <what>" not in text
+    if jin == 0:
+        assert "make zone-test-one" in brief
+    else:
+        assert "ccjin prove --level zut --plan" in brief
+        assert "ccjin show" in brief
+        assert "ccjin prove --level zut" in brief
 
 
 @pytest.mark.parametrize("remote,expected", [
