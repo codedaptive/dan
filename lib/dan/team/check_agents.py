@@ -17,7 +17,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dan.manifest.seat_harness import seat_harness
-from dan.model.errors import FileError, TextError
+from dan.model.errors import FileError, ManifestError, TextError
 from dan.model.records import TranscriptRecord
 from dan.model.scheduler import READY, START_GRACE_S
 from dan.policy.agent_check_action import agent_check_action
@@ -25,6 +25,7 @@ from dan.policy.allowed_agents import allowed_agents
 from dan.policy.resume_cancelled import resume_cancelled
 from dan.team.agent_check_alert import agent_check_alert
 from dan.team.agent_check_resume import agent_check_resume
+from dan.team.agent_claude_source import agent_claude_source
 from dan.team.clear_wake import clear_wake
 from dan.team.codex_crew_agents import codex_crew_agents
 from dan.team.resume_turn import end_resume_turn, waits_resume_turn
@@ -45,8 +46,7 @@ def _read_records(files, path) -> list[TranscriptRecord]:
     return [row for row in decoded(files.lines(path, errors="replace")) if isinstance(row, dict)]
 
 
-def _expected(files, rt, s, codex: bool) -> list[str]:
-    path = session_agent_file(rt.team, s)
+def _expected(files, path, codex: bool) -> list[str]:
     if path is None:
         return []
     try:
@@ -54,7 +54,7 @@ def _expected(files, rt, s, codex: bool) -> list[str]:
     except OSError:
         return []
     if codex:
-        return allowed_agents(text)
+        return [n for n in allowed_agents(text) if not agent_claude_source(files, path.parent / f"{n}.md")]
     return [n for n in allowed_agents(text) if files.exists(path.parent / f"{n}.md")]
 
 
@@ -87,10 +87,16 @@ def _listed(files, rt, s, rec: dict, now: float, grace_s: float) -> set[str] | N
 
 def _check(files, turn, rt, s, st: dict, now: float, grace_s: float) -> None:
     rec = st[s.key]
-    codex = seat_harness(rt.team.data.manifest, s.key) == "codex"
+    path = session_agent_file(rt.team, s)
+    try:
+        codex = seat_harness(rt.team.data.manifest, s.key) == "codex"
+    except ManifestError as e:
+        rt.log(f"agent check {s.display}: {type(e).__name__}: {e}")
+        _settle(rec)
+        return
     if codex and not rt.team.data.manifest.get("claude_source"):
         rec["agents_unchecked"] = rec["starting_at"]
-    expected = _expected(files, rt, s, codex)
+    expected = _expected(files, path, codex)
     if not expected:
         _settle(rec)
         return
@@ -99,6 +105,11 @@ def _check(files, turn, rt, s, st: dict, now: float, grace_s: float) -> None:
         return
     if codex:
         rt.log(f"agent check {s.display}: has {', '.join(sorted(listed))}")
+    _act(files, turn, rt, s, st, listed, expected, now)
+
+
+def _act(files, turn, rt, s, st: dict, listed: set[str], expected: list[str], now: float) -> None:
+    rec = st[s.key]
     missing = [n for n in expected if n not in listed]
     action = agent_check_action(rec, missing)
     if action == "ok":

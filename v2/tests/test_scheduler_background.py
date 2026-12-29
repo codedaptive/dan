@@ -9,6 +9,7 @@ from unittest.mock import patch
 from dan.scheduler.runtime import Runtime
 from dan.testing import scheduler as loop
 from dan.testing.scheduler import FakeStore
+from dan.testing.scheduler_codex import seat_harness_stand_in
 
 from loop_support import (
     NOW,
@@ -37,7 +38,9 @@ def test_idle_stop_spares_moved_background_work(tmp_path):
     rt = SimpleNamespace(herdr=SimpleNamespace(agent_prompt=lambda agent, text: prompts.append(text),
                                                 agent_identity=lambda agent: dict(ident)),
                          log=lambda message: None, screen_hold=lambda *args, **kwargs: False,
-                         transcript=lambda rec: transcript, clock=loop.clock, ports=loop_screen(), files=loop.files)
+                         transcript=lambda rec: transcript, clock=loop.clock, ports=loop_screen(), files=loop.files,
+                         seat_harness=seat_harness_stand_in({"a": "claude_code"}),
+                         team=SimpleNamespace(data=SimpleNamespace(manifest={})))
     session = SimpleNamespace(key="a", agent="agent-a", display="Nagatha", kind="staff")
     rec = {"status": "idle", "starting_at": NOW - 100, "identity": dict(ident)}
     st = {"a": rec}

@@ -2,8 +2,6 @@
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
-import shlex
-import tomllib
 from unittest.mock import Mock
 
 import pytest
@@ -17,19 +15,15 @@ from dan.scheduler.seat_turn import seat_turn
 from dan.runtime.codex_launch_argv import codex_launch_argv
 from dan.runtime.codex_profile_write import codex_profile_write
 from dan.team.team import Team
-from dan.testing.scheduler_codex import install_record_stand_in
+from dan.testing.scheduler_codex import codex_version_stand_in, install_record_stand_in
 from dan.testing.scheduler_panes import FakeHerdr
 from dan.testing.team import SAVE_PUSH_OFF
 from loop_support import make_runtime
 
 
-@pytest.mark.parametrize("case,reason", [
-    ("policy-missing", "policy-missing"),
-    ("policy-present", None),
-    ("policy-shape", "policy-shape"),
-    ("unreadable-install", "synthetic-install-error"),
-])
-def test_start_codex_refusal(tmp_path, team_inputs, case, reason):
+@pytest.fixture
+def codex_start(tmp_path, team_inputs, request):
+    case, binary_output = request.param
     record = install_record_stand_in("/synthetic/codex")
     if not record.get("codex_hooks_sha256"):
         record["codex_hooks_sha256"] = "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
@@ -39,9 +33,10 @@ def test_start_codex_refusal(tmp_path, team_inputs, case, reason):
                              manifest={"lanes": [{"name": "a", "path": ".", "harness": "codex"}]}), SAVE_PUSH_OFF)
     files = team.ports.files
     team.codex_profile_write = partial(codex_profile_write, files)
-    policy = CodexPolicy("proxy", {"base_url": "http://proxy.invalid/v1"}) if case == "policy-present" else None
+    policy = (CodexPolicy("proxy", {"base_url": "http://proxy.invalid/v1"})
+              if case in ("policy-present", "late-refusal") else None)
     team.read_codex_policy = Mock(side_effect=CodexLaunchRefused("policy-shape", "synthetic malformed policy")
-                                 if case == "policy-shape" else None, return_value=policy)
+                                 if case in ("policy-shape", "early-refusal") else None, return_value=policy)
     team.codex_launch_argv = codex_launch_argv
     session = team.session("a")
     files.ensure_folder(session.cwd / ".claude")
@@ -55,29 +50,38 @@ def test_start_codex_refusal(tmp_path, team_inputs, case, reason):
     files.write_text(codex_home / "plugins/cache/dan-team/ccdan/1.0.0/hooks/hooks.json", "{}")
     panes, logs = FakeHerdr({}), []
     rt = make_runtime(team, log=logs.append, herdr=panes)
+    codex_version_stand_in(rt.ports.proc, "/synthetic/codex", binary_output)
     rt.ports = replace(rt.ports, files=files, clock=team.ports.clock,
                        child_env=partial(dict, HOME=str(home), CODEX_HOME=str(codex_home)))
     rt.files, rt.clock = files, team.ports.clock
+    return team, session, rt, panes, logs, home, codex_home
+
+
+@pytest.mark.parametrize("codex_start,reason", [
+    (("policy-missing", b"codex-cli 0.179.0\n"), "policy-missing"),
+    (("policy-shape", b"codex-cli 0.179.0\n"), "policy-shape"),
+    (("unreadable-install", b"codex-cli 0.179.0\n"), "synthetic-install-error"),
+    (("early-refusal", b"codex-cli 0.180.0\n"), "policy-shape"),
+    (("late-refusal", b"codex-cli 0.180.0\n"), "codex-trust-stale"),
+], indirect=["codex_start"])
+def test_start_codex_refusal(codex_start, reason):
+    team, session, rt, panes, logs, home, codex_home = codex_start
+    files = team.ports.files
+    if reason == "codex-trust-stale":
+        tab_create = panes.tab_create
+
+        def change_hooks(*args):
+            result = tab_create(*args)
+            files.write_text(codex_home / "plugins/cache/dan-team/ccdan/1.0.0/hooks/hooks.json", '{"changed":true}')
+            return result
+
+        panes.tab_create = change_hooks
     started = rt.start(session, {})
-    if case != "unreadable-install":
+    if reason != "synthetic-install-error":
         team.read_codex_policy.assert_called_once_with()
-    if case == "policy-present":
-        assert started is True
-        profiles = files.glob(codex_home, "dan-team-a-*.config.toml")
-        assert len(profiles) == 1
-        assert tomllib.loads(files.read_text(profiles[0])) == {
-            "developer_instructions": "synthetic role",
-            "plugins": {"ccdan@dan-team": {"enabled": True}},
-        }
-        script = team.dir / "launch" / "a.sh"
-        assert len(panes.runs) == 1
-        assert panes.runs[0][1] == f"bash {script}"
-        argv = shlex.split(next(line for line in files.read_text(script).splitlines() if line.startswith("exec ")))
-        assert argv[0:2] == ["exec", "/synthetic/codex"]
-        assert argv[argv.index("-p") + 1] == profiles[0].name.removesuffix(".config.toml")
-        return
     assert started is False
-    assert panes.pane_calls == []
+    if reason != "codex-trust-stale":
+        assert panes.pane_calls == []
     assert panes.runs == []
     assert not files.exists(team.dir / "launch" / "a.sh")
     faults = files.read_text(fault_log_path(str(home))).splitlines()

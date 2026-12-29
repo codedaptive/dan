@@ -1,4 +1,4 @@
-"""A Codex seat that must not start."""
+"""A seat that must not start."""
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from .runtime import Runtime
 
 
-def refuse_codex_launch(rt: Runtime, s: Session, rec: dict, reason: str) -> None:
+def refuse_codex_launch(rt: Runtime, s: Session, rec: dict, reason: str, what: str = "Codex launch") -> None:
     """Record the fault and log the refusal, once for as long as `rec` holds the same reason."""
     if rec.get("codex_launch_refused") == reason:
         return
@@ -22,5 +22,5 @@ def refuse_codex_launch(rt: Runtime, s: Session, rec: dict, reason: str) -> None
     record_seat_fault(
         rt.files, rt.clock, fault_log_path(home) if home else None, reason=reason, folder=str(s.cwd), log=rt.log,
         who=s.display, orchestrator=loop_seat_name(rt.team.data.manifest, "orchestrator"), send=orc_send(rt))
-    rt.log(f"{s.display}: not started; Codex launch refused ({reason})")
+    rt.log(f"{s.display}: not started; {what} refused ({reason})")
     rec["codex_launch_refused"] = reason

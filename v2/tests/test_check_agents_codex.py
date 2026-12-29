@@ -20,6 +20,8 @@ from test_check_agents import AGENT_TEXT, ALLOWED, FakeRuntime, session
         pytest.param("absent", False, False, 1, True, "", False, id="reviewer_absent"),
         pytest.param("incomplete", False, True, 1, True, "", False, id="reviewer_missing_instructions"),
         pytest.param("absent", True, True, 1, True, "", False, id="markdown_does_not_count"),
+        pytest.param("absent_claude", True, False, 0, True, "", False, id="claude_markdown_without_toml"),
+        pytest.param("absent_openai", True, False, 1, True, "", False, id="openai_markdown_without_toml"),
         pytest.param("valid", False, False, 0, False, "", False, id="no_claude_source"),
         pytest.param("valid", False, False, 0, True, "fault", False, id="home_unset"),
         pytest.param("valid", False, False, 0, True, "repeat", False, id="home_unset_repeat"),
@@ -51,8 +53,10 @@ def test_check_agents(reviewer, all_markdown, override, note_count, has_source, 
     files.write_text(roles / "zone-coordinator.md", AGENT_TEXT)
     for agent in ALLOWED:
         if all_markdown:
-            files.write_text(roles / f"{agent}.md", f"---\nname: {agent}\ndescription: Crew agent\n---\nWork.\n")
-        if agent == "change-reviewer" and reviewer == "absent":
+            model = {"absent_claude": "claude-sonnet-4-5", "absent_openai": "gpt-5.4"}.get(reviewer)
+            frontmatter_model = f"model: {model}\n" if agent == "change-reviewer" and model else ""
+            files.write_text(roles / f"{agent}.md", f"---\nname: {agent}\ndescription: Crew agent\n{frontmatter_model}---\nWork.\n")
+        if agent == "change-reviewer" and reviewer.startswith("absent"):
             continue
         text = fixture.replace('name = "toy_helper"', f'name = "{agent}"')
         if agent == "change-reviewer" and reviewer == "incomplete":
@@ -82,7 +86,8 @@ def test_check_agents(reviewer, all_markdown, override, note_count, has_source, 
         assert "codex_home_refused" not in st["a"]
     if has_source:
         assert (
-            "agent check Coord-a: has change-reviewer, request-lead, test-runner" if not note_count
+            "agent check Coord-a: has change-reviewer, request-lead, test-runner"
+            if not note_count and reviewer != "absent_claude"
             else "agent check Coord-a: has request-lead, test-runner"
         ) in rt.logs
         assert "agents_unchecked" not in st["a"]

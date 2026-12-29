@@ -3,8 +3,10 @@ from dan.model.scheduler import READY
 from dan.model.team import Session
 from dan.policy.real_mail import real_mail
 
+from .codex_pane_transport import CodexPaneTransport
 from .own_paste_enter import own_paste_enter
 from .recover_codex_enter import recover_codex_enter
+from .runtime_stop import OWN_EXIT, retry_exit
 from .screen_for_seat import screen_for_seat
 from .trust_prompt_held import trust_prompt_held
 
@@ -75,8 +77,12 @@ def _draft(self, s, rec, typed, alert_min, mail_waits):
                           f"({int(mins)} min). Send or clear it and the mail follows.")
 
 
-def _send_own_paste(self, s, rec, shown, draft, typed, own_paste):
+def _send_own_paste(self, s, rec, shown, draft, typed, own_paste, own_exit):
     """The draft still counted as unsent after any Enter sent to the loop's own text, and the hold that Enter leaves."""
+    if own_exit:
+        if own_paste == "mail":
+            retry_exit(self, s, rec)
+        return None, OWN_EXIT
     if shown and not draft and recover_codex_enter(self, s, rec, draft):
         return typed, "pending Enter resolved" if own_paste == "mail" else None
     pending = "enter_pending" in rec
@@ -95,16 +101,19 @@ def _input_hold(self, s, st, rec, text, view, listed, leave_view, own_paste):
         return mail[0]
 
     draft = screen_for_seat(self, s).draft(text) if text else None
-    typed = draft if getattr(self.team, "typing_guard", True) else None
+    own_exit = CodexPaneTransport.exit_pending(rec, draft)
+    typed = draft if getattr(self.team, "typing_guard", True) and not own_exit else None
     if draft == "":
         rec.pop("sent_text", None)
     alert_min = getattr(self.team, "draft_alert_min", 10)
     _view(self, s, st, rec, text, view, leave_view, draft, alert_min, mail_waits)
-    entered = None
-    if not view and not listed:
-        typed, entered = _send_own_paste(self, s, rec, text, draft, typed, own_paste)
+    hold = "agent view" if view else "task list" if listed else None
+    if not hold:
+        typed, hold = _send_own_paste(self, s, rec, text, draft, typed, own_paste, own_exit)
+        if typed:
+            hold = "typing"
     _draft(self, s, rec, typed, alert_min, mail_waits)
-    return "agent view" if view else "task list" if listed else "typing" if typed else entered
+    return hold
 
 
 def screen_hold(self, s: Session, st, esc_ok=False, leave_view=False, own_paste="key") -> str | None:

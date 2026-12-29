@@ -1,116 +1,154 @@
 """Runtime.stop: /exit to a session, only when its process is the one its start recorded."""
-from dan.model.errors import HerdrError
+from dan.manifest.seats import loop_seat_name
+from dan.model.errors import HerdrError, Refused
 from dan.model.scheduler import READY
 from dan.model.team import Session
+from dan.paths.fault_log import fault_log_path
+from dan.team.record_seat_fault import record_seat_fault
 
 from .background_tasks import background_tasks
+from .codex_pane_transport import CodexPaneTransport
+from .codex_seat import codex_seat
 from .constants import STOP_RETRY_MAX_S, STOP_RETRY_S
 from .identity_refused import identity_refused
+from .orc_send import orc_send
 from .runtime_confirm_exit import BG_HOLD_S
+from .screen_for_seat import screen_for_seat
 
+OWN_EXIT = "own exit"
 _STOP_FIELDS = ("stopping_at", "exit_confirmed", "stop_reason")
 
 
-def stop(self, s: Session, st, reason="asked"):
-    """/exit, unless someone is typing into it, it stands at a permission prompt, or its pane
-    shows a subagent's view (where /exit would reach that agent, not the session): then False, and no /exit is
-    sent (the walk back to main is deliver's); a permission prompt past its wait is answered No by that same
-    screen_hold read. With the keyboard in the background-tasks list it sends Esc back to the input box only when
-    the session's recorded herdr status is idle or done (Esc would interrupt a turn), otherwise no key; either way
-    False. plan passes over a lane recorded in a subagent's view or with a draft until the tick clears the record
-    (its screen read, or the session no longer running).
-    The loop's own unsent delivery in its input box gets Enter from a forced stop (reason "asked") and the /exit
-    follows; any other reason leaves it unsent, held as "typing" (screen_hold's own_paste, SPEC-v2-idle 1.2).
-    While it shows Claude's "Background work is running" question, stop sends no /exit. A forced stop
-    (reason "asked": sleep --force, down, halt) on a session whose stop is not already answered records itself
-    as a pending asked stop before the screen read, so screen_hold has confirm_exit answer "1. Exit and stop
-    tasks": True when that answer was given (stopping_at kept, exit_confirmed True), False when
-    confirm_exit gave it up (stopping_at None). When confirm_exit's own read does not show the dialog that
-    screen_hold's read showed, nothing is answered and no /exit stands behind the pending record: the stop
-    fields go back as they were, that is logged, and it is False, the dialog left for a person. Any other
-    hold, a screen read that raises, or an /exit herdr refuses puts the stop fields back as they were too.
-    Every other reason meets the dialog with False, and screen_hold answers it Stay through confirm_exit when
-    its stop is pending.
-    reason: "asked" stops background work too; "sleep", "idle", "swap" and "agents" (the missing-agent check's
-    resume) leave a session whose background work runs (see confirm_exit). Those four first check for that
-    work and send no key at all while its hold (bg_until) runs or its transcript shows a background task
-    started since it started and not yet ended: then False, and a task seen sets the hold to BG_HOLD_S, since
-    an /exit there opens Claude's "Background work is running" dialog.
-    An /exit sent to a lane for "idle" marks it clean_on_exit: once herdr shows it gone, the tick runs zone-clean
-    in its zone folder (clean_idle_lane).
-    Before all of that, for every reason: a session whose process is not the one this start recorded (its pid
-    and birth token, identity_refused) gets no key at all, Esc included, its unknown owner recorded; False.
-    Each such refusal backs the next try off (stop_retry_at, STOP_RETRY_S doubling per refusal up to
-    STOP_RETRY_MAX_S); until then "sleep", "idle", "swap" and "agents" return False at once, with no herdr call
-    and no log line. A forced stop ("asked") always runs the check."""
-    rec = st.setdefault(s.key, {})
+def _can_stop(self, s, rec, reason):
     rec.pop("stop_screen_hold", None)
-    if reason in ("sleep", "idle", "swap", "agents") and (rec.get("stop_retry_at") or 0) > self.clock.now():
+    unasked = reason in ("sleep", "idle", "swap", "agents")
+    episode = _refusal_episode(rec)
+    transport_due = episode["retry_at"] if episode else 0
+    if unasked and max(rec.get("stop_retry_at") or 0, transport_due) > self.clock.now():
         return False
-    if identity_refused(self, s, rec):
+    refused = identity_refused(self, s, rec)
+    if refused:
         rec["stop_refusals"] = (rec.get("stop_refusals") or 0) + 1
-        rec["stop_retry_at"] = self.clock.now() + min(STOP_RETRY_S * 2 ** (rec["stop_refusals"] - 1), STOP_RETRY_MAX_S)
+        rec["stop_retry_at"] = self.clock.now() + _retry_delay(rec["stop_refusals"])
+    if transport_due > self.clock.now():
+        rec["stop_retry_at"] = max(rec.get("stop_retry_at") or 0, transport_due)
+    if refused:
         return False
-    if reason in ("sleep", "idle", "swap", "agents") and _background_held(self, s, st):
+    return not (unasked and _background_held(self, s, rec))
+
+
+def retry_exit(self, s: Session, rec: dict) -> None:
+    pending = rec["exit_pending"]
+    if not pending["pane"] or pending["retry_at"] > self.clock.now() or not codex_seat(self, s.key):
+        return
+    if _can_stop(self, s, rec, pending["reason"]):
+        _send_exit(self, s, rec, pending["reason"], None, pending["pane"])
+
+
+def stop(self, s: Session, st, reason="asked") -> bool:
+    """Send /exit only to this start's process and only when the screen allows it."""
+    rec = st.setdefault(s.key, {})
+    if not _can_stop(self, s, rec, reason):
         return False
-    saved = _force(self, st, s) if reason == "asked" else None
+    saved = _force(self, rec) if reason == "asked" else None
     try:
-        hold = self.screen_hold(s, st, esc_ok=st.get(s.key, {}).get("status") in READY,
-                                own_paste="key" if reason == "asked" else None)
+        hold = self.screen_hold(s, st, esc_ok=rec.get("status") in READY, own_paste="key" if reason == "asked" else None)
     except Exception:
-        _restore(st, s, saved)
+        _restore(rec, saved)
         raise
     if hold == "exit dialog" and saved is not None:
-        rec = st[s.key]
         if rec.get("stopping_at") and rec.get("exit_confirmed"):
             return True
         rec["stop_screen_hold"] = hold
         if rec.get("stopping_at"):
-            _restore(st, s, saved)
+            _restore(rec, saved)
             self.log(f"stop {s.display}: its exit question went before it was answered; left for a person")
         return False
-    if hold:
+    if hold and hold != OWN_EXIT:
         rec["stop_screen_hold"] = hold
-        _restore(st, s, saved)
+        _restore(rec, saved)
+        return False
+    pane = rec["exit_pending"]["pane"] if hold == OWN_EXIT else None
+    return _send_exit(self, s, rec, reason, saved, pane)
+
+
+def _send_exit(self, s, rec, reason, saved, pane):
+    """pane holds this start's typed /exit that still needs its Enter; None when /exit is still to be sent."""
+    codex = codex_seat(self, s.key)
+    ready = CodexPaneTransport.exit_ready if pane else CodexPaneTransport.composer_ready
+    if codex and not ready(screen_for_seat(self, s), self.screen(s)):
+        _restore(rec, saved)
         return False
     try:
-        self.herdr.agent_prompt(s.agent, "/exit")
-        rec = st.setdefault(s.key, {})
-        rec.update({"stopping_at": self.clock.now(), "exit_confirmed": False, "stop_reason": reason})
-        if reason == "idle" and s.kind == "lane":
-            rec["clean_on_exit"] = True
-        self.log(f"stop {s.display} (/exit, {reason})")
-        return True
-    except HerdrError as e:
-        _restore(st, s, saved)
-        self.log(f"stop {s.display}: {e}")
+        if codex:
+            CodexPaneTransport(herdr=self.herdr, clock=self.clock).send_exit(s.agent, pane)
+        else:
+            self.herdr.agent_prompt(s.agent, "/exit")
+    except (HerdrError, Refused) as e:
+        _restore(rec, saved)
+        _herdr_refused(self, s, rec, reason, e)
         return False
+    if rec.pop("stop_refused", None):
+        rec["stop_retry_at"] = None
+    rec.pop("exit_pending", None)
+    rec.update({"stopping_at": self.clock.now(), "exit_confirmed": False, "stop_reason": reason})
+    if reason == "idle" and s.kind == "lane":
+        rec["clean_on_exit"] = True
+    self.log(f"stop {s.display} (/exit, {reason})")
+    return True
 
 
-def _force(self, st, s):
-    """Records a pending asked stop and returns the stop fields it replaced, exactly as present; None (nothing
-    recorded) when the session's stop is already answered (a dialog already answered is not answered again)."""
-    prior = st.get(s.key, {})
-    if prior.get("stopping_at") and prior.get("exit_confirmed"):
+def _refusal_episode(rec):
+    episode = rec.get("stop_refused")
+    return episode if episode and episode["start"] == rec.get("starting_at") else None
+
+
+def _herdr_refused(self, s, rec, reason, error):
+    episode = _refusal_episode(rec)
+    first = not episode
+    if first:
+        episode = rec["stop_refused"] = {"start": rec.get("starting_at"), "delays": 0, "retry_at": 0}
+    retry_at = 0
+    if reason != "asked":
+        episode["delays"] += 1
+        retry_at = self.clock.now() + _retry_delay(episode["delays"])
+        episode["retry_at"] = rec["stop_retry_at"] = retry_at
+    if isinstance(error, CodexPaneTransport.EnterRefused):
+        rec["exit_pending"] = {"pane": error.pane, "start": rec.get("starting_at"),
+                               "reason": reason, "retry_at": retry_at}
+    if not first:
+        return
+    self.log(f"stop {s.display}: {error}")
+    home = self.ports.child_env().get("HOME")
+    record_seat_fault(
+        self.files, self.clock, fault_log_path(home) if home else None, reason="stop-refused", folder=str(s.cwd),
+        log=self.log, who=s.display, orchestrator=loop_seat_name(self.team.data.manifest, "orchestrator"),
+        send=orc_send(self))
+
+
+def _retry_delay(refusals):
+    return min(STOP_RETRY_S * 2 ** (refusals - 1), STOP_RETRY_MAX_S)
+
+
+def _force(self, rec):
+    """Save the fields replaced by an asked stop unless its dialog was already answered."""
+    if rec.get("stopping_at") and rec.get("exit_confirmed"):
         return None
-    rec = st.setdefault(s.key, {})
     saved = {k: rec[k] for k in _STOP_FIELDS if k in rec}
     rec.update({"stopping_at": self.clock.now(), "exit_confirmed": False, "stop_reason": "asked"})
     return saved
 
 
-def _restore(st, s, saved):
+def _restore(rec, saved):
     """Puts the stop fields back as _force found them; absent ones stay absent (saved None: nothing forced)."""
     if saved is None:
         return
-    rec = st[s.key]
     for k in _STOP_FIELDS:
         rec.pop(k, None)
     rec.update(saved)
 
 
-def _background_held(self, s, st):
-    rec = st.setdefault(s.key, {})
+def _background_held(self, s, rec):
     if (rec.get("bg_until") or 0) > self.clock.now():
         self.log(f"stop {s.display} skipped: held for its background work")
         return True

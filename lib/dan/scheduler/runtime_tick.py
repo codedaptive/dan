@@ -18,6 +18,7 @@ from .constants import GATHER_S, WARM_S
 from .exited_idle_lanes import exited_idle_lanes
 from .first_mail_ride import first_mail_ride
 from .last_turn_end import last_turn_end
+from .native_held import native_held
 from .pending_request import pending_request
 from .plan import plan
 from .recover_unknown_owner import recover_unknown_owner
@@ -157,6 +158,7 @@ def tick(self):
     sessions = {s.key: s for s in self.team.sessions()}
     held = {k for k in sessions if getattr(self.team, "held", lambda _k: False)(k)}
     held |= unstaffed_lanes(self, sessions, status, st, now)
+    held |= native_held(self, sessions, status, st, turn_ends)
     capture_identity(self, sessions, status, st, now)
     recover_unknown_owner(self, sessions, status, st, now)
     # A lane ended for idleness (Runtime.stop's mark) gets its zone folder cleaned once herdr shows it gone, once.

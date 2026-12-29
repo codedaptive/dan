@@ -23,6 +23,7 @@ ERROR_THREAD = "01a2a4be-3bbf-7680-92a8-edc94e06fcaa"
 @pytest.mark.parametrize("pane,hold", [
     pytest.param("typed-enter-swallowed.txt", "typing", id="typed"),
     pytest.param("hook-trust-prompt.txt", "trust prompt", id="trust"),
+    pytest.param("folder-trust-prompt.txt", "trust prompt", id="folder-trust"),
 ])
 def test_screen_hold_codex(scenario, pane, hold):
     team, herdr, store, rt = scenario
@@ -63,6 +64,7 @@ def test_screen_hold_codex(scenario, pane, hold):
     pytest.param("typed-enter-swallowed.txt", id="typed"),
     pytest.param("permission-prompt.txt", id="permission"),
     pytest.param("hook-trust-prompt.txt", id="trust"),
+    pytest.param("folder-trust-prompt.txt", id="folder-trust"),
 ])
 def test_deliver_codex_held(scenario, pane):
     team, herdr, store, rt = scenario

@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+from dan.model.errors import ManifestError
 from dan.team.session_agent_file import session_agent_file
 
 TEAM_JSON = {"lanes": {"a": {"workdir": "/w/lanes/a"}}}
@@ -36,6 +37,18 @@ def test_session_agent_file(team_inputs, cfg, key, kind, expected, check_calls):
     assert actual == expected
     if check_calls:
         target.assert_called_once_with(TEAM_JSON, "a")
+
+
+def test_session_agent_file_manifest_error(team_inputs):
+    faults = []
+    _, _, ports = team_inputs(Path("/w"), manifest={"lane_coder": "zone-coordinator"}, log=faults.append)
+    team = SimpleNamespace(ports=ports, cfg={}, team_json=lambda: TEAM_JSON)
+    with patch("dan.team.session_agent_file.seat_harness", side_effect=ManifestError("unsupported harness: grok")):
+        assert session_agent_file(team, session("a", "lane")) is None
+    assert len(faults) == 1
+    assert "Coord-a" in faults[0]
+    assert "fault" in faults[0].lower()
+    assert "unsupported harness: grok" in faults[0]
 
 
 @pytest.mark.parametrize("missing", ["ports", "team_json"])

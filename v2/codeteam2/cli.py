@@ -2,6 +2,7 @@
 (dan/cli/__init__.py)."""
 import argparse
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 from functools import partial
@@ -32,7 +33,18 @@ from dan.cli.retry_forwards import retry_forwards
 from dan.paths.new_stored_names import NEW_STORED
 
 
-def main(argv=None):
+def _helper(a, environ, proc):
+    from codeteam2.command_ports import command_ports
+    from codeteam2.helper_command import helper_command
+    ports = command_ports()
+    status = helper_command(replace(ports, env=ports.env if environ is None else environ, proc=proc or ports.proc),
+                            a.seat, a.agent, a.prompt)
+    if status and environ is None and proc is None:
+        sys.exit(status)
+    return status
+
+
+def main(argv=None, *, environ=None, proc=None):
     args = sys.argv[1:] if argv is None else list(argv)
     if args[:1] == ["deck"]:
         from codeteam2.deck_app import main as deck
@@ -41,7 +53,6 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     def p(name, description=None):
-        # A verb given a description also gets a help line on its manifest; the others carry none.
         sp = sub.add_parser(name, description=description)
         sp.add_argument("manifest", help="the team's manifest file" if description else None)
         return sp
@@ -94,7 +105,14 @@ def main(argv=None):
     sp = p("unhalt"); sp.add_argument("targets", nargs="*")
     p("ensure-loop", "Start herdr's server and the loop if the team is up and they are not.")
     sp = p("drop"); sp.add_argument("ids", nargs="+"); sp.add_argument("--note", default="")
+    sp = sub.add_parser("helper", description="Start a Codex seat's helper: a Claude model runs as claude -p, "
+                                              "an OpenAI model is left to spawn_agent.")
+    sp.add_argument("seat", help="the Codex seat asking for the helper")
+    sp.add_argument("agent", help="the agent's name: its TOML file in $CODEX_HOME/agents")
+    sp.add_argument("prompt", help="the task for the helper")
     a = ap.parse_args(args)
+    if a.cmd == "helper":
+        return _helper(a, environ, proc)
     from dan.program.session import prepare_session_environment
     prepare_session_environment(ssh=a.cmd in {"run", "up", "launch"})
     from codeteam2.program import open_team as Team, open_runtime as Runtime

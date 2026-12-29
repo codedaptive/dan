@@ -2,11 +2,17 @@ import re
 
 from .plain import bare
 
-CHOICE = re.compile(r"› \d+\. ")
+DIALOGS = (
+    ("Hooks need review", re.compile(r"› \d+\. ")),
+    ("Folder access", re.compile(r"Trust this folder\?(?: |$)|› 1\. Trust and continue$")),
+)
 
 
 def codex_trust_prompt(text: str) -> bool:
-    """True when the pane shows Codex's Hooks need review dialog with its choices."""
+    """True when the pane shows Codex's Hooks need review dialog with its choices, or its Folder access
+    dialog with the trust question or the Trust and continue row."""
     lines = [bare(line) for line in text.splitlines()]
-    titles = [i for i, line in enumerate(lines) if line == "Hooks need review"]
-    return bool(titles) and any(CHOICE.match(line) for line in lines[titles[0] + 1:])
+    return any(
+        title in lines and any(row.match(line) for line in lines[lines.index(title) + 1:])
+        for title, row in DIALOGS
+    )

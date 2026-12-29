@@ -46,6 +46,7 @@ FIXTURES = Path(__file__).parent / "fixtures" / "codex" / "panes"
     ),
     pytest.param("status-dialog.txt", (None, None, None, None, False, None, False), id="status-dialog"),
     pytest.param("hook-trust-prompt.txt", (None, None, None, None, True, None, False), id="hook-trust-prompt"),
+    pytest.param("folder-trust-prompt.txt", (None, None, None, None, True, None, False), id="folder-trust-prompt"),
     pytest.param("compact-typed.txt", (None, None, None, None, False, "/compact", False), id="compact-typed"),
     pytest.param(
         "typed-enter-swallowed.txt",

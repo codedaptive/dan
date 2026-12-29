@@ -2,6 +2,7 @@ import json
 from collections.abc import Callable, Mapping
 
 from dan.model.errors import HerdrError
+from dan.model.process import Result
 
 
 def thread_record_stand_in(thread_id: str, source: str = "startup") -> str:
@@ -28,6 +29,10 @@ def install_record_stand_in(codex_path: str | None = None) -> dict:
         record["harness"]["codex"] = True
         record["harness_bin"]["codex"] = {"path": codex_path, "version": "0.179.0"}
     return record
+
+
+def codex_version_stand_in(proc, path: str, output: bytes) -> None:
+    proc.programs[path] = lambda request: (0, Result(0, output))
 
 
 def with_typing(panes, clock):

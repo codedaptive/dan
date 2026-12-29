@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dan.manifest.seats import loop_seat_name
+from dan.model.harness import Harness
 from dan.model.mail import RUNTIME
 from dan.model.team import Session
 from dan.paths.fault_log import fault_log_path
@@ -12,7 +13,6 @@ from .codex_bin import codex_bin
 from .codex_launch_thread import codex_launch_thread
 from .codex_pane_transport import CodexPaneTransport
 from .codex_queue_transport import CodexQueueTransport
-from .codex_seat import codex_seat
 from .codex_seat_text import codex_seat_text
 from .orc_send import orc_send
 from .wakes import wakes
@@ -29,7 +29,10 @@ def _oldest_typable(rec: dict, msgs: list) -> list:
 
 
 def seat_transport(rt: Runtime, s: Session, rec: dict, msgs: list) -> tuple[Transport | None, list, str, bool]:
-    if not codex_seat(rt, s.key):
+    harness = rt.seat_harness(rt.team.data.manifest, s.key)
+    if harness in (Harness.AGY, Harness.GROK):
+        return CodexPaneTransport(herdr=rt.herdr, clock=rt.clock), msgs, rt.message_text(s, msgs), False
+    if harness != Harness.CODEX:
         return rt.transport, msgs, rt.message_text(s, msgs), False
     ctx, thread, first_due = codex_launch_thread(rt, s.key, rec)
     if first_due:

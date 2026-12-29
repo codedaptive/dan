@@ -8,6 +8,7 @@ from unittest.mock import patch
 import pytest
 from dan.scheduler.runtime import Runtime
 from dan.testing import scheduler as loop
+from dan.testing.scheduler_codex import seat_harness_stand_in
 
 from loop_support import NOW, loop_screen
 
@@ -59,11 +60,13 @@ def test_stop_background_work(tmp_path, reason, task, completed, prior, hold, ex
         records.append(record)
     loop.write(transcript, "".join(json.dumps(record) + "\n" for record in records))
     prompts = []
-    ident = {"pid": 4100, "birth": "1000"}         # the process this start recorded, still in its pane
+    ident = {"pid": 4100, "birth": "1000"}
     rt = SimpleNamespace(herdr=SimpleNamespace(agent_prompt=lambda agent, text: prompts.append(text),
                                                agent_identity=lambda agent: dict(ident)),
                          log=lambda message: None, screen_hold=lambda *args, **kwargs: False,
-                         transcript=lambda rec: transcript)
+                         transcript=lambda rec: transcript,
+                         seat_harness=seat_harness_stand_in({"a": "claude_code"}),
+                         team=SimpleNamespace(data=SimpleNamespace(manifest={})))
     session = SimpleNamespace(key="a", agent="agent-a", display="Coord-a")
     rec = {"status": "idle", "starting_at": NOW - 100, "identity": dict(ident)}
     if hold:

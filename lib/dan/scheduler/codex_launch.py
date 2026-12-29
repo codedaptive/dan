@@ -13,6 +13,7 @@ from dan.team.team_seat_model import seat_model
 from .codex_bin import codex_bin
 from .codex_plugin_root import codex_plugin_root
 from .codex_thread_id import codex_thread_id
+from .codex_version import codex_version
 from .prepare_point import launch_context
 from .refuse_codex_launch import refuse_codex_launch
 
@@ -20,14 +21,24 @@ if TYPE_CHECKING:
     from .runtime import Runtime
 
 
+def _version_fault(rt: Runtime, codex: str, recorded: str) -> str | None:
+    binary = codex_version(rt.ports.proc, codex)
+    if binary == recorded:
+        return None
+    return ("codex-version-unreadable" if binary is None
+            else f"codex-version-mismatch: binary {binary}, record {recorded}")
+
+
 def codex_launch(rt: Runtime, s: Session, rec: dict) -> dict | None:
     """Write the seat profile and return write_launch_script's Codex arguments plus the profile's path under
-    "profile" (verify_codex_launch takes it out), or None when the seat must not start."""
+    "profile" and the version fault's reason or None under "version_fault" (verify_codex_launch takes both out),
+    or None when the seat must not start."""
     record = rt.team.settings.install_record
     codex = codex_bin(record)
     if codex is None:
         return refuse_codex_launch(
             rt, s, rec, str(record) if isinstance(record, Exception) else "codex-binary-unrecorded")
+    version_fault = _version_fault(rt, codex, record["harness_bin"]["codex"]["version"])
     ctx = launch_context(rt.files, rt.team.dir / "launch" / f"{s.key}.sh")
     child_env = rt.ports.child_env()
     merged = ctx | child_env | dict(rt.team.seat_env(s)["exports"])
@@ -56,4 +67,5 @@ def codex_launch(rt: Runtime, s: Session, rec: dict) -> dict | None:
     thread = codex_thread_id(rt.files, ctx, s.key)
     argv = rt.team.codex_launch_argv(codex, str(target.cwd), profile.name.removesuffix(".config.toml"), selection,
                                      thread)
-    return {"exec_argv": argv, "thread_id": thread, "codex_home": str(home), "profile": profile}
+    return {"exec_argv": argv, "thread_id": thread, "codex_home": str(home), "profile": profile,
+            "version_fault": version_fault}

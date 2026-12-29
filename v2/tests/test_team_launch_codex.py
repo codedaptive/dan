@@ -21,7 +21,7 @@ from dan.runtime.codex_launch_argv import codex_launch_argv
 from dan.runtime.codex_profile_write import codex_profile_write
 from dan.team.team import Team
 from dan.testing.scheduler import FakeStore
-from dan.testing.scheduler_codex import install_record_stand_in, thread_record_stand_in
+from dan.testing.scheduler_codex import codex_version_stand_in, install_record_stand_in, thread_record_stand_in
 from dan.testing.scheduler_panes import FakeHerdr
 from dan.testing.team import SAVE_PUSH_OFF
 from loop_support import make_runtime
@@ -101,6 +101,7 @@ def test_runtime_start_launch_and_mail(tmp_path, team_inputs, harness, thread, c
     team.codex_launch_argv = Mock(return_value=["/synthetic/codex", "synthetic-argv"])
     panes, store = FakeHerdr({}), FakeStore()
     rt = make_runtime(team, log=lambda _: None, herdr=panes, store=store)
+    codex_version_stand_in(rt.ports.proc, "/synthetic/codex", b"codex-cli 0.179.0\n")
     rt.ports = replace(rt.ports, files=files, clock=team.ports.clock,
                        child_env=partial(dict, HOME=str(home), FIXTURE_API_KEY="synthetic-secret-value"))
     rt.files, rt.clock = files, team.ports.clock
