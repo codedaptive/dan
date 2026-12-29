@@ -4,6 +4,7 @@ from dan.landing.folders.checkpoint_remote import checkpoint_remote
 from dan.landing.folders.local_remote import LocalRemote
 from dan.landing.folders.cleanup import close_joined_requests
 from dan.landing.folders.git_error_reason import git_error_reason
+from dan.landing.folders.mark_push_pending import mark_push_pending
 from dan.landing.folders.missing_remote import MissingRemote
 from dan.landing.folders.remote_outcome import remote_outcome
 from dan.landing.folders.save_push_checkpoint import NOT_PUSHED
@@ -41,6 +42,7 @@ def zone_push(ports: LandingPorts, team: Team, zone: str, row: dict, tip: str) -
         if remote is None:
             ports.emit(f"zone-push {zone}: no remote ({checkpoint_remote_reason(team.m)[1]}); local close on {tip}")
         else:
+            mark_push_pending(ports, team, zone, tip)
             branch = _push(ports, team, zone, remote, tip)
             shown = text_without_credentials(remote)
             evidence |= {"remote": shown, "branch": branch, "pushed": tip, "read_back": tip}

@@ -21,6 +21,7 @@ from dan.landing.checks.jin_base_run import jin_base_run
 from dan.landing.checks.placed_ids import placed_ids
 from dan.landing.checks.tool_fault import ToolFault
 from dan.landing.checks.trial_holds import TrialHolds
+from dan.landing.records.record_failure import record_failure
 from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -78,6 +79,7 @@ def off_path_failure(
     because = f"G7: {failure_names(passing)} fail with the batch and {base_result(passing)}"
     for member in members:
         landing_holds.hold_squash(ports, team, member["change_id"], because)
+    record_failure(ports, team, members, "combined-tests", because, [failure_names(passing)])
     checks_owed.file_placeless(ports, team, rec)
     ids = ", ".join(member["change_id"] for member in members)
     why = (
@@ -158,10 +160,10 @@ def _send_back(
     for member in group:
         coordinator = folders_coordinators.zone_coordinator(team, member["zone"])
         approval_storage.drop_approval(ports, team, member["zone"], member["commit"])
-        team.notify(
-            coordinator,
-            "REQUEST",
+        reason = (
             f"{member['change_id']} failed at G7 off the traced path: {failure_names(passing)} fail with it and "
-            f"{phrase}; it comes back to the zone with the same change ID to fix and squash again",
+            f"{phrase}; it comes back to the zone with the same change ID to fix and squash again"
         )
+        team.notify(coordinator, "REQUEST", reason)
+        record_failure(ports, team, [member], "combined-tests", reason, [failure_names(passing)])
         ports.emit(f"failed {member['change_id']}: {failure_names(passing)} {phrase}; back to zone/{member['zone']}")

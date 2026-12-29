@@ -19,6 +19,7 @@ from dan.landing.positions.recorded_base import recorded_base
 from dan.landing.publication import gate
 from dan.landing.publication.close_docs_after_publish import close_docs_after_publish
 from dan.landing.publication.publish_refused_text import publish_refused_text
+from dan.landing.records.record_failure import record_failure
 from dan.landing.shared.commands import GATE, die
 from dan.landing.shared.records import save_record
 from dan.landing.validation.checkout import move_live_checkout
@@ -100,11 +101,9 @@ def publish_batch(
     if refused:
         position = publication_reset.reset_landing(ports, team, rec, folder, origin=refused.position, step=step)
         checks_owed.file_placeless(ports, team, rec)
-        die(
-            ports,
-            publish_refused_text(refused, position, base, "land the batch again from G6: land-change --all"),
-            GATE,
-        )
+        reason = publish_refused_text(refused, position, base, "land the batch again from G6: land-change --all")
+        record_failure(ports, team, landing_membership.landing_members(rec), "publish", reason, [str(refused)])
+        die(ports, reason, GATE)
     members = landing_membership.landing_members(rec)
     record_positions(ports, team, {base_ref: target}, "publish")
     moves_records.mark_published_moves(ports, team, [member["zone"] for member in members])
@@ -172,10 +171,12 @@ def _without(
         cid = member["change_id"]
         if cid not in leaving:
             continue
-        team.notify(folders_coordinators.zone_coordinator(team, member["zone"]), "NOTE", _told(cid, partners.get(cid)))
+        reason = _told(cid, partners.get(cid))
+        team.notify(folders_coordinators.zone_coordinator(team, member["zone"]), "NOTE", reason)
         ports.emit(
             f"not published {member['change_id']}: integration back on {position}; back to zone/{member['zone']}"
         )
+        record_failure(ports, team, [member], "publish", reason, sorted(sent))
     rest = [member for member in members if member["change_id"] not in leaving]
     if rest and landing_unapproved.reland_rest(ports, team, rest, step=step):
         return

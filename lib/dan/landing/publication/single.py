@@ -17,6 +17,8 @@ from dan.landing.positions.recorded_base import recorded_base
 from dan.landing.publication import gate
 from dan.landing.publication.close_docs_after_publish import close_docs_after_publish
 from dan.landing.publication.publish_refused_text import publish_refused_text
+from dan.landing.records.record_failure import record_failure
+from dan.landing.records.record_published import record_published
 from dan.landing.reach.dependencies import reach_with_unplaced
 from dan.landing.review.publications import ask_review
 from dan.landing.shared.commands import GATE, die
@@ -116,22 +118,20 @@ def publish_landing(
             "again; withdrawn, it is retired and the zone's next squash is a new change; reworked, its new "
             "commit lands at the next batch",
         )
-        die(
-            ports,
+        reason = (
             f"publish refused: {rec['change_id']} was sent back, withdrawn, or reworked and approved again at "
             f"another commit after it landed; integration reset to {position}; sent back, it lands again once Kong "
             "approves it again; withdrawn, it is retired and the zone's next squash is a new change; reworked, its "
-            "new commit lands at the next batch",
-            GATE,
+            "new commit lands at the next batch"
         )
+        record_failure(ports, team, [rec], "publish", reason, [rec["change_id"]])
+        die(ports, reason, GATE)
     if refused:
         position = publication_reset.reset_landing(ports, team, rec, folder, origin=refused.position, step=step)
         checks_owed.file_placeless(ports, team, rec)
-        die(
-            ports,
-            publish_refused_text(refused, position, base, f"land it again from G6: land-change {rec['change_id']}"),
-            GATE,
-        )
+        reason = publish_refused_text(refused, position, base, f"land it again from G6: land-change {rec['change_id']}")
+        record_failure(ports, team, [rec], "publish", reason, [str(refused)])
+        die(ports, reason, GATE)
     record_positions(ports, team, {base_ref: target}, "publish")
     if target != expected:
         move_live_checkout(ports, team, expected, target)
@@ -139,6 +139,7 @@ def publish_landing(
     approval_storage.mark_approval_published(ports, team, rec["zone"], rec["commit"])
     row = publication_rows.published_row(ports, rec, target, folder)
     publication_journal.append_published_row(ports, team, row)
+    record_published(ports, team, row)
     queue_docs_job(ports, team, rec, target, row)
     checks_owed.close_landing(ports, team, rec)
     ports.emit(f"published {rec['change_id']} to {base} at {target}")

@@ -32,6 +32,7 @@ def close_joined_requests(ports: LandingPorts, team: Team, zone: str, tip: str, 
         joined = rec.get("joined_tip", "")
         if contained_in_tip(ports, team, rec, joined, tip):
             rec["closed"] = {"joined": joined, **evidence}
+            rec.pop("push_pending", None)
             ports.emit(f"closed {rec['wo']}: {branch} {tip}")
             release_closed_requests(ports, team, [rec])
             all_removed &= _finish(ports, team, rec, tip)

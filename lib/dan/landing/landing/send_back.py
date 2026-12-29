@@ -3,6 +3,7 @@ from __future__ import annotations
 import dan.landing.approval.storage as approval_storage
 import dan.landing.folders.coordinators as folders_coordinators
 from dan.landing.folders.retired_zone_set import retired_zone_set
+from dan.landing.records.record_failure import record_failure
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -35,3 +36,4 @@ def send_back(
             + "; it lands again with its partners once they are fixed and squashed again"
         )
     team.notify(folders_coordinators.zone_coordinator(team, zone), "REQUEST", message)
+    record_failure(ports, team, [member], "combined-tests", message, failing[cid] if cid in failing else back[cid])
