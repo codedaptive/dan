@@ -14,6 +14,7 @@ from dan.landing.folders.ting_reason_unreadable import ting_reason_unreadable
     pytest.param("unresolved", "1 unresolved references named mod.py", {"a.py"}, ["app/pkg/mod.py"], "mod.py", id="unresolved-basename"),
     pytest.param("unresolved", "1 unresolved references named mod", {"a.py"}, ["app/pkg/mod.py"], "mod", id="unresolved-bare-module"),
     pytest.param("unresolved", "5 unresolved references named pathlib, os, +3 more", {"a.py"}, ["app/pkg/mod.py"], "+3 more", id="unresolved-cut"),
+    pytest.param("cut-short", "cut short by depth 5", {"a.py"}, [], "cut short by depth 5", id="cut-short-depth"),
 ])
 def test_ting_reason_unreadable(kind, detail, files, tracked, token):
     result = ting_reason_unreadable({"kind": kind, "detail": detail}, files, lambda: tracked)
