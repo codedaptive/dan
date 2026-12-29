@@ -5,10 +5,9 @@ The hook input's cwd is the parent session's folder, so the subagent's folder is
 session_meta and turn_context records, and opens with the subagent's session_meta. main.py runs this mode for lane
 sessions only. Stdlib only.
 """
+from dan.hooks.subagent_tail_bytes import SUBAGENT_TAIL_BYTES
 from dan.hooks.zone_guard.ccwuji_snapshot import ccwuji_snapshot
 from dan.transcripts.tail import decoded
-
-_TAIL_BYTES = 300_000
 
 
 def mode_subagent_stop(ctx, d):
@@ -33,6 +32,6 @@ def mode_subagent_stop(ctx, d):
 
 def _lines(ctx, path, codex):
     """The transcript's tail, newest first; then, for a Codex rollout, its first line, which a long one's tail omits."""
-    yield from reversed(ctx.read_tail(path, _TAIL_BYTES) or [])
+    yield from reversed(ctx.read_tail(path, SUBAGENT_TAIL_BYTES) or [])
     if codex:
         yield next(ctx.ports.files.binary_lines(path), b"")

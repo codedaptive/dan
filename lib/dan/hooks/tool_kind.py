@@ -1,3 +1,5 @@
+CLAUDE_AGENT_TOOLS = ("Agent", "Task")
+
 _KINDS = {
     "Bash": "shell",
     "Edit": "write",
@@ -5,8 +7,7 @@ _KINDS = {
     "MultiEdit": "write",
     "NotebookEdit": "write",
     "apply_patch": "patch",
-    "Agent": "agent",
-    "Task": "agent",
+    **dict.fromkeys(CLAUDE_AGENT_TOOLS, "agent"),
     "spawn_agent": "agent",
     "collaborationspawn_agent": "agent",
 }

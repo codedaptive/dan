@@ -69,18 +69,16 @@ class LocalPorts(LocalGit):
     def _run_team(self) -> "Team":
         from functools import partial
         from pathlib import Path
+        from dan.adapters.native_cli_probe import NativeCliProbe
         from dan.adapters.team import LegacySeats
-        from dan.model.team import TeamSettings
-        from dan.ports.team import TeamPorts
         from dan.program.session import open_session, runtime_ports
-        from dan.team.team import Team
+        from dan.team.team_compose import compose_team
 
         session = open_session(runtime_ports(), None)
-        manifest = session.Team(self.place.manifest)
-        home = Path(self.env["HOME"])
-        ports = TeamPorts(session.ports.files, session.ports.clock, LegacySeats(session, manifest),
-                          home / ".claude/tasks", partial(print, file=sys.stderr), self.env)
-        return Team(str(manifest.manifest), TeamSettings("16", home / ".claude.json", {}), ports)
+        return compose_team(session, session.Team(self.place.manifest), files=self.files, clock=self.clock,
+                            proc=self.proc, env=self.env, home=Path(self.env["HOME"]),
+                            log=partial(print, file=sys.stderr), seats_factory=LegacySeats,
+                            probe_factory=NativeCliProbe)
 
     def record_disabled_feature(self, key: str, feature: str) -> None:
         from dan.team.team_record_disabled_feature import record_disabled_feature

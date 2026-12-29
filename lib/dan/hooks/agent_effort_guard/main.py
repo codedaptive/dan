@@ -67,14 +67,10 @@ def _seat_harness(ctx):
     from dan.manifest.harness_of import harness_of
 
     try:
-        manifest = ctx.TEAM
-        if not manifest:
-            if not ctx.MANIFEST and not ctx.ports.files.exists(ctx.manifest):
-                return "claude", None
-            manifest = ctx.ports.files.read_manifest(ctx.manifest, binary=True)
-        return harness_of(manifest, ctx.LANE), None
+        return harness_of(ctx.place.strict_manifest(), ctx.LANE), None
     except (OSError, RuntimeError, ValueError, AttributeError, KeyError, TypeError) as error:
-        return None, f"Refused: seat {ctx.LANE!r}: cannot read its harness from {ctx.manifest}: {error}."
+        unread = f"seat {ctx.LANE!r}: cannot read its harness" if ctx.LANE else "cannot read the team harness"
+        return None, f"Refused: {unread} from {ctx.manifest}: {error}."
 
 
 def _codex_refusal(ctx, given):

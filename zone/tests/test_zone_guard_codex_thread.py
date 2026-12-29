@@ -49,6 +49,7 @@ def test_missing_codeteam_session_diagnostic(argv, monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", argv)
     monkeypatch.setattr(sys, "dont_write_bytecode", sys.dont_write_bytecode)
     hook = Path(__file__).resolve().parents[2] / "share" / "claude-hooks" / argv[0]
+    monkeypatch.syspath_prepend(str(hook.parent))
     try:
         runpy.run_path(str(hook), run_name="__main__")
     except SystemExit as error:

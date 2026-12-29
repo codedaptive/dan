@@ -46,6 +46,13 @@ class TeamPlace:
     def read_manifest(self) -> Team:
         return self._team
 
+    def strict_manifest(self) -> Team:
+        if team := self.read_manifest():
+            return team
+        if not self.explicit_manifest and not self.files.exists(self.manifest):
+            return {}
+        return self.files.read_manifest(self.manifest, binary=True)
+
     @cached_property
     def _team(self) -> Team:
         try:

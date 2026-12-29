@@ -7,7 +7,8 @@ sys.dont_write_bytecode = True
 
 if __name__ == "__main__":
     if not os.environ.get("CODETEAM_SESSION"):
-        print("codex-thread: CODETEAM_SESSION is missing", file=sys.stderr)
+        from missing_session import missing_session
+        missing_session()
         sys.exit(0)
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
     from dan.hooks.codex_thread import codex_thread

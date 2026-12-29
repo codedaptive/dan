@@ -234,34 +234,35 @@ def test_bad_json_is_silent(tmp_path):
     assert not read_rows(result, legacy_log(tmp_path))
 
 
-@pytest.mark.parametrize("manifest,tool,model,outcome,reported", [
-    ('harness = "claude"\n', "collaborationspawn_agent", "sonnet", "refuse", "codex"),
-    ('harness = "agy"\n', "spawn_agent", "opus", "refuse", "codex"),
-    ('harness = "grok"\n', "collaborationspawn_agent", "claude-opus-5-5", "refuse", "codex"),
-    ('harness = "codex"\n', "Agent", "claude-opus-5-5", "drop", None),
-    ('harness = "codex"\n', "Task", "sonnet", "drop", None),
-    ('harness = "claude"\n', "Agent", "claude-opus-5-5", "drop", None),
-    (None, "Agent", "claude-opus-5-5", "drop", None),
-    ('harness = "agy"\n', "Agent", "claude-opus-5-5", "pass", None),
-    ('harness = "grok"\n', "Task", "sonnet", "pass", None),
-    ('harness = "agy"\n', "spawn_agent", "gpt-6.3-astra", "pass", None),
-    ('harness = "grok"\n', "collaborationspawn_agent", "gpt-6.3-astra", "pass", None),
+@pytest.mark.parametrize("manifest,tool,model,outcome,expected_text", [
+    ('harness = "claude"\n', "collaborationspawn_agent", "sonnet", "refuse", ("codex", "sonnet")),
+    ('harness = "agy"\n', "spawn_agent", "opus", "refuse", ("codex", "opus")),
+    ('harness = "grok"\n', "collaborationspawn_agent", "claude-opus-5-5", "refuse", ("codex", "claude-opus-5-5")),
+    ('harness = "codex"\n', "Agent", "claude-opus-5-5", "drop", ()),
+    ('harness = "codex"\n', "Task", "sonnet", "drop", ()),
+    ('harness = "claude"\n', "Agent", "claude-opus-5-5", "drop", ()),
+    (None, "Agent", "claude-opus-5-5", "drop", ()),
+    ('harness = "agy"\n', "Agent", "claude-opus-5-5", "pass", ()),
+    ('harness = "grok"\n', "Task", "sonnet", "pass", ()),
+    ('harness = "agy"\n', "spawn_agent", "gpt-6.3-astra", "pass", ()),
+    ('harness = "grok"\n', "collaborationspawn_agent", "gpt-6.3-astra", "pass", ()),
     ('harness = "claude"\n[[lanes]]\nname = "seat-key"\nharness = "agy"\n',
-     "Agent", "claude-opus-5-5", "pass", None),
+     "Agent", "claude-opus-5-5", "pass", ()),
     ('harness = "agy"\n[[lanes]]\nname = "seat-key"\nharness = "claude"\n',
-     "Agent", "claude-opus-5-5", "drop", None),
-    ('harness = "mystery"\n', "spawn_agent", "gpt-6.3-astra", "refuse", "mystery"),
-    ('harness = "mystery"\n', "Agent", "claude-opus-5-5", "deny", "mystery"),
+     "Agent", "claude-opus-5-5", "drop", ()),
+    ('harness = "mystery"\n', "spawn_agent", "gpt-6.3-astra", "refuse", ("mystery", "seat-key")),
+    ('harness = "mystery"\n', "Agent", "claude-opus-5-5", "deny", ("mystery", "seat-key")),
     ('harness = "claude"\n[[lanes]]\nname = "seat-key"\nharness = "mystery"\n',
-     "Agent", "claude-opus-5-5", "deny", "mystery"),
-    ("missing", "spawn_agent", "gpt-6.3-astra", "refuse", "team.toml"),
-    ("missing", "Agent", "claude-opus-5-5", "deny", "team.toml"),
-    ('harness = [\n', "Agent", "claude-opus-5-5", "deny", "team.toml"),
-    ('harness = [\n', "spawn_agent", "claude-opus-5-5", "refuse", "codex"),
-    ('harness = "claude"\nlanes = ["broken"]\n', "Agent", "claude-opus-5-5", "deny", "seat-key"),
-    (('harness = "claude"\n', None), "Agent", "claude-opus-5-5", "drop", None),
+     "Agent", "claude-opus-5-5", "deny", ("mystery", "seat-key")),
+    ("missing", "spawn_agent", "gpt-6.3-astra", "refuse", ("team.toml", "seat-key")),
+    ("missing", "Agent", "claude-opus-5-5", "deny", ("team.toml", "seat-key")),
+    ('harness = [\n', "Agent", "claude-opus-5-5", "deny", ("team.toml", "seat-key")),
+    ('harness = [\n', "spawn_agent", "claude-opus-5-5", "refuse", ("codex", "claude-opus-5-5", "team.toml", "seat-key")),
+    ('harness = "claude"\nlanes = ["broken"]\n', "Agent", "claude-opus-5-5", "deny", ("seat-key",)),
+    (('harness = "claude"\n', None), "Agent", "claude-opus-5-5", "drop", ()),
+    pytest.param(("missing", None), "Agent", "claude-opus-5-5", "deny", ("team harness", "team.toml"), id="unreadable-team-harness-no-session"),
 ])
-def test_main_harness_routing(tmp_path, manifest, tool, model, outcome, reported):
+def test_main_harness_routing(tmp_path, manifest, tool, model, outcome, expected_text):
     seat = "seat-key"
     if isinstance(manifest, tuple):
         manifest, seat = manifest
@@ -273,20 +274,18 @@ def test_main_harness_routing(tmp_path, manifest, tool, model, outcome, reported
     if outcome == "refuse":
         assert result.returncode == 2
         assert result.stdout == ""
-        assert reported in result.stderr.lower()
-        assert (model if reported == "codex" else "seat-key") in result.stderr
-        if manifest == 'harness = [\n':
-            assert "team.toml" in result.stderr
-            assert "seat-key" in result.stderr
+        for text in expected_text:
+            assert text in result.stderr
         assert not dropped_row(result, tmp_path)
     elif outcome == "deny":
         assert result.returncode == 0
         output = json.loads(result.stdout)["hookSpecificOutput"]
         assert output["permissionDecision"] == "deny"
-        if seat is not None:
-            assert seat in output["permissionDecisionReason"]
-        if reported is not None:
-            assert reported in output["permissionDecisionReason"]
+        reason = output["permissionDecisionReason"]
+        for text in expected_text:
+            assert text in reason
+        if seat is None:
+            assert "seat ''" not in reason
         assert not dropped_row(result, tmp_path)
     elif outcome == "pass":
         assert (result.returncode, result.stdout, result.stderr) == (0, "", "")
