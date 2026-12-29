@@ -47,6 +47,9 @@
 - A session may send only as its own seat — v2/tests/test_say.py::test_say_sender_is_session
 - Unknown recipient detection respects cross-team forwarding and fallback — v2/tests/test_say_unknown.py::test_unknown_names
 - Agent checks log the native error name for missing transcripts and malformed agent files — v2/tests/test_check_agents_resume.py::test_agent_check_logs_native_read_error
+- A Claude child of a Codex seat starts detached as the seat's configured Claude binary with `-p --model M -- PROMPT` in the given folder, and the launcher answers without waiting — v2/tests/test_team_claude_child.py::test_launch_claude_child_detaches
+- A refused model or a missing Claude binary starts no child and answers with the reason; a refusal names the model, and a missing binary is also logged and delivered to the orchestrator's inbox as a NOTE — v2/tests/integration/test_team_launch_claude_child.py::test_launch_claude_child
+- The loop composes its Team through `compose_team` in `open_team`, and that Team starts a Claude child — v2/tests/integration/test_team_launch_claude_child.py::test_launch_claude_child
 
 ## Scheduler
 

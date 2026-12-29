@@ -11,10 +11,18 @@ from dan.model.team import TeamSettings
 from dan.model.team_name import team_name
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from dan.ports.cli_probe import CliProbe
+    from dan.ports.proc import Proc
     from dan.ports.team import TeamPorts
 
 
 class Team:
+    proc: Proc | None = None
+    probe_factory: Callable[..., CliProbe] | None = None
+    post: Callable[[Path, str, str, str, str], str] | None = None
+
     def __init__(self, manifest: str, settings: TeamSettings, ports: TeamPorts):
         self.manifest = manifest
         self.settings = settings

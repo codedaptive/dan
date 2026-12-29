@@ -6,15 +6,13 @@ from functools import cache, partial
 from pathlib import Path
 
 from dan.adapters.git import GitAdapter
+from dan.adapters.native_cli_probe import NativeCliProbe
 from dan.adapters.team import LegacySeats
 from dan.model.scheduler import Mirror
-from dan.model.team import TeamSettings
-from dan.ports.team import TeamPorts
 from dan.program.session import open_session, runtime_ports
 from dan.program.team_memory import team_memory
 from dan.team.constants import CODETEAM2, CT_HOME
-from dan.team.team import Team
-from dan.manifest.install_record import install_record
+from dan.team.team_compose import compose_team
 
 from .central_team_memory import central_team_memory
 from .lazy_team_memory import LazyTeamMemory
@@ -45,18 +43,9 @@ def _warn(message):
 
 def open_team(manifest, *, session=None):
     session = session or loop_session()
-    files, clock = machine.files, machine.clock
-    path = str(Path(manifest).expanduser().resolve())
-    legacy = loop_manifest(session)(path)
-    try:
-        record = install_record(files=files, team=legacy.product)
-    except Exception as error:
-        record = error.with_traceback(None)
-    known = {} if isinstance(record, Exception) else record
-    seats = LegacySeats(session, legacy, install_record=known, hooks_sha256=known.get("hooks_sha256"))
-    ports = TeamPorts(files, clock, seats, Path.home() / ".claude/tasks", _warn, os.environ)
-    config = Path(os.environ.get("CODETEAM_CLAUDE_JSON", Path.home() / ".claude.json")).expanduser()
-    team = Team(path, TeamSettings(os.environ.get("CT_LANE_CAP", "16"), config, record), ports)
+    legacy = loop_manifest(session)(str(Path(manifest).expanduser().resolve()))
+    team = compose_team(session, legacy, files=machine.files, clock=machine.clock, proc=machine.proc, env=os.environ,
+                        home=Path.home(), log=_warn, seats_factory=LegacySeats, probe_factory=NativeCliProbe)
     team.mirror = Mirror(legacy.repo, legacy.m, legacy.prefix, legacy.exchange, legacy.integration,
                          legacy.base, legacy.lab)
     team.memory = LazyTeamMemory(partial(team_memory, team.data.manifest, team.manifest, team.home,
