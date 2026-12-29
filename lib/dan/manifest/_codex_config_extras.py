@@ -39,13 +39,46 @@ def _mcp_servers_key(servers: object) -> str | None:
     return f"mcp_servers.{stray[0]}" if stray else None
 
 
-def _codex_config_extras(team: str, config: dict, team_root: str) -> str | None:
-    if "projects" in config and (key := _projects_key(config["projects"], team_root)):
-        return key
-    if "check_for_update_on_startup" in config and config["check_for_update_on_startup"] is not False:
-        return "check_for_update_on_startup"
-    if "plugins" in config and (key := _plugins_key(team, config["plugins"])):
-        return key
-    if "mcp_servers" in config:
-        return _mcp_servers_key(config["mcp_servers"])
+def _marketplaces_key(team: str, markets: object, team_root: str) -> str | None:
+    if not isinstance(markets, dict):
+        return "marketplaces"
+    name = f"dan-{team}"
+    stray = sorted(set(markets) - {name})
+    if stray:
+        return f'marketplaces."{stray[0]}"'
+    installed = {"source_type": "local", "source": f"{team_root}/team/codex"}
+    if not _normal_absolute(team_root) or markets.get(name) != installed:
+        return f'marketplaces."{name}"'
     return None
+
+
+def _features_key(features: object) -> str | None:
+    if not isinstance(features, dict):
+        return "features"
+    stray = sorted(set(features) - {"multi_agent_v2"})
+    if stray:
+        return f"features.{stray[0]}"
+    entry = features.get("multi_agent_v2")
+    if not isinstance(entry, dict) or set(entry) != {"enabled"} or entry["enabled"] is not True:
+        return "features.multi_agent_v2"
+    return None
+
+
+def _agents_key(agents: object) -> str | None:
+    if not isinstance(agents, dict) or set(agents) != {"max_depth"}:
+        return "agents"
+    depth = agents["max_depth"]
+    return None if type(depth) is int and depth > 0 else "agents.max_depth"
+
+
+def _codex_config_extras(team: str, config: dict, team_root: str) -> str | None:
+    checks = {
+        "projects": lambda value: _projects_key(value, team_root),
+        "check_for_update_on_startup": lambda value: None if value is False else "check_for_update_on_startup",
+        "plugins": lambda value: _plugins_key(team, value),
+        "marketplaces": lambda value: _marketplaces_key(team, value, team_root),
+        "features": _features_key,
+        "agents": _agents_key,
+        "mcp_servers": _mcp_servers_key,
+    }
+    return next((key for name, check in checks.items() if name in config and (key := check(config[name]))), None)
