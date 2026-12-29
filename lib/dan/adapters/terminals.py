@@ -160,7 +160,7 @@ class SocketTerminals(Terminals):
         self._call("keys", terminal, machine, keys=keys)
 
     def type_text(self, terminal: str, text: str, machine: str | None = None) -> None:
-        self.keys(terminal, list(text), machine)
+        self.keys(terminal, ["space" if char == " " else char for char in text], machine)
 
     def read(self, terminal: str, lines: int = 0, machine: str | None = None) -> str:
         return self._call("read", terminal, machine, lines=lines)["text"]
