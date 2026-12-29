@@ -100,7 +100,7 @@ def test_g4_base_reds(base_case, base_red):
     ports, team, base, tip = base_case
     ports.jin = RootJin(ports.git_history, Path("/zone"), base_red)
     for _ in range(2 if base_red else 1):
-        assert (_gate(ports, team, Path("/zone"), "app", (tip, ()), {}) is None) is base_red
+        assert (_gate(ports, team, Path("/zone"), "app", tip, {}) is None) is base_red
     rows = list(all_findings(team, ports=ports))
     if base_red:
         assert len(rows) == 1
@@ -204,7 +204,7 @@ def test_g4_make_base_reds(base_case, monkeypatch, zone_failed, base_failed, new
     monkeypatch.setattr(validation, "zit_slow_tests", slow)
     repeats = 1 if extra else 2 if not new_failed else 1
     for _ in range(repeats):
-        cause = _gate(ports, team, Path("/zone"), "app", (None if extra == "alone" else tip, ()), {})
+        cause = _gate(ports, team, Path("/zone"), "app", tip, {})
         if extra in ("PASS", "HUNG", "same"):
             assert cause == "zone integration steps did not pass"
             assert {folder for folder, _ in runs} == {Path("/zone")}
