@@ -164,7 +164,7 @@ def promotion_policy(request, promotion_case, tmp_path):
     else:
         fixture = case
     if request.param == "fake":
-        policy = FakePolicy([fixture] if isinstance(case, tuple) or "seed" in case else _fixtures)
+        policy = FakePolicy([fixture] if isinstance(case, tuple) or "seed" in case or case.get("cut_replay") else _fixtures)
     else:
         binary = os.environ.get("CCWKO_BINARY", local_binary(os.path.expanduser, os.path.exists, "ccwko"))
         available = (os.path.isfile(binary) and os.access(binary, os.X_OK)) if os.path.isabs(binary) else shutil.which(binary)
@@ -174,6 +174,21 @@ def promotion_policy(request, promotion_case, tmp_path):
             pytest.skip("ccwko not installed")
         policy = Ccwko(ProcAdapter(), LocalFiles(), binary)
     store = tmp_path / "store"
+    if isinstance(case, dict) and case.get("cut_replay"):
+        if request.param == "ccwko":
+            _require(binary, "show")
+            _require(binary, "cut")
+            seed_feature(policy, ("replay-probe", [], [], False), store, requires_feature=False)
+            probe = _command(binary, "show", "parent-replay-probe", "--store", str(store), "--json")
+            assert probe.returncode == 0, (probe.stdout, probe.stderr)
+            shown = json.loads(probe.stdout)
+            assert shown.get("ok") is True and isinstance(shown.get("record"), dict)
+            if not {"id", "group", "goal", "done_when"} <= shown["record"].keys():
+                pytest.skip("ccwko show lacks order identity fields")
+            if case["name"] == "replay-child":
+                seed_feature(policy, ("replay-child", [("cut", "producer", ())], [], False), store,
+                             requires_feature=False)
+        return policy, None
     if isinstance(case, tuple):
         seed_feature(policy, case, store)
     elif "seed" in case:

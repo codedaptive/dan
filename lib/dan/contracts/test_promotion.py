@@ -3,6 +3,7 @@ import json
 
 import pytest
 
+from dan.contracts.program.cut_replay_cases import CUT_REPLAY_CASES
 from dan.model.policy_fault import PolicyFault
 from dan.model.policy_result import PolicyResult
 
@@ -83,6 +84,27 @@ def test_feature(promotion_policy, promotion_case, tmp_path):
         id=child["id"], group=child["group"], state=child["state"],
         dependencies=tuple(child["dependencies"]), unmet_dependencies=tuple(child["unmet_dependencies"]),
         cleanup_pending=child["cleanup_pending"]) for child in children)
+
+
+@pytest.mark.parametrize("promotion_case", CUT_REPLAY_CASES, indirect=True, ids=lambda case: case["name"])
+def test_order(promotion_policy, promotion_case, tmp_path):
+    from dan.model.order_identity import OrderIdentity
+
+    policy, _ = promotion_policy
+    cut, read = promotion_case["request"]
+    store = tmp_path / "store"
+    record = policy.cut(cut["id"], store=store, group=cut["group"], goal=cut["goal"],
+                        done_when=cut["done_when"], at=cut["at"], actor=cut["actor"],
+                        parent=cut.get("parent"), depends_on=tuple(cut.get("depends_on", ())))
+    assert record["id"] == cut["id"]
+    expected = promotion_case["expected"][1]["record"]
+    actual = policy.order(read["id"], store=store)
+    if expected is None:
+        assert actual is None
+    else:
+        assert actual == OrderIdentity(order=expected["id"], group=expected["group"], parent=expected["parent"],
+                                       goal=expected["goal"], done_when=expected["done_when"],
+                                       attempt_of=expected["attempt_of"], dependencies=tuple(expected["dependencies"]))
 
 
 @pytest.mark.parametrize("promotion_case", ["cut-new", "cut-duplicate", "cut-case-clash"], indirect=True)
