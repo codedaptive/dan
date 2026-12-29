@@ -85,6 +85,8 @@ from dan.landing.landing.holds import (
     release_squash,
 )
 from dan.landing.landing.membership import docs_seat_squash, landing_members
+from dan.landing.feature_store import FeatureStore
+from dan.landing.local_feature_results import LocalFeatureResults
 from dan.landing.local_features import LocalFeatures
 from dan.landing.moves.locks import file_lock
 from dan.landing.moves.publish import moves_after_lock
@@ -145,7 +147,10 @@ class LocalLanding(LocalServices, LandingPorts):
     history_git = cached_property(attrgetter("history_report"))
     backup = cached_property(lambda self: SQLiteBackup())
     jin = cached_property(lambda self: Ccjin(self.proc, str(self.here / "ccjin")))
-    features = cached_property(lambda self: LocalFeatures(self.files, self.features_path, self.file_lock))
+    features = cached_property(
+        lambda self: LocalFeatures(FeatureStore(self.files, self.features_path, self.file_lock)))
+    feature_results = cached_property(lambda self: LocalFeatureResults(
+        FeatureStore(self.files, self.features_path.with_name("feature-results.json"), self.file_lock)))
 
     @cached_property
     def _exclusions(self):

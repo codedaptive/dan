@@ -1,29 +1,28 @@
-"""The one port to feature parent and child records."""
-from typing import Literal, Protocol
+from typing import Protocol
 
-from dan.landing.cleanup_pending import CleanupPending
-from dan.landing.feature import Feature
+from dan.landing.feature_cleanup_pending import FeatureCleanupPending
+from dan.landing.feature_view import FeatureView
 
 
 class FeatureGraph(Protocol):
-    def cut(self, child: str, parent: str, group: str, dependencies: tuple[str, ...]) -> None:
-        """Name a child. Repeating an open child's cut changes nothing; any other repeat is refused."""
+    """Parent and child records of a cross-zone feature, with their one-way dependencies."""
 
-    def feature(self, parent: str) -> Feature: ...
+    def cut(self, id: str, *, parent: str | None = None, group: str | None = None,
+            depends_on: tuple[str, ...] = ()) -> None:
+        """Record a parent, or a child of `parent` in zone `group` naming existing siblings as producers."""
 
-    def add_dependency(self, child: str, producer: str) -> None: ...
+    def add_dependency(self, id: str, *, depends_on: str, at: str, actor: str,
+                       evidence: str | None = None) -> None:
+        """Add one producer, once, to an unfinished child, keeping its evidence and state."""
 
-    def close(self, child: str, clean_failed: str | Literal[False] = False) -> None:
-        """Close a child, unless withdrawn; a clean_failed error leaves its cleanup pending. An id that is no
-        child: no effect."""
+    def feature(self, parent: str) -> FeatureView:
+        """Children sorted by id. A record read only in part raises instead of answering not ready."""
 
-    def cleanup_pending(self) -> tuple[CleanupPending, ...]: ...
+    def close(self, id: str, *, clean_failed: str | None = None) -> None:
+        """Call once the zone push is read back, not at publication. A cleanup failure still closes."""
 
-    def cleanup_resolved(self, child: str) -> None:
-        """Clear a pending cleanup; no effect when none is pending."""
+    def cleanup_pending(self) -> tuple[FeatureCleanupPending, ...]:
+        """Closed children whose folder cleanup failed and is not yet resolved."""
 
-    def result(self, child: str, revision: str, revision_of: dict[str, str]) -> None:
-        """Record a child's result under its revision and the revisions of the producers its checks reach."""
-
-    def evaluate(self, child: str, revision: str, revision_of: dict[str, str]) -> bool:
-        """Whether the child's recorded result was made under exactly these revisions."""
+    def cleanup_resolved(self, id: str, *, at: str, actor: str, evidence: str | None = None) -> None:
+        """Clear a child's pending cleanup. Repeating it changes nothing."""

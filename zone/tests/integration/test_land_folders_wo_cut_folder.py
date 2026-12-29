@@ -10,6 +10,7 @@ from unittest.mock import Mock
 import pytest
 from dan.fakes.team import RequestTeam
 from dan.landing.folders import cut
+from dan.landing.wo_trees import cut as wo_cut
 from dan.model.errors import JjError
 from dan.model.git import Worktree
 from dan.paths.env_prefix import env_prefix
@@ -227,7 +228,29 @@ def test_producer_side_merge_becomes_both_recorded_boundaries(setup):
     assert record["base"] == record["zone_boundary"] == "merged-tip"
 
 
+@pytest.mark.parametrize("recorded,code,children", [(True, None, ["w"]), (False, 4, [])],
+                         ids=["retried", "parent-not-recorded"])
+def test_child_cut_needs_a_recorded_parent_and_can_be_retried(setup, monkeypatch, recorded, code, children):
+    setup.team.zones = {"app": ["app"]}
+    create = Mock(return_value=setup.path)
+    monkeypatch.setattr(wo_cut, "wo_cut_folder", create)
+    if recorded:
+        setup.ports.features.cut("F")
+    args = SimpleNamespace(zone="app", wo="w", goal="g", done="d", parent="F")
+    exits = []
+    for _ in range(2):
+        try:
+            wo_cut.cmd_wo_cut(setup.ports, setup.team, args)
+        except SystemExit as refused:
+            exits.append(refused.code)
+    assert exits == ([] if code is None else [code, code])
+    assert create.call_count == (2 if code is None else 0)
+    if recorded:
+        assert [child.id for child in setup.ports.features.feature("F").children] == children
+
+
 def name_producer(setup) -> None:
-    setup.ports.features.cut("p", "F", "lib", ())
-    setup.ports.features.cut("w", "F", "app", ("p",))
+    setup.ports.features.cut("F")
+    setup.ports.features.cut("p", parent="F", group="lib")
+    setup.ports.features.cut("w", parent="F", group="app", depends_on=("p",))
     setup.ports.ensure_zone_branch = Mock(return_value="zone/lib")

@@ -25,7 +25,7 @@ from dan.landing.folders.save_push_checkpoint import HARNESS_FILES, NOT_PUSHED, 
 from dan.landing.folders.ting_index import forget_folder
 from dan.landing.queue.entries import entry_path
 from dan.landing.shared.cache import cache_shell
-from dan.landing.shared.commands import die
+from dan.landing.shared.commands import die, now
 from dan.landing.shared.findings import raise_security_findings
 from dan.landing.shared.literal_git import literal_git
 from dan.landing.shared.make_output import make_output
@@ -54,7 +54,7 @@ def cmd_folder_remove(ports: LandingPorts, team, a):
     if unreadable := gitless_reason(ports, tree):
         retire_gone_workspace(ports, team, rec, retired, unreadable)
         if not ports.files.exists(tree):
-            ports.features.cleanup_resolved(wo)
+            _resolve_cleanup(ports, rec)
         return
     present = ports.files.is_dir(tree)
     if present and not (a.force and a.drop):
@@ -74,9 +74,14 @@ def cmd_folder_remove(ports: LandingPorts, team, a):
     else:
         mark_removed(ports, rec, retired)
         print(f"removed request folder {wo} ({rec['workspace']}) of retired record {retired.name}")
-    ports.features.cleanup_resolved(wo)
+    _resolve_cleanup(ports, rec)
     if rec.get("clean", {}).get("exit"):
         sys.exit(CLEAN_FAILED)
+
+
+def _resolve_cleanup(ports: LandingPorts, rec: dict) -> None:
+    if "parent" in rec:
+        ports.features.cleanup_resolved(rec["wo"], at=now(ports), actor="folder-remove")
 
 
 def _refuse_changes(ports: LandingPorts, team: Team, wo, tree, rec, *, force: bool):

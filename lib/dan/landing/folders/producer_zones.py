@@ -1,4 +1,4 @@
-from dan.landing.feature_error import FeatureError
+from dan.landing.feature_error import AbsentParent, FeatureStoreFault
 from dan.landing.shared.commands import die
 from dan.ports.landing import LandingPorts
 
@@ -9,7 +9,7 @@ def producer_zones(ports: LandingPorts, rec: dict) -> dict[str, str]:
         return {}
     try:
         children = {child.id: child for child in ports.features.feature(rec["parent"]).children}
-    except FeatureError as error:
-        die(ports, f"{rec['wo']}: feature {rec['parent']}: {error}", error.code)
+    except (AbsentParent, FeatureStoreFault) as error:
+        die(ports, f"{rec['wo']}: feature {rec['parent']}: {error}", error.exit_code)
     return {name: children[name].group for name in children[rec["wo"]].dependencies
             if children[name].group != rec["zone"]}

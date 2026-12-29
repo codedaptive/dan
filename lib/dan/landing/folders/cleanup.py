@@ -51,7 +51,8 @@ def _finish(ports: LandingPorts, team: Team, rec: dict, tip: str) -> bool:
         wo, reason = rec["wo"], text_without_credentials(" ".join(reason.split()))
         ports.emit(f"kept {wo}: {reason}; folder-remove {wo} removes it")
         zone_push_fault(ports, team, f"coord-{rec['zone']}", f"zone-push-kept {wo}: {reason}")
-    ports.features.close(rec["wo"], clean_failed=False if reason is None else reason)
+    if "parent" in rec:
+        ports.features.close(rec["wo"], clean_failed=reason)
     retire_request(ports, team, rec, "zone-push", quiet=True, kept=reason is not None)
     return reason is None
 

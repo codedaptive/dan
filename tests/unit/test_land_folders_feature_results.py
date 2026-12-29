@@ -14,9 +14,10 @@ def child_case():
     ports = folder_case()
     team = RequestTeam(ports)
     team.zones = {"app": ["app"], "lib": ["lib"]}
-    ports.features.cut("producer", "F", "lib", ())
-    ports.features.cut("sibling", "F", "app", ())
-    ports.features.cut("child", "F", "app", ("producer", "sibling"))
+    ports.features.cut("F")
+    ports.features.cut("producer", parent="F", group="lib")
+    ports.features.cut("sibling", parent="F", group="app")
+    ports.features.cut("child", parent="F", group="app", depends_on=("producer", "sibling"))
     rec = {"wo": "child", "zone": "app", "parent": "F", "joined": "now", "joined_tip": "child-tip"}
     team.save_wo(rec)
     blobs = {"lib/file": "one", "docs/file": "one"}
@@ -34,6 +35,20 @@ def test_producer_zones_names_only_producers_in_other_zones(child_case):
     ports, _, rec, _ = child_case
     assert producer_zones(ports, rec) == {"producer": "lib"}
     assert producer_zones(ports, {"wo": "plain", "zone": "app"}) == {}
+
+
+def test_dependency_added_after_the_cut_is_a_producer(child_case):
+    ports, _, rec, _ = child_case
+    ports.features.cut("late", parent="F", group="docs")
+    ports.features.add_dependency("child", depends_on="late", at="2026-12-29T00:00:00+00:00", actor="test")
+    assert producer_zones(ports, rec) == {"producer": "lib", "late": "docs"}
+
+
+def test_producers_of_an_unrecorded_parent_exit_4(child_case):
+    ports, _, rec, _ = child_case
+    with pytest.raises(SystemExit) as refused:
+        producer_zones(ports, {**rec, "parent": "missing"})
+    assert refused.value.code == 4
 
 
 def test_unjoined_child_has_no_side(child_case):

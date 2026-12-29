@@ -2,12 +2,13 @@ import json
 from functools import partial
 from pathlib import Path
 
-from dan.landing.feature_error import FeatureError
+from dan.landing.feature_error import AbsentParent, BadDependency, FeatureStoreFault
 from dan.landing.folders.cut import wo_cut_folder
 from dan.landing.landing.workspace import prepare
 from dan.landing.shared.commands import die, git, now, out
 from dan.runtime.provision import link_team_skills
 from dan.landing.wo_trees.links import root_links, warm_clone
+from dan.landing.wo_trees.name_child import name_child
 from dan.model.errors import JjError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -62,7 +63,7 @@ def cmd_wo_cut(ports: LandingPorts, team, a):
     goal and done (§4 step 1: cut_task, which refuses a cut without them before anything is made; a staff session's
     cut needs neither and keeps those given). With --parent the request is first named a child of that feature, with
     the producers --depends-on names (§17). Prints the path, its only stdout. Exit 3: a bad dependency or a conflict,
-    5: the feature store failed."""
+    4: the parent is not recorded, 5: the feature store failed."""
     staff_as_orc = getattr(a, "staff_as_orc", False)
     if not team.v55:
         wo_cut_git(ports, team, a.zone, a.wo, staff_as_orc)
@@ -76,10 +77,10 @@ def cmd_wo_cut(ports: LandingPorts, team, a):
     try:
         zone = cut_zone(ports, team, a.zone, a.wo, staff_as_orc, recut)
         if parent is not None:
-            ports.features.cut(a.wo, parent, zone, dependencies)
+            name_child(ports, a.wo, parent, zone, dependencies)
         path = wo_cut_folder(ports, team, zone, a.wo, getattr(a, "paths", None), goal, done, parent)
-    except FeatureError as e:
-        die(ports, f"wo-cut {a.wo}: {e}", e.code)
+    except (BadDependency, AbsentParent, FeatureStoreFault) as e:
+        die(ports, f"wo-cut {a.wo}: {e}", e.exit_code)
     except (JjError, ValueError) as e:
         die(ports, f"wo-cut {a.wo}: {e}", 3 if (getattr(e, "answer", None) or {}).get("exit") == 3 else 1)
     ports.emit(path)

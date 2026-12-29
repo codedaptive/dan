@@ -1,5 +1,6 @@
 import json
 import subprocess
+from collections import namedtuple
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -9,6 +10,7 @@ import dan.landing.landing.merge as merge
 from dan.landing.approval.storage import save_approval
 from dan.landing.checks.g7 import cmd_g7_run
 from dan.landing.folders.setup import ensure_ccwuji_repo
+from dan.landing.land_files import INTEGRATION_FOLDER
 from dan.landing.landing.change import cmd_land_change
 from dan.landing.landing.returning_partners import returning_partners
 from dan.paths.landing import PUBLISHED_FILE
@@ -17,6 +19,7 @@ from tests.unit.landing_cases import landing_case  # noqa: F401
 
 IDS = {name: letter * 32 for name, letter in zip("abcd", "nmlk")}
 NAMED_B = ("ready", "unready", "withdrawn", "unapproved-producer", "published-producer", "withdrawn-child")
+FeatureView = namedtuple("FeatureView", "ok parent children parent_ready")
 
 
 def _children(scenario=None):
@@ -52,8 +55,8 @@ def test_land_change_feature_batch(tmp_path, monkeypatch, capsys, scenario, expe
     _git(repo, "worktree", "remove", str(folder))
     base = _git(repo, "rev-parse", "main")
     team.notify = Mock()
-    ports.features = SimpleNamespace(feature=lambda parent: SimpleNamespace(
-        children=_children(scenario), parent_ready=scenario not in ("unready", "mixed", "withdrawn")))
+    ports.features = SimpleNamespace(feature=lambda parent: FeatureView(
+        True, parent, _children(scenario), scenario not in ("unready", "mixed", "withdrawn")))
     names = {"standalone": "abc", "mixed": "abcd", "conflicted-child": "abcd", "skipped-child": "abcd"}.get(
         scenario, "abd")
     unapproved = "a" if scenario in ("unapproved-producer", "published-producer") else ""
@@ -138,7 +141,7 @@ def test_land_change_feature_batch(tmp_path, monkeypatch, capsys, scenario, expe
         with pytest.raises(SystemExit) as done:
             cmd_g7_run(ports, team, None)
         assert done.value.code == 0
-        assert runs == [(team.root / "integration", "rit", base, 0)]
+        assert runs == [(team.root / INTEGRATION_FOLDER, "rit", base, 0)]
         proven = json.loads(record_file.read_text())
         assert proven["g7_tested"] == _git(repo, "rev-parse", "refs/heads/integration")
         assert proven["result_ids"] == ["combined-result"]
@@ -154,7 +157,7 @@ def test_returning_partners_takes_feature_consumers(landing_case, failed, expect
     git, repo = ports.git_history, str(team.repo)
     git.init(repo)
     git.update_ref(repo, "refs/heads/main", git.commit(repo, "base", allow_empty=True))
-    ports.features = SimpleNamespace(feature=lambda parent: SimpleNamespace(children=_children()))
+    ports.features = SimpleNamespace(feature=lambda parent: FeatureView(True, parent, _children(), True))
     members = [{"change_id": name, "zone": name.upper(), "commit": name} for name in "abcd"]
     carried = {name: {f"wo-{name}": "feature-p"} for name in "abcd"}
 

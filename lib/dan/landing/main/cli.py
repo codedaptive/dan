@@ -1,7 +1,7 @@
 import errno
 
 from dan.landing.docs_pass.versions import LEVELS
-from dan.landing.feature_error import FeatureError
+from dan.landing.feature_error import AbsentParent, BadDependency, FeatureStoreFault
 from dan.landing.land_files import DRAIN_CHECK
 from dan.landing.review.findings import FINDING_KINDS
 from dan.landing.shared.commands import die
@@ -319,8 +319,8 @@ def main(open_ports, argv):
         )
         try:
             commands[a.cmd](team, a)
-        except FeatureError as error:
-            die(ports, f"{a.cmd} refused: {error}", error.code)
+        except (AbsentParent, BadDependency, FeatureStoreFault) as error:
+            die(ports, f"{a.cmd} refused: {error}", error.exit_code)
         except FileError as error:
             if error.errno != errno.ETIMEDOUT:
                 raise

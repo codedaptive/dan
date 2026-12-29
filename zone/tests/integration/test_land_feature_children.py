@@ -9,7 +9,7 @@ from dan.landing.folders.join import cmd_join
 from dan.landing.folders.remove import cmd_folder_remove
 from dan.landing.folders.zone_push_command import cmd_zone_push
 from dan.landing.folders.zit import cmd_zit
-from dan.landing.feature_error import FeatureError
+from dan.landing.feature_error import AbsentParent, BadDependency, FeatureStoreFault
 from dan.landing.main.cli import parser
 from dan.landing.wo_trees.cut import cmd_wo_cut
 from dan.testing import landing_folders
@@ -25,28 +25,33 @@ from dan.testing.landing_folders import exit_code, remote_refs
 def test_feature_add_dependency(tmp_path, monkeypatch, child, producer, dependencies, expected_code):
     c = landing_folders.zone_push_case(tmp_path, monkeypatch, Path(__file__).resolve().parents[3] / "bin")
     features = c.ports.features
-    features.cut("A", "P", "web", ())
-    features.cut("B", "P", "app", dependencies)
+    features.cut("P")
+    features.cut("A", parent="P", group="web")
+    features.cut("B", parent="P", group="app", depends_on=dependencies)
     if expected_code is not None:
-        with pytest.raises(FeatureError) as error:
-            features.add_dependency(child, producer)
-        assert error.value.code == expected_code
+        with pytest.raises(BadDependency) as error:
+            features.add_dependency(child, depends_on=producer, at="t1", actor="lead")
+        assert error.value.exit_code == expected_code
     else:
-        features.add_dependency(child, producer)
-        features.add_dependency(child, producer)
+        features.add_dependency(child, depends_on=producer, at="t1", actor="lead")
+        features.add_dependency(child, depends_on=producer, at="t2", actor="lead")
         children = {item.id: item for item in features.feature("P").children}
         assert tuple(children["B"].dependencies) == ("A",)
         assert tuple(children["B"].unmet_dependencies) == ("A",)
 
 
-@pytest.mark.parametrize("stored,expected_code", [(None, 4), ("{", 5)], ids=["missing-parent", "store-fault"])
-def test_feature_missing_parent(tmp_path, monkeypatch, stored, expected_code):
+@pytest.mark.parametrize(
+    "stored,refusal,expected_code",
+    [(None, AbsentParent, 4), ("{", FeatureStoreFault, 5)],
+    ids=["missing-parent", "store-fault"],
+)
+def test_feature_missing_parent(tmp_path, monkeypatch, stored, refusal, expected_code):
     c = landing_folders.zone_push_case(tmp_path, monkeypatch, Path(__file__).resolve().parents[3] / "bin")
     if stored is not None:
         (c.team.dir / "features.json").write_text(stored)
-    with pytest.raises(FeatureError) as error:
+    with pytest.raises(refusal) as error:
         c.ports.features.feature("missing")
-    assert error.value.code == expected_code
+    assert error.value.exit_code == expected_code
 
 
 @pytest.mark.parametrize(
@@ -61,8 +66,9 @@ def test_cmd_wo_cut_feature_children(tmp_path, monkeypatch, dependencies, expect
     (web / "web/producer").write_text("producer\n")
     c.git(web, "add", "web/producer")
     c.git(web, "commit", "-m", "producer side")
-    c.ports.features.cut("A", "P", "web", ())
-    c.ports.features.cut("B", "P", "web", ("A",))
+    c.ports.features.cut("P")
+    c.ports.features.cut("A", parent="P", group="web")
+    c.ports.features.cut("B", parent="P", group="web", depends_on=("A",))
 
     args = parser().parse_args([str(c.team.manifest), "wo-cut", "app", "D", "--goal", "consumer",
                                 "--done", "consumer builds", "--parent", "P",
@@ -98,16 +104,17 @@ def test_cmd_zit_feature_children(tmp_path, monkeypatch, capsys, child, dependen
     c.git(app, "add", "app/tests/integration/test_feature.py")
     c.git(app, "commit", "-m", "zone test")
     features = c.ports.features
-    features.cut("A", "P", "web", ())
+    features.cut("P")
+    features.cut("A", parent="P", group="web")
     if child == "B":
         features.close("A")
     else:
-        features.cut("B", "P", "web", ("A",))
+        features.cut("B", parent="P", group="web", depends_on=("A",))
     args = parser().parse_args([str(c.team.manifest), "wo-cut", "app", child, "--goal", "work",
                                 "--done", "zone passes", "--parent", "P",
                                 *(word for dependency in dependencies for word in ("--depends-on", dependency))])
     assert exit_code(cmd_wo_cut, c.ports, c.team, args) == 0
-    features.cut("D", "P", "web", ("B",))
+    features.cut("D", parent="P", group="web", depends_on=("B",))
     tree = Path(c.team.wo(child)["tree"])
     (tree / "app/child").write_text("consumer\n")
     c.ports.history.wuji.save(tree, ("app/child",), "child work")
@@ -158,10 +165,12 @@ def test_cmd_zone_push_feature_children(tmp_path, monkeypatch, capsys, case, exp
                                         expected_closed, expected_pending):
     c = landing_folders.zone_push_case(tmp_path, monkeypatch, Path(__file__).resolve().parents[3] / "bin")
     features = c.ports.features
-    features.cut("A", "P", "web", ())
-    features.cut("APP", "P", "app", ("A",))
-    features.cut("D", "P", "web", ("APP",))
-    features.cut("C", "P", "web", ())
+    features.cut("P")
+    features.cut("A", parent="P", group="web")
+    features.cut("APP", parent="P", group="app", depends_on=("A",))
+    features.cut("D", parent="P", group="web", depends_on=("APP",))
+    features.cut("C", parent="P", group="web")
+    c.team.save_wo({**c.team.wo("APP"), "parent": "P"})
     features.close("A")
     assert tuple(next(child for child in features.feature("P").children if child.id == "D").unmet_dependencies) == ("APP",)
     assert exit_code(cmd_join, c.ports, c.team, SimpleNamespace(wo="APP")) == 0

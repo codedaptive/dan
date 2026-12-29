@@ -13,6 +13,8 @@ from dan.fakes.launchd import FakeLaunchctl
 from dan.fakes.proc import FakeProc
 from dan.fakes.wuji import FakeWuji
 from dan.integration.loose_owned import loose_owned_tests
+from dan.landing.feature_store import FeatureStore
+from dan.landing.local_feature_results import LocalFeatureResults
 from dan.landing.local_features import LocalFeatures
 from dan.landing.moves.locks import file_lock
 from dan.model.process import Result
@@ -75,7 +77,9 @@ def folder_case(*roots, pid=101, home=Path("/home/test"), **services):
                             zone_ports=lambda: SimpleNamespace(files=files, rules=ZoneRules(files)), **services)
     vars(ports).setdefault("loose_owned_tests", partial(loose_owned_tests, ports=ports))
     vars(ports).setdefault("file_lock", partial(file_lock, ports))
-    vars(ports).setdefault("features", LocalFeatures(files, Path("/features.json"), ports.file_lock))
+    vars(ports).setdefault("features", LocalFeatures(FeatureStore(files, Path("/features.json"), ports.file_lock)))
+    vars(ports).setdefault("feature_results", LocalFeatureResults(
+        FeatureStore(files, Path("/feature-results.json"), ports.file_lock)))
     install_make(ports)
     return ports
 
@@ -155,6 +159,7 @@ def publish_heads_case(tmp_path: Path, monkeypatch, bin_dir: Path) -> SimpleName
 
 def zone_push_case(tmp_path: Path, monkeypatch, bin_dir: Path) -> SimpleNamespace:
     from dan.landing.checks.command import tool_check
+    from dan.landing.folders.setup import ensure_ccwuji_repo
     from dan.paths.env_prefix import env_prefix
     from dan.program.landing import open_landing
 
@@ -193,7 +198,7 @@ def zone_push_case(tmp_path: Path, monkeypatch, bin_dir: Path) -> SimpleNamespac
     ports.home = tmp_path / "home"
     team = ports.team(manifest)
     team.m["land"]["check_command"] = ["sh", "-c", "printf '%s' '{\"exit\":0,\"findings\":[]}'"]
-    ports.history.wuji.initialize(repo, "develop-1.x", "integration", team.zones)
+    ensure_ccwuji_repo(ports, team)
     ports.history.wuji.zone_folder(repo, "app", tmp_path / "zwt/app")
     tree = tmp_path / "wo/app/APP"
     ports.history.wuji.request_folder(repo, "app", "rwt-APP", tree, ("app",))

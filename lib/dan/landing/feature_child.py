@@ -1,9 +1,7 @@
-"""One child request of a feature."""
-from dataclasses import dataclass
+from typing import NamedTuple
 
 
-@dataclass(frozen=True)
-class FeatureChild:
+class FeatureChild(NamedTuple):
     id: str
     group: str
     state: str
