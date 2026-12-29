@@ -1924,7 +1924,9 @@ ADR 2083. Shared wording with Dan 1.x (Orc-Dan #65779).
    only. A grok seat launches with `--no-subagents`; agy's in-CLI agents stay in agy on agy models (rule 4), and
    `--remote-agent` is never used. When either CLI documents hooks, its rows are added here first.
 6. **Unavailable.** A missing, non-executable or failing CLI is reported with its reason and starts nothing; there
-   is no fallback to another harness (rule 4b).
+   is no fallback to another harness (rule 4b). Shared's native CLI probe runs the configured executable's `--version`
+   with a 30-second timeout: a zero exit reports available, while a failed start or nonzero exit returns the driver
+   name and a reason. This probe alone does not start a seat.
 7. **Owners** (Orc #20002, #20042): shared (install record, route table and `validate_launch`); hooks (walls and
    shims); loop (the 2.x launch line and script, `lib/dan/team/team_launch_line.py` and `team_write_launch_script.py`,
    the Screen readers in `lib/dan/screen`, `program.py`, resume, mail and holds); runtime (the v1 side: `cmd_launch`,
