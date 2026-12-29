@@ -110,3 +110,15 @@ them. (Corrected after Kong's finding on xkyzsptr: the first wording dropped `--
 and evidence writes are removed per group once the isolated checks show equal decisions, not after a new Wuji
 build. Approvals and hotfix behaviour are kept; the live Make path and installed Wuji are untouched until the
 coordinated cutover. Why: one policy evaluation, no duplicate gate (Bob's approved shared promotion policy).
+
+## Amendment 13 (2026-12-29, Designer-Dan2x, creator #21148)
+
+§4 step 3: the new client runs against Wuji candidate e6cc8915f, which has no `--require` options, and passes none.
+Hotfix protection moves to Dan's shared policy; hotfix publication is unavailable on the new path until tested
+hotfix evidence is enforced there. The old client and installed Wuji stay paired and unchanged.
+
+## Amendment 14 (2026-12-29, Designer-Dan2x, Coord-shared #21163)
+
+§4 step 3 names where the new path refuses a hotfix publish: shared defines a `hotfix-unavailable` fault in
+`dan.promotion`, and hooks' zone guard refuses `ccwuji publish-hotfix` with exit 2 citing it. Why: 2.x has no hotfix
+publish step; the guard is the one place that sees the integrator's call.

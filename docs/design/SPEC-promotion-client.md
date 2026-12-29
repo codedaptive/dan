@@ -183,8 +183,15 @@ For each group, in this order:
 3. **Retire Wuji's part.** ccwkolib evaluates the policy once and Dan enforces it; Wuji does version control only
    (creator #21003, under Bob's approved shared promotion policy). On the new client path, a group's duplicate Wuji
    land or publish requirement and its redundant evidence writes are removed together once the isolated checks show
-   equal required decisions for that group. Required approvals and hotfix behaviour stay. The live Make path, the
-   repos and the installed Wuji are untouched until the coordinated client cutover.
+   equal required decisions for that group. Required approvals stay. The live Make path, the repos and the installed
+   Wuji are untouched until the coordinated client cutover.
+   - **Wuji candidate** (creator #21148): Wuji e6cc8915f (its SPEC-cli 01) removes all four `--require` options. The
+     new client passes no requirement flags to that candidate, and no intermediate Wuji feature is added.
+   - **Hotfix:** hotfix protection lives in Dan through the shared policy. Until tested hotfix evidence is enforced
+     there, hotfix publication is unavailable on the new path. 2.x has no hotfix publish step of its own: the one
+     way in is the integrator's `ccwuji publish-hotfix`, which the zone guard (hooks) refuses with exit 2, naming
+     shared's `hotfix-unavailable` fault from `dan.promotion` (Coord-shared #21163).
+   - The old client and the installed Wuji stay together, unchanged.
    - Remove `evidence add` (L8), the `--require-*` init flags (S7, O1) and `EVIDENCE_MISSING` (O6).
    - Remove FakeWuji's `_require` and `add_evidence` (F1), and `test_publication`'s evidence step (F3).
    - Nothing installs the new Wuji while any Dan 2.x code still calls `evidence add`. `codeteam-land` is part of
