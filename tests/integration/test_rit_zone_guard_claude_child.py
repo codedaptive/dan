@@ -1,4 +1,4 @@
-# codechi:test zit
+# codechi:test rit
 import io
 import json
 import os
@@ -18,7 +18,7 @@ from dan.fakes.proc import FakeProc
 from dan.model.process import Result
 from dan.program.hooks import LocalPorts
 from dan.runtime.session import Session
-from test_zone_guard_team_env import team_env
+team_env = runpy.run_path(Path(__file__).resolve().parents[2] / "tests/runtime/integration/test_zone_guard_team_env.py")["team_env"]
 
 
 @pytest.mark.parametrize("case", ["real", "capture", "proc", "probe_factory"])
@@ -44,10 +44,12 @@ def test_claude_child_hook_composes_launcher(tmp_path, monkeypatch, capsys, case
     if case == "probe_factory":
         monkeypatch.setattr("dan.adapters.native_cli_probe.NativeCliProbe", None)
 
-    def launch_claude_child(team, parent_seat, model, prompt, cwd):
+    def launch_claude_child(team, parent_seat, model, prompt, cwd, deadline=None):
         calls.append((team, parent_seat, model, prompt, cwd))
         if case == "capture":
             return SimpleNamespace(started=True, child_id="child-42", report_file=tmp_path / "report.md", reason=None)
+        if deadline is not None:
+            return real_launcher(team, parent_seat, model, prompt, cwd, deadline=deadline)
         return real_launcher(team, parent_seat, model, prompt, cwd)
 
     monkeypatch.setattr(launcher, "launch_claude_child", launch_claude_child)
@@ -55,7 +57,7 @@ def test_claude_child_hook_composes_launcher(tmp_path, monkeypatch, capsys, case
     payload = {"tool_name": "spawn_agent", "cwd": str(repo), "tool_input": {
         "agent_type": "worker", "model": "sonnet", "message": "Investigate the issue"}}
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
-    hook = Path(__file__).resolve().parents[3] / "share/claude-hooks/agent-effort-guard.py"
+    hook = Path(__file__).resolve().parents[2] / "share/claude-hooks/agent-effort-guard.py"
     with pytest.raises(SystemExit) as exit_status:
         runpy.run_path(str(hook), run_name="__main__")
     output = capsys.readouterr()
