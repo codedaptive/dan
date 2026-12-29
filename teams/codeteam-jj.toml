@@ -209,6 +209,8 @@ owns = ["lib/dan/runtime/api_resume/backup_sweep.py", "lib/dan/runtime/backup_re
         "tests/runtime/test_init_*",
         "tests/runtime/test_kept_branches.py",
         "tests/runtime/test_lab_branch_rows.py",
+        "tests/runtime/test_native_launch_argv.py",
+        "tests/runtime/test_native_pilot_binary.py",
         "tests/runtime/test_landing_*",
         "tests/runtime/test_lane_*",
         "tests/runtime/test_local_leftovers.py",
