@@ -1818,6 +1818,8 @@ the normal drop of both.
 
 For Codex agent starts, when the routing check refuses the call's model, the guard exits 2 and writes the reason to stderr; the refusal names the agent, `codex` harness and model. It writes no hook output for that refusal.
 
+When the hook starts a Claude child of a Codex seat through `LocalPorts.claude_child`, it passes an 8-second deadline to the Claude CLI availability probe. The deadline bounds the probe, not the detached child. A timed-out probe starts no child and is reported as unavailable by the launcher.
+
 The log is `<CODETEAM_HOME>/scratchpad/usage/agent-effort-guard.log`; with `CODETEAM_HOME` unset it is
 `scratchpad/usage/agent-effort-guard.log` under the hook's own repo (`Path(__file__).resolve().parents[2]`). Missing
 folders are created and write errors are ignored. On the installed Claude Code (2.1.321) the Agent tool's `model`
