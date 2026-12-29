@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 import sys
-from collections.abc import Iterable
 
-import dan.landing.publication.followups as publication_followups
 from dan.buildq.read_json import read_json
-from dan.landing.records.policy_shadow import record_orders
+from dan.landing.publication.covered_orders import covered_orders
 from dan.landing.records.record_integration_result import record_integration_result
+from dan.landing.records.record_orders import record_orders
 from dan.landing.shared.commands import GATE, die, git, out
 from dan.landing.shared.remote_timeout import remote_timeout
 from dan.landing.shared.timed_out import timed_out
@@ -18,14 +17,6 @@ from dan.ports.team import LandingTeam as Team
 
 _STEPS = {"approval": "landing", "ccjin-proven": "publication", "g7-passed": "publication",
           "comments-only": "publication", "g7-no-new-failure": "publication", "hotfix-tested": "hotfix publish"}
-
-
-def covered_orders(ports: LandingPorts, team: Team, commits: Iterable[str | None]) -> list[str]:
-    return sorted({
-        order
-        for commit in commits if commit
-        for order in publication_followups.squash_wos(ports, team.repo, commit) or []
-    })
 
 
 def add_evidence(ports: LandingPorts, team: Team, name: str, commit: str) -> None:

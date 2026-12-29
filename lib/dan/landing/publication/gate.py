@@ -5,14 +5,15 @@ from dan.landing.checks.proof import gate, result_ids
 from dan.landing.land_files import LANDING_FILE
 from dan.landing.landing.membership import landing_members
 from dan.landing.moves.locks import approvals_lock
+from dan.landing.publication.covered_orders import covered_orders
 from dan.landing.publication.journal import record_g7_tested
 from dan.landing.records.evidence import (
     add_evidence,
-    covered_orders,
     record_publish_evidence,
 )
-from dan.landing.records.policy_shadow import policy_shadow, record_orders
+from dan.landing.records.policy_shadow import policy_shadow
 from dan.landing.records.record_integration_result import record_integration_result
+from dan.landing.records.record_orders import record_orders
 from dan.landing.shared.commands import GATE, die, out
 from dan.landing.shared.records import save_record
 from dan.manifest.landing import jin2
