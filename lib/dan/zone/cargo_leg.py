@@ -1,18 +1,11 @@
 """The cargo leg of a folder that holds test targets of the Cargo package above it."""
-import tomllib
 from pathlib import Path
 
+from dan.zone.cargo_manifest import cargo_manifest
 from dan.zone.cargo_test_targets import cargo_test_targets
 from dan.zone.is_selected_kind import is_selected_kind
 from dan.zone.package_of import package_of
-from dan.zone.storage import is_dir, is_file
-
-
-def _has_package(package: Path, *, ports) -> bool:
-    try:
-        return "package" in tomllib.loads(ports.files.read_text(package / "Cargo.toml", errors="replace"))
-    except tomllib.TOMLDecodeError:
-        return False
+from dan.zone.storage import is_dir
 
 
 def cargo_leg(path: Path, rel: str, group: str, kinds: bool, *, ports) -> tuple[str, str, tuple[str, ...]] | None:
@@ -21,8 +14,10 @@ def cargo_leg(path: Path, rel: str, group: str, kinds: bool, *, ports) -> tuple[
     root = Path(*path.parts[:len(path.parts) - len(Path(rel).parts)])
     tree, folder = ports.files.resolve(root), ports.files.resolve(path)
     package = package_of(root, rel, ports=ports, manifests=("Cargo.toml",), at_root=True)
-    if (package in (None, folder) or not package.is_relative_to(tree)
-            or not is_file(package / "Cargo.toml", ports=ports) or not _has_package(package, ports=ports)):
+    if package in (None, folder) or not package.is_relative_to(tree):
         return None
-    targets = cargo_test_targets(package, folder, ports=ports)
+    manifest = cargo_manifest(package, ports=ports)
+    if manifest is None or not isinstance(manifest.get("package"), dict):
+        return None
+    targets = cargo_test_targets(package, folder, manifest, ports=ports)
     return ("cargo", package.relative_to(tree).as_posix(), targets) if targets else None
