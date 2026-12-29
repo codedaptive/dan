@@ -483,7 +483,9 @@ removal is attempted after the link operation.
 ### Codex seat launch
 
 - Before creating a Codex seat's pane, the loop prepares its profile using the seat's role, model and working folder, the team's Codex home and installed plugin, and the Codex binary and hooks hash from the install record. A preparation refusal leaves the seat unstarted rather than falling back to Claude. The loop records and logs the refusal, suppressing repeated reports of the same reason in an episode.
-- The Codex launch script executes the prepared Codex argv instead of Claude's argv and exports the resolved `CODEX_HOME`. A recorded Codex thread is used for resume; without one the launch is fresh. The loop does not put queued mail into the Codex launch script's first prompt.
+- After the pane is created and before starting the seat, the loop rechecks the prepared profile against its content-derived name and the installed hooks against the recorded hash. A changed or unreadable profile refuses the start as `profile-changed`; changed or unreadable hooks refuse it as `codex-trust-stale`.
+- The Codex launch script executes the prepared Codex argv instead of Claude's argv and exports the resolved `CODEX_HOME`. The Claude settings cleanup line is confined to Claude scripts. A recorded Codex thread is used for resume; without one the launch is fresh. The loop does not put queued mail into the Codex launch script's first prompt.
+- The seat's launch id is not a Codex thread id. Until the thread is recorded, ordinary queued mail waits without a queue call, pane fallback or delivery fault; once recorded, delivery uses that thread. `/compact` and `/clear` remain pane commands. An idle-clear restart queues its `/seat-resume` command as runtime mail instead of dropping it.
 
 ### Scheduler repeated faults and mirror-overrun cursor
 
