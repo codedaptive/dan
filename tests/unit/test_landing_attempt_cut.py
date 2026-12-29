@@ -50,7 +50,7 @@ def attempt_case(landing_case):
 @pytest.mark.parametrize(
     "case", ["absent", "unauthorized", "ambiguous", "issue", "authorized-refer", "replay",
              "successor-mismatch", "consumed-different", "unrelated-live", "unrelated-retired",
-             "retired-predecessor"]
+             "retired-predecessor", "checkout-retry"]
 )
 def test_cmd_wo_cut_attempt_of(attempt_case, capsys, case):
     ports, team, entry, path = attempt_case.ports, attempt_case.team, attempt_case.entry, attempt_case.path
@@ -108,6 +108,22 @@ def test_cmd_wo_cut_attempt_of(attempt_case, capsys, case):
         ports.rejection_history.consume.assert_not_called()
         ports.history.add_request_folder.assert_not_called()
     else:
+        if case == "checkout-retry":
+            ports.history.zit_lock = lambda *args, **kwargs: nullcontext()
+            ports.try_exclusive = lambda *args, **kwargs: nullcontext(True)
+
+            def checkout(repo, zone, target, *args, **kwargs):
+                if ports.history.add_request_folder.call_count == 1:
+                    raise JjError("checkout failed")
+                ports.files.ensure_folder(target)
+
+            ports.history.add_request_folder.side_effect = checkout
+            with pytest.raises(SystemExit) as refusal:
+                cmd_wo_cut(ports, team, args)
+            assert refusal.value.code != 0
+            assert not ports.files.exists(path)
+            assert ports.feature_policy.cut.call_count == 1
+            ports.rejection_history.consume.assert_not_called()
         cmd_wo_cut(ports, team, args)
         assert ports.files.exists(path)
         if retired is not None:
@@ -118,7 +134,7 @@ def test_cmd_wo_cut_attempt_of(attempt_case, capsys, case):
         assert (record["wo"], record["zone"], record["goal"], record["done"]) == (
             "saved-successor", "app", "Saved goal", "Saved done"
         )
-        assert ports.history.add_request_folder.call_count == 1
+        assert ports.history.add_request_folder.call_count == (2 if case == "checkout-retry" else 1)
         assert ports.feature_policy.cut.call_count == 1
         call = ports.feature_policy.cut.call_args
         assert call.args[0] == "saved-successor"
@@ -144,7 +160,6 @@ def test_cmd_wo_cut_attempt_of(attempt_case, capsys, case):
 
 @pytest.mark.parametrize("holder,admitted", [
     ("closed", True), ("withdrawn", True), ("cut", False), ("other-current", False),
-    ("checkout-retry", True),
 ])
 def test_cmd_wo_cut_attempt_feature_slot(attempt_case, capsys, holder, admitted):
     ports, team, entry, path = attempt_case.ports, attempt_case.team, attempt_case.entry, attempt_case.path
@@ -154,9 +169,11 @@ def test_cmd_wo_cut_attempt_feature_slot(attempt_case, capsys, holder, admitted)
     ports.git_history.init(str(team.repo))
     commit = ports.git_history.commit(team.repo, "producer", allow_empty=True)
     ports.git_history.create_branch(team.repo, "zone/producer-zone", commit)
+    ports.git_history.create_branch(team.repo, "req/producer-zone/rwt-producer", commit)
+    ports.wuji_base = lambda path: "merge-tip"
     ports.proc.programs["git"] = lambda inv: (0, Result(0, b"" if "diff" in inv.argv else b"zone-tip\n"))
     previous = {"id": "previous", "parent": "parent", "group": "app",
-                "state": "closed" if holder in ("other-current", "checkout-retry") else holder,
+                "state": "closed" if holder == "other-current" else holder,
                 "dependencies": [], "unmet_dependencies": [], "cleanup_pending": False}
     children = [previous, {"id": "producer", "parent": "parent", "group": "producer-zone", "state": "closed",
                            "dependencies": [], "unmet_dependencies": [], "cleanup_pending": False, "joined": commit}]
@@ -172,22 +189,6 @@ def test_cmd_wo_cut_attempt_feature_slot(attempt_case, capsys, holder, admitted)
                                               "parent_ready": False, "corrected": holder == "other-current"}})
     predecessor = team.wo("previous")
     args = Namespace(attempt_of="previous", zone="app", wo="saved-successor")
-    if holder == "checkout-retry":
-        ports.history.zit_lock = lambda *args, **kwargs: nullcontext()
-        ports.try_exclusive = lambda *args, **kwargs: nullcontext(True)
-
-        def checkout(repo, zone, target, *args, **kwargs):
-            if ports.history.add_request_folder.call_count == 1:
-                raise JjError("checkout failed")
-            ports.files.ensure_folder(target)
-
-        ports.history.add_request_folder.side_effect = checkout
-        with pytest.raises(SystemExit) as refusal:
-            cmd_wo_cut(ports, team, args)
-        assert refusal.value.code != 0
-        assert not ports.files.exists(path)
-        assert ports.feature_policy.cut.call_count == 1
-        ports.rejection_history.consume.assert_not_called()
     if admitted:
         cmd_wo_cut(ports, team, args)
         assert ports.files.exists(path)
