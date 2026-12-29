@@ -11,7 +11,7 @@ from dan.model.handoff import Handoff
 from dan.model.milestone_status import MilestoneStatus
 from dan.model.question_record import QuestionRecord
 from dan.model.team_memory_error import TeamMemoryError
-from moot_stand_in import MootStandIn
+from dan.contracts.program.moot_stand_in import MootStandIn
 
 
 def test_questions():

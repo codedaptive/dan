@@ -21,6 +21,8 @@ from dan.model.retire_outcome import RetireOutcome
 from dan.model.team_memory_error import TeamMemoryError
 from dan.ports.net import Net
 from dan.ports.team_questions import TeamQuestions
+from dan.timefmt.stamp import Stamp, stamp
+from dan.timefmt.utc import utc_epoch
 
 _TIMEOUT = 10
 _FACT_FIELDS = ("subject", "state", "event_time", "fact_id", "predicate", "object")
@@ -136,4 +138,8 @@ class MootTeamMemory:
 
     def handoff(self, seat: str) -> Handoff | None:
         require_repo_handoff(self._central)
-        return read_handoff(self._items, self._key(seat), self._handoff_team_id, seat)
+        found = read_handoff(self._items, self._key(seat), self._handoff_team_id, utc_epoch)
+        if found is None:
+            return None
+        filed, text = found
+        return Handoff(seat, stamp(filed, Stamp.UTC), text)

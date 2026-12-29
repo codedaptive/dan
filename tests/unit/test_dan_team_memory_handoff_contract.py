@@ -12,7 +12,7 @@ from dan.fakes.team_memory import FakeTeamMemory
 from dan.model.handoff import Handoff
 from dan.model.team_memory_error import TeamMemoryError
 from dan.program.team_memory import team_memory
-from moot_stand_in import MootStandIn
+from dan.contracts.program.moot_stand_in import MootStandIn
 
 
 @pytest.mark.parametrize("leg", ["fake", "files", "moot"])
@@ -52,6 +52,29 @@ def test_handoff_search_overflow(older_first):
     assert (result.seat, result.text) == ("A", "newest")
 
 
+@pytest.mark.parametrize(("incomplete", "tool"), [
+    ("search", "moot_memory_search"),
+    ("get", "moot_memory_get"),
+])
+def test_handoff_incomplete_recall(incomplete, tool):
+    net = MootStandIn()
+    store = MootTeamMemory(net, "alpha", "alpha", FakeTeamMemory())
+    key = "seat/alpha/A/handoff"
+    if incomplete == "search":
+        for index in range(500):
+            net.memories.append({"memory_id": f"noise-{index}", "subject": f"{key}/noise-{index}",
+                                 "location": "noise", "content": "noise", "event_time": "2026-01-01T00:00:00Z",
+                                 "filed_at": "2026-01-01T00:00:00Z"})
+    else:
+        store.write_handoff(Handoff("A", "2026-01-01T00:00:00Z", "first"))
+        store.write_handoff(Handoff("A", "2026-01-01T00:00:01Z", "second"))
+        net.malformed["moot_memory_get"] = lambda data: {"memories": data["memories"][:1]}
+    with pytest.raises(TeamMemoryError) as error:
+        store.handoff("A")
+    assert tool in str(error.value)
+    assert key in str(error.value)
+
+
 def test_program_handoff_team_isolation():
     net = MootStandIn()
     config = {"product": "shared-product", "memory": {"backend": "moot", "repo_url": "http://fixture"}}
@@ -69,7 +92,7 @@ def test_program_handoff_team_isolation():
 
 
 @pytest.mark.parametrize(("product", "subject", "content", "matching", "expected"), [
-    ("product", "seat/product/A/handoff", "legacy", False, None),
+    ("product", "seat/product/A/handoff", '{"team":"alpha","text":"old product"}', False, None),
     ("alpha", "seat/alpha/A/handoff", "legacy collision", False, None),
     ("product", "seat/alpha/A/handoff", '{"text":"missing team"}', False, None),
     ("product", "seat/alpha/A/handoff", '{"team":"beta","text":"foreign"}', False, None),
