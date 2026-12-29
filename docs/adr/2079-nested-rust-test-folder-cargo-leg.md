@@ -1,0 +1,24 @@
+# 2079. A nested Rust test folder plans one cargo leg for its package
+
+- Date: 2026-12-28
+- Decided by: Bob approved the correction (creator #18642); Designer-Dan2x ruled the leg contract on Orc-Dan2x
+  #18652 (zonetool preflight RED #18650).
+
+## What changed in the spec
+
+zone/docs/SPEC.md, after `root_plan`: an owned nested folder under a Cargo package plans `('cargo', <package root>,
+[targets])`; the package is the nearest `Cargo.toml` above it by layout; targets are the test targets whose source is
+under the folder, else `--tests`; one leg per package; it runs through `bin/cargo` as `zone-test-one` already runs a
+crate root; land treats the leg as its package root.
+
+## Why
+
+The zone plan had no cargo leg and the spec covered only a crate root, so an owned nested Rust test folder was
+either missed or ran its whole package. `bin/cargo` is what the existing `zone-test-one` target already uses for a
+crate, so this stays within Bob's "existing scoped Make targets".
+
+## Amendment 1 (2026-12-28, Orc-Dan2x #18655, land #18651)
+
+Land's interface is `make zone-test-one DIR=<nested folder>`; the cargo leg is zone-tool's implementation of it.
+`root_plan` answers the nested folder as a package (`whole` true), and land drops the nested step when the enclosing
+crate is selected, so there is no duplicate run.
