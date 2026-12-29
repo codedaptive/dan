@@ -1766,7 +1766,9 @@ unchanged by anything here.
     `started`; the turn's start is taken only from hc status or events after the Enter, and the screen is not read
     back for the text. When no turn
     follows, the seat is held with one fault line and the text is never redelivered or retyped (a retype is what
-    lost and doubled text in 1.2.x). Claude seats keep §13.4's redeliver.
+    lost and doubled text in 1.2.x). The typed message stays delivered while the seat's no-turn episode holds later
+    mail. A type error before submission holds the message with the error; an Enter error is treated as an unconfirmed
+    turn. A working or reconnecting screen is not a ready composer. Claude seats keep §13.4's redeliver.
   The mail store, holds and
   the delivery record (§13.4, §13.7) are unchanged; the delivery record names the path used.
 - **The first prompt** is the same text a Claude seat gets, passed as Codex's initial prompt, but it carries no mail:
