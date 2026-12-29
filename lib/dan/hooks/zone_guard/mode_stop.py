@@ -14,10 +14,6 @@ _TAIL_BYTES = 2_000_000
 
 
 def mode_stop(ctx, d):
-    """The Stop hook. First, before any check that returns early, a lane session with a cwd starts Wuji's snapshot of
-    its request or attempt folder (ccwuji_snapshot: detached, so the 15 s Stop timeout never blocks the turn; a
-    subagent's own end of turn is mode_subagent_stop's). Then the compact hand-off and the moot-note check, which a
-    Codex seat only records as disabled."""
     if lane_session(ctx) and d.get("cwd"):
         ccwuji_snapshot(ctx, d["cwd"])
     tr = d.get("transcript_path")
@@ -28,9 +24,17 @@ def mode_stop(ctx, d):
     if _compact_handoff(ctx, d, tr, codex, lines) or d.get("stop_hook_active") or not lane_session(ctx):
         return
     if codex:
-        log(ctx, "moot_note_disabled", f"session_id={d.get('session_id')}: moot_note is disabled on a Codex seat")
+        _moot_note_off(ctx, d)
     else:
         _moot_note(ctx, lines)
+
+
+def _moot_note_off(ctx, d):
+    log(ctx, "moot_note_disabled", f"session_id={d.get('session_id')}: moot_note is disabled on a Codex seat")
+    try:
+        ctx.record_disabled_feature(ctx.LANE, "moot_note")
+    except (Exception, SystemExit) as error:
+        log(ctx, "error", f"moot_note not named in the run record: {error!r}")
 
 
 def _reply(ctx, tr, codex):

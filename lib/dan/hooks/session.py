@@ -19,9 +19,10 @@ class Session:
     """Each hook event starts with fresh settings, alias bindings and recursion budgets."""
 
     def __init__(self, ports: HookPorts, env, *, root, cwd, python, parent_pid, stdin, stdout, stderr, platform="linux",
-                 read_codex_turn=None):
+                 read_codex_turn=None, record_disabled_feature=None):
         self.ports, self.env, self.platform = ports, env, platform
         self.read_codex_turn = read_codex_turn
+        self.record_disabled_feature = record_disabled_feature
         self.root, self.cwd, self.python, self.parent_pid = root, cwd, python, parent_pid
         self.stdin, self.stdout, self.stderr = stdin, stdout, stderr
         self.state = SimpleNamespace(_WALLS=None, _MANIFEST=None, AGENT_ID="", AGENT_TYPE="", ASK=None, REFEED=0,

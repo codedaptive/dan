@@ -64,6 +64,24 @@ class LocalPorts(LocalGit):
         from dan.team.team import Team
         return partial(Team.is_user, Team)
 
+    def record_disabled_feature(self, key: str, feature: str) -> None:
+        from functools import partial
+        from pathlib import Path
+        from dan.adapters.team import LegacySeats
+        from dan.model.team import TeamSettings
+        from dan.ports.team import TeamPorts
+        from dan.program.session import open_session, runtime_ports
+        from dan.team.team import Team
+        from dan.team.team_record_disabled_feature import record_disabled_feature
+
+        session = open_session(runtime_ports(), None)
+        manifest = session.Team(self.place.manifest)
+        home = Path(self.env["HOME"])
+        ports = TeamPorts(session.ports.files, session.ports.clock, LegacySeats(session, manifest),
+                          home / ".claude/tasks", partial(print, file=sys.stderr), self.env)
+        team = Team(str(manifest.manifest), TeamSettings("16", home / ".claude.json", {}), ports)
+        record_disabled_feature(team, key, feature)
+
 
 def session(*, worktree=False):
     from pathlib import Path
@@ -78,6 +96,7 @@ def session(*, worktree=False):
     ports = LocalPorts(env)
     ctx = Session(ports, env, root=root, cwd=os.getcwd(), python=sys.executable,
                   parent_pid=os.getppid(), stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr,
-                  platform=sys.platform, read_codex_turn=read_codex_turn)
+                  platform=sys.platform, read_codex_turn=read_codex_turn,
+                  record_disabled_feature=ports.record_disabled_feature)
     ports.place = ctx.place
     return ctx
