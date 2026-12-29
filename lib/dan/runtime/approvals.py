@@ -6,13 +6,6 @@ from dan.runtime.policy import approval_mode, review_mode
 from .resources import Resources
 
 _PUBLISH_FILES_LINES = "The landing tool files each `FIX-FORWARD:` line of the squash message at publish."
-_SQUASH_FINDINGS = (
-    f"{_PUBLISH_FILES_LINES} "
-    "Include every finding your leads hand back in `-m <message>` (step 5), one line each, at column 0, "
-    "in the form `FIX-FORWARD: <file:line> sev <1-3> (<zone>) <kind>: <what>`. "
-    "Choose a kind from spec, architecture, boundary, layer, security, test, comment, convention or other. "
-)
-
 _KONG = {
     "approver": "Kong",
     "perkins_before_landing": "Kong alone reviews before landing",
@@ -117,7 +110,7 @@ class Approvals(Resources):
                 "included, is approved again the same way. A conflict only in `Cargo.toml`, `Cargo.lock` or a shared list "
                 "file counts as clean: Nagatha resolves it at landing. Not approved, the tool tells you the conflicted "
                 "files or the unproven checks: each is a request for a lead, and when they are fixed you squash again "
-                f"(step 5). Nothing else sends a squash back before it lands. {_SQUASH_FINDINGS}"
+                "(step 5). Nothing else sends a squash back before it lands. "
                 "After publish the tool's checks and reviews file all other findings fix-forward (SPEC v5.5 §21.3). "
                 "Each finding reaches you as a FIX-FORWARD request (below). "
                 "A comment or doc finding you run as a comment-only request (step 1); a misfiled test is "
@@ -237,7 +230,7 @@ class Approvals(Resources):
             ),
             "zone_kong_review": (
                 "Kong reviews the squash by its change ID and sends nothing back: he approves it, and only a merge "
-                f"conflict or failing landing tests stop a squash. {_SQUASH_FINDINGS}"
+                "conflict or failing landing tests stop a squash. "
                 "After publish Kong files his own code findings. Each finding reaches you as a FIX-FORWARD request "
                 "(below). Queue each fix-forward request as your zone's next work order, "
                 "ahead of feature work, a boundary finding (an interface flaw against the spec, severity 1) first. Kong "

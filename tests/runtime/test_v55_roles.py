@@ -118,22 +118,20 @@ def test_kong_files_only_own_findings(lab_roles):
     assert "File your own code finding" in rows and "FIX-FORWARD:" not in rows
 
 
-@pytest.mark.parametrize("approval,review,lab", [
-    ("kong", "fix-forward", False),
-    ("scripted", "send-back", False),
-    ("scripted", "fix-forward", True),
+@pytest.mark.parametrize("approval,review,lab,action", [
+    pytest.param("kong", "fix-forward", False, "FIX-FORWARD", id="kong-fix-forward"),
+    pytest.param("kong", "send-back", False, "send-back", id="kong-send-back"),
+    pytest.param("scripted", "send-back", False, "READY", id="scripted-team"),
+    pytest.param("scripted", "fix-forward", True, "READY", id="scripted-lab"),
 ])
-def test_zone_squash_findings(lab_roles, approval, review, lab):
+def test_zone_squash_approval_paths(lab_roles, approval, review, lab, action):
     t = lab_roles.team(lab)
     t.m["land"].update(approval=approval)
     t.m["review"] = review
     text = lab_roles.cl.land_role_values(t)["zone_kong_review"]
-    assert "landing tool files each `FIX-FORWARD:` line of the squash message at publish" in text
-    assert "one line each, at column 0" in text
-    assert "`FIX-FORWARD: <file:line> sev <1-3> (<zone>) <kind>: <what>`" in text
-    assert "spec, architecture, boundary, layer, security, test, comment, convention or other" in text
+    assert action in text
     assert ("Kong" in text) == (approval == "kong")
-    assert "send-back" not in text and "in his approval" not in text
+    assert ("send-back" in text) == (review == "send-back" and approval == "kong")
 
 
 @pytest.mark.parametrize("lab", [pytest.param(False, id="team"), pytest.param(True, id="lab")])
