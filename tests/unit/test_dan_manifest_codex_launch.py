@@ -60,7 +60,7 @@ def test_check_codex_launch(config_change, profile_change, policy_change, stale,
             environ={"PROXY_KEY": "set", "PROXY_HEADER": "set", "OTHER_KEY": "set", "OTHER_HEADER": "set"},
             hooks_file=b'{"hooks": {}}',
             trusted_hooks_sha256=trusted_hash,
-            team_root="/TEAM/toy", effort="high",
+            project_dirs=frozenset({"/TEAM/toy", "/TEAM/toy/design/seat", "/PROJECTS/toy"}), effort="high",
         ) is None
     if reason is not None:
         assert caught.value.seat == "seat"

@@ -14,6 +14,7 @@ def codex_seats(tmp_path, monkeypatch):
     manifest = tmp_path / "toy.toml"
     manifest.write_text(f'product = "toy"\nrepo = "{tmp_path}/repo"\nbase = "main"\n'
                         f'worktree_root = "{tmp_path}/base"\n'
+                        'repo_name = "repo"\n'
                         '[[lanes]]\nname = "alpha"\npath = "pkg/alpha"\n')
     v1 = open_session(runtime_ports(), None)
     team = loop_manifest(v1)(str(manifest))
