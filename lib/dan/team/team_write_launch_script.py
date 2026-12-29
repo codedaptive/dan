@@ -4,24 +4,45 @@ import shlex
 from dan.model.team import Session
 
 
-def write_launch_script(self, s: Session, resume_sid=None, mail=None, first_prompt=None):
+def write_launch_script(self, s: Session, resume_sid=None, mail=None, first_prompt=None, *, exec_argv=None,
+                        thread_id=None, codex_home=None):
     """The script a session's pane runs. Like v1's launch script, minus the PID registry and
     the inbox: v2 knows the session's state from herdr and delivers messages as prompts. `mail`
     (a [codeteam] prompt) goes at the end of the first prompt, so a session started for mail
     takes it in its first turn. `first_prompt`, on a fresh start, is the whole first prompt instead
-    (a lane ended by clear mode starts on `/seat-resume <key>`). `resume_sid` resumes only when its transcript is
-    under the launch cwd; otherwise the start is fresh."""
+    (a lane ended by clear mode starts on `/seat-resume <key>`). `resume_sid` resumes a Claude Code session only
+    when its transcript is under the launch cwd; otherwise the start is fresh. `exec_argv` (a Codex seat) runs in
+    place of Claude Code: `resume_sid`, `mail` and `first_prompt` are unused, the sid is `thread_id` or a new one,
+    and `codex_home` is exported as CODEX_HOME."""
     files = self.ports.files
     seat = self.seat_env(s)
     target = self.ports.seats.launch_target(self.team_json(), s.key, resume_sid)
-    cwd, display, role = target.cwd, target.display, target.role
-    flags = seat["flags"] + ["--add-dir", str(target.session_dir if s.kind == "lane" else self.data.root)]
-    flags += ["--name", display, "--append-system-prompt-file", str(role)]
+    cwd, display = target.cwd, target.display
     ledger = target.session_dir / "ledger"
-    handoff = ledger / "reports/handoff.md"
+    if exec_argv is None:
+        argv, sid = _claude_argv(self, s, seat["flags"], target, resume_sid, mail, first_prompt)
+    else:
+        argv, sid = exec_argv, thread_id or self.ports.clock.new_sid()
+    lines = ["#!/bin/bash -l", f"# codeteam v2 launch script for {display} (written by codeteam2; do not edit)",
+             f"cd {shlex.quote(str(cwd))} || {{ echo 'missing {cwd}'; exit 1; }}",
+             "[ \"$(cat .claude/.gitignore 2>/dev/null)\" = '*' ] && rm -f .claude/settings.local.json",
+             f"mkdir -p {shlex.quote(str(target.session_dir / 'scratchpad'))} {shlex.quote(str(ledger / 'memory/auto'))}"]
+    lines += [_export_line(name, value) for name, value in seat["exports"]]
+    if codex_home:
+        lines.append(_export_line("CODEX_HOME", codex_home))
+    lines.append("exec " + " ".join(shlex.quote(x) for x in argv))
+    path = self.dir / "launch" / f"{s.key}.sh"
+    files.write_text(path, "\n".join(lines) + "\n", mode=0o755)
+    return path, sid
+
+
+def _claude_argv(self, s, seat_flags, target, resume_sid, mail, first_prompt):
+    """-> (Claude Code's argv for the seat, the session id it runs under)"""
+    files = self.ports.files
+    flags = seat_flags + ["--add-dir", str(target.session_dir if s.kind == "lane" else self.data.root)]
+    flags += ["--name", target.display, "--append-system-prompt-file", str(target.role)]
+    handoff = target.session_dir / "ledger" / "reports/handoff.md"
     tail = f"\n\nMail waiting for you:\n{mail}" if mail else ""
-    # Claude Code finds a transcript only under the cwd the session runs in; a sid recorded under another cwd
-    # (the lane's folder moved) cannot be resumed, so it starts fresh with a new sid.
     if resume_sid and target.transcript is not None and files.exists(target.transcript):
         sid = resume_sid
         flags += ["--resume", sid, "codeteam v2 restarted you. Carry on with the work in progress; "
@@ -30,17 +51,9 @@ def write_launch_script(self, s: Session, resume_sid=None, mail=None, first_prom
         sid = self.ports.clock.new_sid()
         if not first_prompt:
             previous = handoff if files.exists(handoff) else None
-            first_prompt = _first_prompt(self.product, display, previous, mail) + tail
+            first_prompt = _first_prompt(self.product, target.display, previous, mail) + tail
         flags += ["--session-id", sid, first_prompt]
-    lines = ["#!/bin/bash -l", f"# codeteam v2 launch script for {display} (written by codeteam2; do not edit)",
-             f"cd {shlex.quote(str(cwd))} || {{ echo 'missing {cwd}'; exit 1; }}",
-             "[ \"$(cat .claude/.gitignore 2>/dev/null)\" = '*' ] && rm -f .claude/settings.local.json",
-             f"mkdir -p {shlex.quote(str(target.session_dir / 'scratchpad'))} {shlex.quote(str(ledger / 'memory/auto'))}"]
-    lines += [_export_line(name, value) for name, value in seat["exports"]]
-    lines.append("exec " + " ".join(shlex.quote(x) for x in [target.claude_bin, *flags]))
-    path = self.dir / "launch" / f"{s.key}.sh"
-    files.write_text(path, "\n".join(lines) + "\n", mode=0o755)
-    return path, sid
+    return [target.claude_bin, *flags], sid
 
 
 def _export_line(name, value):
