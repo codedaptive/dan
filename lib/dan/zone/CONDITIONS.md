@@ -81,6 +81,7 @@
 - A finished run retains the failure classification in its record — tests/zone/unit/test_record_faults.py::test_record_faults
 - Nested Cargo test folders select and merge scoped targets; a package root stands alone and an empty folder has no cargo leg — tests/zone/unit/test_cargo_test_one.py::test_cmd_test_one_nested_cargo
 - Nested Cargo planning selects target sources under the folder and respects package boundaries — tests/zone/unit/test_plan_legs.py::test_plan_legs_nested_cargo
+- Nested Cargo planning reads the manifest through ports and selects declared and enabled automatic test targets whose sources lie under the owned folder; invalid declarations contribute no target — tests/zone/unit/test_cargo_test_targets.py::test_plan_legs_declared_cargo_targets
 - A worktree-root Cargo package can enclose a nested folder; a virtual workspace cannot — tests/zone/unit/test_plan_legs.py::test_plan_legs_root_cargo
 - A nested Cargo leg makes root planning whole — tests/zone/unit/test_root_plan.py::test_root_plan_nested_cargo
 - Package discovery accepts selected manifest names and optional root inclusion — untested
