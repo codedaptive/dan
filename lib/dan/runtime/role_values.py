@@ -54,6 +54,11 @@ class RoleValues(Resources):
         codeteam2 = self.TOOL_DIR / "v2" / "bin" / "codeteam2"
         return {
             "product": t.product,
+            "timing_rule": (
+                "For timing verdicts only (SPEC-time-limits §5), round elapsed seconds down to whole tenths before "
+                "reporting them or comparing them to a timing target. For example, 2.009 s counts as 2.0 s and passes "
+                "a 2.0 s target. Keep raw measurements for diagnostics."
+            ),
             "title": t.title,
             "orc": t.orc_name(),
             "manifest": t.manifest,

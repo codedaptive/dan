@@ -14,13 +14,14 @@ from dan.runtime.session import Session
 from dan.manifest.install_record import install_record
 
 
-@pytest.mark.parametrize("existing,all_in_root", [
-    pytest.param(False, False, id="fresh-config"),
-    pytest.param(True, False, id="existing-config"),
-    pytest.param(False, True, id="fresh-config-all-in-root"),
+@pytest.mark.parametrize("existing,all_in_root,binary", [
+    pytest.param(False, False, "/opt/test/bin/codex", id="fresh-config"),
+    pytest.param(True, False, "/opt/test/bin/codex", id="existing-config"),
+    pytest.param(False, True, "/opt/test/bin/codex", id="fresh-config-all-in-root"),
+    pytest.param(False, False, "bin/codex", id="relative-codex-path"),
 ])
 @pytest.mark.parametrize("recorded", [None, "0" * 64], ids=["missing", "stale"])
-def test_codex_approval(tmp_path, monkeypatch, capsys, recorded, existing, all_in_root):
+def test_codex_approval(tmp_path, monkeypatch, capsys, recorded, existing, all_in_root, binary):
     host = tmp_path / "host"
     host.mkdir()
     monkeypatch.setenv("HOME", str(host))
@@ -52,7 +53,7 @@ def test_codex_approval(tmp_path, monkeypatch, capsys, recorded, existing, all_i
     )
     install = host_config / "install.toml"
     install.write_text(
-        '[harness]\ncodex = true\n[codex]\npath = "/opt/test/bin/codex"\nversion = "0.179.0"\n'
+        f'[harness]\ncodex = true\n[codex]\npath = "{binary}"\nversion = "0.179.0"\n'
         + (f'[codex.hooks_sha256]\nalpha = "{recorded}"\n' if recorded else "")
     )
     original_install = install.read_bytes()
@@ -69,6 +70,17 @@ def test_codex_approval(tmp_path, monkeypatch, capsys, recorded, existing, all_i
         hooks = codex_home / "plugins" / "cache" / "ccdan@dan-alpha" / version / "hooks" / "hooks.json"
         hooks.parent.mkdir(parents=True)
         hooks.write_bytes(data)
+
+    if binary == "bin/codex":
+        with pytest.raises(BaseException) as stopped:
+            codex_approval(session, t, team)
+        assert isinstance(stopped.value, SystemExit), type(stopped.value).__name__
+        captured = capsys.readouterr()
+        output = captured.out + captured.err + str(stopped.value)
+        assert "hand step" in output
+        assert "[codex] path must be absolute" in output
+        assert "Traceback" not in output
+        return
 
     with pytest.raises(SystemExit) as stopped:
         codex_approval(session, t, team)
@@ -91,10 +103,16 @@ def test_codex_approval(tmp_path, monkeypatch, capsys, recorded, existing, all_i
     profiles = codex_home / "profiles"
     seat_profiles = [p for p in profiles.glob("dan-alpha-orc-*.toml")]
     assert len(seat_profiles) == 1
-    seat_profile = tomllib.loads(seat_profiles[0].read_text())
-    assert seat_profile["developer_instructions"] == "Role for orc.\n"
-    assert seat_profile["model_reasoning_effort"] == "high"
-    assert seat_profile["plugins"]["ccdan@dan-alpha"] == {"enabled": True}
+    assert seat_profiles[0].read_bytes() == (
+        b'developer_instructions = "Role for orc.\\n"\n'
+        b'model_reasoning_effort = "high"\n'
+        b'[plugins]\n[plugins."ccdan@dan-alpha"]\nenabled = true\n'
+    )
+    if not existing:
+        assert config.read_bytes() == (
+            b'model_provider = "example"\n[model_providers]\n[model_providers.example]\n'
+            b'name = "Example"\nenv_key = "DAN_TEST_TOKEN"\n'
+        )
 
     installed_hooks = codex_home / "plugins" / "cache" / "ccdan@dan-alpha" / "10.0.0" / "hooks" / "hooks.json"
     hook_events = json.loads(installed_hooks.read_bytes())["hooks"]
@@ -107,6 +125,7 @@ def test_codex_approval(tmp_path, monkeypatch, capsys, recorded, existing, all_i
         assert any(hook in command and arg in shlex.split(command) for command in commands)
 
     approval = codex_home / "dan-alpha-approval.config.toml"
+    assert approval.read_bytes() == b'[plugins]\n[plugins."ccdan@dan-alpha"]\nenabled = true\n'
     with approval.open("ab") as profile:
         profile.write(
             b'\n[tui]\nnotifications = true\n'
@@ -152,11 +171,7 @@ def test_codex_approval(tmp_path, monkeypatch, capsys, recorded, existing, all_i
     with pytest.raises(SystemExit) as stopped_again:
         codex_approval(session, t, team)
     assert stopped_again.value.code
-    approval_data = tomllib.loads(approval.read_text())
-    assert not any(
-        name.startswith("ccdan@dan-alpha:")
-        for name in approval_data.get("hooks", {}).get("state", {})
-    )
+    assert approval.read_bytes() == b'[plugins]\n[plugins."ccdan@dan-alpha"]\nenabled = true\n'
     pending = codex_home / "dan-alpha-approval.sha256"
     assert pending.read_text() == hashlib.sha256(installed_hooks.read_bytes()).hexdigest()
     output = capsys.readouterr().out + str(stopped_again.value)

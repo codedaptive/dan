@@ -68,7 +68,7 @@ def test_trust_step_director_includes(runtime_session, shared_files, tmp_path, e
     imported = root / "team" / "claude" / "rules" / "global.md" if case == "inside-rules" else outside
     shared_files.write_text(home / "CLAUDE.md", f"@{imported}\n")
     shared_files.write_text(cfg, json.dumps({"projects": {path: initial}}))
-    t = SimpleNamespace(m={}, root=root, assistants={"Director-Q": {"agent": "director"}},
+    t = SimpleNamespace(m={}, root=root, repo=tmp_path / "repo", assistants={"Director-Q": {"agent": "director"}},
                         staff=lambda: ["Director-Q"], assistant_cwd=lambda name: home,
                         team_file=tmp_path / "team.json", product="test")
     shared_files.write_text(t.team_file, json.dumps({"lanes": {}}))

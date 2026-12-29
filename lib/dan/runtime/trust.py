@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from dan.manifest.codex_project_dirs import codex_project_dirs
 from dan.seat.approve_director_includes import approve_director_includes
 
 from .resources import Resources
@@ -24,10 +25,10 @@ class Trust(Resources):
             self.trust_folders(approved + withheld)
 
     def launch_dirs(self, t, team):
-        dirs = [t.root]
-        dirs += [t.repo if n == "orc" else t.assistant_cwd(n) for n in t.staff()]
-        dirs += [self.lane_cwd(t, n, r) for n, r in team["lanes"].items()]
-        return sorted({str(d) for d in dirs})
+        return sorted(codex_project_dirs(
+            t.root, t.repo,
+            {n: t.repo if n == "orc" else t.assistant_cwd(n) for n in t.staff()},
+            (self.lane_cwd(t, n, r) for n, r in team["lanes"].items())))
 
     def _claude_json(self) -> Path:
         return Path(self.ports.env.get("CODETEAM_CLAUDE_JSON", self.home() / ".claude.json"))

@@ -4,7 +4,7 @@ import tomllib
 from collections.abc import Iterable
 from pathlib import Path
 
-from dan.runtime.init.codex_toml import codex_toml
+from dan.manifest.serialize_toml import serialize_toml
 
 
 def codex_config(original: bytes, approved: bytes, team: str, projects: Iterable[Path]) -> bytes:
@@ -23,7 +23,7 @@ def codex_config(original: bytes, approved: bytes, team: str, projects: Iterable
     if "tui" in approval:
         config["tui"] = config.get("tui", {}) | approval["tui"]
     config["projects"] = config.get("projects", {}) | trusted
-    return codex_toml(config)
+    return serialize_toml(config)
 
 
 def _refuse_changes(config: dict, approval: dict, plugin: str, trusted: dict) -> None:
