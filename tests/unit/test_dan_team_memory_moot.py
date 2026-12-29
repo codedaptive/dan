@@ -133,7 +133,7 @@ def test_milestone_status_other_predicate():
 
 def test_handoff():
     net = MootStandIn()
-    memory = MootTeamMemory(net, "dan-2x", "dan", FakeTeamMemory())
+    memory = MootTeamMemory(net, "dan", "dan-2x", FakeTeamMemory())
     assert memory.handoff("missing") is None
     memory.write_handoff(Handoff("A", "2026-01-05T10:20:30Z", "First"))
     memory.write_handoff(Handoff("B", "2026-01-02T00:00:00Z", "Other"))
