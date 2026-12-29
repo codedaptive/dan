@@ -456,6 +456,11 @@ This is the one `heads_remote` reader that SPEC v5.5 §25 step 3 and §5 step 6 
 - Rendered seat roles and their generated values name actions rather than numbered gates or stages, while preserving machine-read output text and placeholder keys. Every seat's role asks updates to name the change, what ran, the result, any blocker and who acts next. The zone coordinator's lead brief includes the Codex reviewer `task_name` format `<kind>__<unit slug>[__<n>]`, with kind `counted`, `join` or `resume` and a lowercased slug whose runs of other characters become `_` (SPEC v5.5 §33 step 3).
 - On a recorded `forward-failed` fault, the machine-wide mail forwarder calls the shared repeated-fault handler with tool `ccdan mail-forward` and no team filter. It sends any repeat notice through the say door to `Orc-<tool owner>`; the shared handler supplies the owner clause. An exception in that attempt is logged as `repeated fault not raised: <error>`.
 
+### Codex policy and installed configuration
+
+- `dan.manifest.read_codex_policy.read_codex_policy(files, home)` reads `<home>/.codeteam/codex-launch-policy.toml` and returns the selected `CodexPolicy` with its pinned provider table. A missing file returns `None`; an unreadable file, invalid TOML, invalid shape or mismatched provider raises `CodexLaunchRefused` with a fixed reason and path rather than policy contents. The reader does not resolve the environment variables named by the policy.
+- In the team's Codex configuration, the optional marketplace table must name only `dan-<team>` and contain exactly `source_type = "local"` and `source = "<team_root>/team/codex"`, with a normalized absolute team root. If present, `[features.multi_agent_v2]` contains only `enabled = true`, and `[agents]` contains only a positive integer `max_depth`. Foreign marketplaces, malformed tables and additional keys in these settings are refused; the other launch-check rules in SPEC v5.5 §33 still apply.
+
 ### Shared package paths
 
 - `dan.paths.code_package_folder(files, path, repo_root)` resolves the path and repository root and returns the nearest enclosing folder below the root with a `Cargo.toml`, `Package.swift` or `pyproject.toml` file. A path naming one of those markers below the root returns its parent; the root itself and paths outside it return `None`. An unreadable marker is skipped.
