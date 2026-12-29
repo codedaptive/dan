@@ -65,7 +65,7 @@ def test_check_codex_launch(codex_seats, monkeypatch, tmp_path, case, reason):
     config = home / "config.toml"
     project = {
         "team-root": tmp_path / "base",
-        "orc-session-folder": tmp_path / "base/design/Orc-Toy",
+        "orc-session-folder": tmp_path / "base/design/Orchestrator",
         "alpha-lane-cwd": tmp_path / "lane-launch",
         "unrelated-root-child": tmp_path / "base/unrelated",
     }.get(case)
