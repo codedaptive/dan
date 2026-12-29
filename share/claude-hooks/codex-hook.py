@@ -6,7 +6,11 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 
-if __name__ == "__main__" and os.environ.get("CODETEAM_SESSION"):
+if __name__ == "__main__":
+    if not os.environ.get("CODETEAM_SESSION"):
+        if sys.argv[1:2] == ["codex-thread.py"]:
+            print("codex-thread: CODETEAM_SESSION is missing", file=sys.stderr)
+        sys.exit(0)
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
     from dan.hooks.codex_answer import codex_answer
     from dan.program.hooks import session
