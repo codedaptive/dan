@@ -7,9 +7,9 @@ supplies `test-one`, which finds the Python and shell tests described below; `DI
 another group than the run's (`unit`, `integration` or `validation`) is skipped with that group, an owned folder
 under no such folder gets `--ignore` for each folder below it that starts another group's tests (the legs below),
 with or without `CODETEAM_KINDS_BY_NAME=1`, and with `CODETEAM_OWNS` empty `DIR=.` is refused.
-The nested Rust test-folder design, including Land's `make zone-test-one DIR=<nested folder>` contract, is specified
-in [SPEC.md](SPEC.md) under “A nested Rust test folder”; it is not yet built. The design reports a folder with no
-matching test target as empty, rather than running `--tests` or the whole package.
+Zone-tool plans a scoped cargo leg for a nested Rust test folder, as described in [SPEC.md](SPEC.md) under
+“A nested Rust test folder”. A folder with no matching test target is reported empty, rather than running `--tests`
+or the whole package. Land's corresponding step-selection change is separate.
 When `zone-tool test-one` plans the run, use `make zone-test-one DIR=<package> SWIFT_TEST_ARGS="--filter Suite"`
 for a named Swift suite. Each unit or integration target declaring it runs that suite alone. A miss exits 6
 from `zone-tool`. A repo Makefile running its own `test-one` decides what it runs. A DIR outside every package that holds only

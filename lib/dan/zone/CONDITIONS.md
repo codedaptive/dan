@@ -79,6 +79,12 @@
 - The manifest determines whether a team uses Jin — tests/unit/test_dan_manifest.py::test_jin_marker
 - Whole integration runs in a request require landing context — tests/zone/unit/test_zone_tool_whole_set_refused.py::test_whole_set_refused
 - A finished run retains the failure classification in its record — tests/zone/unit/test_record_faults.py::test_record_faults
+- Nested Cargo test folders select and merge scoped targets; a package root stands alone and an empty folder has no cargo leg — tests/zone/unit/test_cargo_test_one.py::test_cmd_test_one_nested_cargo
+- Nested Cargo planning selects target sources under the folder and respects package boundaries — tests/zone/unit/test_plan_legs.py::test_plan_legs_nested_cargo
+- A worktree-root Cargo package can enclose a nested folder; a virtual workspace cannot — tests/zone/unit/test_plan_legs.py::test_plan_legs_root_cargo
+- A nested Cargo leg makes root planning whole — tests/zone/unit/test_root_plan.py::test_root_plan_nested_cargo
+- Package discovery accepts selected manifest names and optional root inclusion — untested
+- Cargo leg selection respects the folder kind and run group — untested
 - Filtered Cargo output with zero tests is classified separately — tests/zone/unit/test_record_output.py::test_cargo_filtered_zero_record
 - A no-tests record does not count as a failed run — tests/zone/unit/test_record_output.py::test_no_tests_record_is_not_a_failure
 - Recorded results follow the child's exit and summary — tests/zone/unit/test_record_output.py::test_record_result
