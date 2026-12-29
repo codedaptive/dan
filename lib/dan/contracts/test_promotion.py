@@ -69,9 +69,10 @@ def test_evaluate(promotion_policy, promotion_case, tmp_path, record_as_path):
 
 
 @pytest.mark.parametrize("promotion_case", ["correction-issue", "correction-refer", "correction-replay",
-                                            "correction-conflict", "correction-feature-part",
+                                            "correction-revision-refusal", "correction-feature-part",
                                             "correction-three-digits"], indirect=True)
 def test_correction(promotion_policy, promotion_case):
+    from dan.adapters.ccwko import Ccwko
     from dan.model.correction_input import CorrectionInput
     from dan.model.rejection import Rejection
 
@@ -84,14 +85,18 @@ def test_correction(promotion_policy, promotion_case):
         request = CorrectionInput(value["root"], value["submission_id"], value["attempt_of"], value["revision"],
                                   value["threshold"], history)
         if "rule" in expected:
-            with pytest.raises(PolicyFault) as error:
+            with pytest.raises(PolicyFault) as refusal:
                 policy.correction(request)
-            assert error.value.outcome == expected["rule"]
+            assert refusal.value.outcome == expected["rule"], expected.get("spec")
         else:
             result = policy.correction(request)
             answer = expected["answer"]
             assert (result.number, result.successor, result.disposition, result.replay) == (
                 answer["number"], answer["successor"], answer["disposition"], answer["replay"])
+        if isinstance(policy, Ccwko):
+            words = policy.proc.argv
+            assert words == [policy.binary, "correction", "--input", words[3], "--json"]
+            assert policy.proc.result.returncode == expected.get("exit_code", 0), expected.get("spec")
 
 
 @pytest.mark.parametrize("promotion_case", ["empty", "unmet", "producer-closed", "closed", "withdrawn",
@@ -214,7 +219,10 @@ def test_cut_admission(promotion_policy, promotion_case, tmp_path):
         args["attempt_of"] = step["attempt_of"]
     with pytest.raises(PolicyFault) as error:
         policy.cut(step["id"], **args)
-    assert error.value.outcome == promotion_case["expected"][0]["rule"]
+    expected = promotion_case["expected"][0]
+    assert error.value.outcome == expected["rule"], expected.get("spec")
+    if "exit_code" in expected:
+        assert policy.proc.result.returncode == expected["exit_code"], expected["spec"]
 
 
 @pytest.mark.parametrize("promotion_case", ["edge-cut-new", "edge-closed-repeat", "edge-withdrawn-repeat",
