@@ -31,7 +31,8 @@ def assert_updated(result, expected):
 LOG_SUFFIX = Path("scratchpad/usage/agent-effort-guard.log")
 
 
-def run_hook(tmp_path, payload, *, hook=HOOK, codeteam_home=True, raw=False, manifest=None, seat=None):
+def run_hook(tmp_path, payload, *, hook=HOOK, codeteam_home=True, raw=False, manifest=None, seat=None,
+             claude_child=None):
     from types import SimpleNamespace
     from dan.hooks.agent_effort_guard.main import main
     from dan.hooks.session import Session
@@ -49,6 +50,8 @@ def run_hook(tmp_path, payload, *, hook=HOOK, codeteam_home=True, raw=False, man
         inputs["ports"].files.ensure_folder(tmp_path)
         inputs["ports"].files.write_text(tmp_path / "team.toml", manifest)
     ctx = Session(**inputs)
+    if claude_child is not None:
+        ctx.claude_child = claude_child
     status = main(ctx.stdin, lambda: ctx)
     return SimpleNamespace(returncode=status, stdout=ctx.stdout.getvalue(),
                            stderr=ctx.stderr.getvalue(), files=ctx.ports.files)
@@ -85,17 +88,55 @@ def dropped_row(result, tmp_path):
     return read_rows(result, tmp_path / "ct" / LOG_SUFFIX)
 
 
-@pytest.mark.parametrize("tool,model,manifest,seat", [
-    ("spawn_agent", "sonnet", None, None),
-    ("collaborationspawn_agent", "opus", 'harness = "codex"\n', "seat-key"),
-])
-def test_codex_spawn_refuses_claude_aliases(tmp_path, tool, model, manifest, seat):
+@pytest.mark.parametrize("tool,model,manifest,seat,diagnostic", [
+    ("spawn_agent", "sonnet", None, None, None),
+    ("spawn_agent", "gemini-helium-high", 'harness = "codex"\n', "seat-key", None),
+    ("spawn_agent", "sonnet", 'harness = "codex"\n', None, "CODETEAM_SESSION")])
+def test_codex_spawn_refuses_unroutable_models(tmp_path, tool, model, manifest, seat, diagnostic):
     result = run_hook(tmp_path, {"tool_name": tool, "tool_input": {"agent_type": "worker", "model": model}},
                       manifest=manifest, seat=seat)
-    assert result.returncode == 2
-    assert model in result.stderr
-    assert "codex" in result.stderr.lower()
-    assert result.stdout == ""
+    assert (result.returncode, result.stdout) == (2, "")
+    assert model in result.stderr and "codex" in result.stderr.lower()
+    assert diagnostic is None or diagnostic in result.stderr
+
+
+@pytest.mark.parametrize("tool,model,outcome", [
+    ("spawn_agent", "sonnet", "started"),
+    ("spawn_agent", "claude-opus-5-5", "refused"),
+    ("collaborationspawn_agent", "sonnet", "unavailable"),
+])
+def test_codex_spawn_hands_claude_model_to_launcher(tmp_path, tool, model, outcome):
+    from dataclasses import dataclass
+    from functools import partial
+
+    @dataclass(frozen=True)
+    class ClaudeChildLaunch:
+        started: bool
+        child_id: str | None
+        report_file: Path | None
+        reason: str | None
+
+    report_file = tmp_path / "reports" / "child-42.md"
+    reason = "routing policy refused this child" if outcome == "refused" else "claude unavailable"
+    launch_result = (ClaudeChildLaunch(True, "child-42", report_file, None) if outcome == "started"
+                     else ClaudeChildLaunch(False, None, None, reason))
+    team = object()
+    calls = []
+
+    def launch_claude_child(team, parent_seat: str, model: str, prompt: str, cwd: Path) -> ClaudeChildLaunch:
+        calls.append((team, parent_seat, model, prompt, cwd))
+        return launch_result
+
+    cwd = tmp_path / "project folder"
+    data = {"tool_name": tool, "cwd": str(cwd), "tool_input": {
+        "agent_type": "worker", "model": model, "message": "Investigate the issue",
+    }}
+    result = run_hook(tmp_path, data, manifest='harness = "codex"\n', seat="seat-key",
+                      claude_child=partial(launch_claude_child, team))
+    assert calls == [(team, "seat-key", model, "Investigate the issue", cwd)]
+    assert (result.returncode, result.stdout) == (2, "")
+    assert (f"started as claude -p: child child-42, report file {report_file}" if outcome == "started"
+            else reason) in result.stderr
 
 
 @pytest.mark.parametrize("tool, fields, updated, logged_model, logged_effort, action", [

@@ -1,7 +1,9 @@
 import json, time
+from pathlib import Path
 
 from dan.hooks.agent_effort_guard.is_claude_agent_tool import is_claude_agent_tool
 from dan.hooks.tool_kind import tool_kind
+from dan.model.model_family import model_family
 
 _CODEX_NAMES = {"agent_type": "subagent_type", "task_name": "description", "reasoning_effort": "effort"}
 
@@ -24,8 +26,32 @@ def main(stdin, session):
 
         refusal = model_refusal(ctx, d)
     else:
-        refusal = _codex_refusal(ctx, d.get("tool_input") or {})
-    if reason := " ".join(filter(None, (refusal, unreadable))):
+        given = d.get("tool_input") or {}
+        if harness == "codex" and model_family(given.get("model")) == "claude":
+            return _hand_off(ctx, given, Path(d.get("cwd") or ctx.cwd))
+        refusal = _codex_refusal(ctx, given)
+    return _answer(ctx, d, " ".join(filter(None, (refusal, unreadable))), is_claude, external)
+
+
+def _hand_off(ctx, given, cwd):
+    if not ctx.LANE:
+        print(f"{_codex_refusal(ctx, given)} The parent seat is missing (CODETEAM_SESSION is empty), "
+              "so it cannot be handed to claude -p.", file=ctx.stderr)
+        return 2
+    prompt = given.get("message") or given.get("prompt", "")
+    try:
+        child = ctx.claude_child(ctx.LANE, given["model"], prompt, cwd)
+    except (Exception, SystemExit) as error:
+        print(f"Refused: model {given['model']!r} on codex: the claude -p launcher is missing or failed: "
+              f"{type(error).__name__}: {error}.", file=ctx.stderr)
+        return 2
+    print(f"started as claude -p: child {child.child_id}, report file {child.report_file}"
+          if child.started else child.reason, file=ctx.stderr)
+    return 2
+
+
+def _answer(ctx, d, reason, is_claude, external):
+    if reason:
         if not is_claude:
             print(reason, file=ctx.stderr)
             return 2
