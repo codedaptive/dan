@@ -23,6 +23,8 @@ def decide(raw):
         from dan.hooks.shell_loop_guard.loops import has_loop
         if not has_loop(command):
             return ""
+    except ImportError:
+        raise
     except Exception:
         return ""
     return pretool_deny(REASON)

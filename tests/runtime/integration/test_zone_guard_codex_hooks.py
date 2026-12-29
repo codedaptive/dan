@@ -129,6 +129,8 @@ def test_codex_hook_with_seat(tmp_path, hook_env, case):
 @pytest.mark.parametrize("args,fixture,missing,diagnostic,seat,log_error", [
     pytest.param(["shell-loop-guard.py"], "pre-tool-use-bash", "hooks/shell_loop_guard/main.py",
                  "dan.hooks.shell_loop_guard.main", "orc", False, id="caught-shell-loop"),
+    pytest.param(["shell-loop-guard.py"], "pre-tool-use-bash", "hooks/shell_loop_guard/loops.py",
+                 "dan.hooks.shell_loop_guard.loops", "orc", False, id="caught-shell-loop-loops"),
     pytest.param(["zone-guard.py", "start"], "session-start", "hooks/zone_guard/mode_start.py",
                  "dan.hooks.zone_guard.mode_start", "orc", False, id="caught-zone-start"),
     pytest.param(["zone-guard.py", "pretool"], "pre-tool-use-bash", "hooks/zone_guard/mode_pretool.py",
