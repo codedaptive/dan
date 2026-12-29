@@ -52,3 +52,9 @@ foreground runs to the end, and its caller waits. This file says which time limi
      be started all mean the widen runs, so a needed widen is never skipped.
    - The check writes no record. So while the record differs and nothing is missing, every test call runs the check,
      and never the widen.
+
+## 5. Timing verdicts round down to tenths
+
+Before any timing report or any comparison with a timing target, elapsed seconds are rounded down to whole tenths
+(Bob, creator #20706, 2026-12-29): 2.009 s counts as 2.0 s and passes a 2.0 s target. Raw measurements are kept
+unrounded in diagnostics. The rule applies to timing verdicts only; it adds no tests and holds no release (ADR 2084).
