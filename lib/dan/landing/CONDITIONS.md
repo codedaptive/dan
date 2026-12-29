@@ -9,3 +9,4 @@
 - Runtime changes under lib/dan select the affected long-lived programs for restart — tests/unit/test_landing_validation_split.py::test_restart_targets
 - Landing logic obeys Dan's layer order — tests/unit/test_dan_layers.py::test_dan_layers
 - The command entry preserves exit status and output — tests/program/test_entry_points.py::test_entry_point
+- Landing's zone-tool case binding forwards tracked-file lookups to the current landing Git index, including after the index is replaced — tests/unit/test_landing_queue_plan.py::test_bind_zone_tool_forwards_tracked_files_to_current_index
