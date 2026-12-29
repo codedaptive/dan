@@ -4,8 +4,16 @@ from types import MappingProxyType
 from .family_of import family_of
 from .harness import Harness
 
+CLI_NAMES = MappingProxyType({
+    Harness.CLAUDE_CODE: "claude",
+    Harness.CODEX: "codex",
+    Harness.AGY: "agy",
+    Harness.GROK: "grok",
+})
 ROUTES = MappingProxyType({
     "openai": (Harness.CLAUDE_CODE, Harness.CODEX),
+    "anthropic": (Harness.CLAUDE_CODE,),
+    "grok": (Harness.GROK,),
     "neon": (Harness.AGY,),
     "helium": (Harness.AGY,),
     "other": (Harness.CLAUDE_CODE, Harness.CODEX, Harness.AGY, Harness.GROK),

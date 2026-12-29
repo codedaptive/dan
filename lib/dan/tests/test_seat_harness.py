@@ -10,7 +10,12 @@ from dan.model.team import LaunchTarget
 
 @pytest.mark.parametrize("manifest,key,expected", [
     pytest.param({}, "orc", "claude_code", id="orc-default"),
+    pytest.param({"orc_harness": "claude_code"}, "orc", "claude_code", id="orc-claude-code"),
     pytest.param({"orc_harness": "codex"}, "orc", "codex", id="orc-codex"),
+    pytest.param({"orc_harness": "agy"}, "orc", "agy", id="orc-agy"),
+    pytest.param({"orc_harness": "grok"}, "orc", "grok", id="orc-grok"),
+    pytest.param({"orc_harness": "claude"}, "orc", ManifestError, id="no-claude-alias"),
+    pytest.param({"orc_harness": "unknown"}, "orc", ManifestError, id="unsupported"),
     pytest.param({"assistants": [{"name": "docs", "harness": "codex"}]},
                  "docs", "codex", id="assistant-codex"),
     pytest.param({"assistants": [{"name": "docs"}]}, "docs", "claude_code", id="assistant-default"),

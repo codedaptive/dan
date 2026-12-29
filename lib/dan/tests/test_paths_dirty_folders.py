@@ -7,8 +7,8 @@ import pytest
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
 from dan.fakes.git import FakeGit
+from dan.fakes.publication_reader import FakePublicationReader
 from dan.model.dirty_folder import DirtyFolder
-from dan.model.dirty_scan import DirtyScan
 from dan.paths.dirty_folders import CLEAN_COMMAND, dirty_folders
 
 
@@ -100,4 +100,72 @@ def test_dirty_folders(records, folders, ledger, expected, tracked, raw_records,
         files.ensure_folder("/t/workcrews/shared")
         files.write_text("/t/workcrews/shared/.ledger.md", ledger)
     assert CLEAN_COMMAND == "make zone-clean"
-    assert dirty_folders(files, git, records_dir) == DirtyScan(tuple(expected), unreadable, zones)
+    scan = dirty_folders(files, git, records_dir)
+    assert tuple((row.folder, row.why, row.command) for row in scan.rows) == tuple(
+        (row.folder, row.why, row.command) for row in expected
+    )
+    assert scan.unreadable == unreadable
+    assert scan.unreadable_zones == zones
+    for row in scan.rows:
+        if row.why == "unreadable-record":
+            assert (row.zone, row.request) == (Path(row.folder).parent.name, Path(row.folder).name)
+
+
+@pytest.mark.parametrize("name,fields,observation,expected_rows,expected_unjoined", [
+    pytest.param("alpha.json", {}, None, (), True, id="open-build"),
+    pytest.param("alpha.retired.json", {}, None, (
+        DirtyFolder("/t/wo/shared/alpha", "build-output:target", "make zone-clean", "shared", "alpha", "unjoined"),
+        DirtyFolder("/t/wo/shared/alpha", "on-disk-after-retired", "make zone-clean", "shared", "alpha", "unjoined"),
+    ), (), id="retired-without-join"),
+    pytest.param("alpha.json", {"joined": True}, None, (
+        DirtyFolder("/t/wo/shared/alpha", "build-output:target", "make zone-clean", "shared", "alpha", "joined"),
+        DirtyFolder("/t/wo/shared/alpha", "on-disk-after-joined", "make zone-clean", "shared", "alpha", "joined"),
+    ), (), id="joined-no-evidence"),
+    pytest.param("alpha.landed.json", {}, None, (
+        DirtyFolder("/t/wo/shared/alpha", "build-output:target", "make zone-clean", "shared", "alpha", "joined"),
+        DirtyFolder("/t/wo/shared/alpha", "on-disk-after-landed", "make zone-clean", "shared", "alpha", "joined"),
+    ), (), id="landed-no-evidence"),
+    pytest.param("alpha.json", {"joined": True}, ("push-pending", None, None), (
+        DirtyFolder("/t/wo/shared/alpha", "build-output:target", "make zone-clean", "shared", "alpha", "push-pending"),
+        DirtyFolder("/t/wo/shared/alpha", "on-disk-after-joined", "make zone-clean", "shared", "alpha", "push-pending"),
+    ), (), id="push-pending"),
+    pytest.param("alpha.landed.json", {}, ("published", None, None), (
+        DirtyFolder("/t/wo/shared/alpha", "build-output:target", "make zone-clean", "shared", "alpha", "published"),
+        DirtyFolder("/t/wo/shared/alpha", "on-disk-after-landed", "make zone-clean", "shared", "alpha", "published"),
+    ), (), id="verified-publication"),
+    pytest.param("alpha.json", {"joined": True}, ("failed", "zone-test", "test failed"), (
+        DirtyFolder("/t/wo/shared/alpha", "build-output:target", "make zone-clean", "shared", "alpha", "failed", "zone-test", "test failed"),
+        DirtyFolder("/t/wo/shared/alpha", "on-disk-after-joined", "make zone-clean", "shared", "alpha", "failed", "zone-test", "test failed"),
+    ), (), id="failed-landing"),
+])
+def test_dirty_folders_with_publication(name, fields, observation, expected_rows, expected_unjoined):
+    clock = FakeClock()
+    files = FakeFiles(clock=clock)
+    git = FakeGit(clock)
+    tree = "/t/wo/shared/alpha"
+    git.init(tree)
+    files.ensure_folder(Path(tree) / "target")
+    records_dir = Path("/t/land/wo")
+    files.ensure_folder(records_dir)
+    files.write_text(records_dir / name, json.dumps({"tree": tree, "zone": "shared", **fields}))
+    publication = FakePublicationReader({
+        ("shared", "alpha"): observation,
+        ("loop", "alpha"): ("published", None, None),
+        ("shared", "other"): ("failed", "push", "refused"),
+    })
+
+    scan = dirty_folders(files, git, records_dir, publication=publication)
+
+    assert scan.rows == expected_rows
+    if expected_unjoined:
+        assert isinstance(scan.unjoined, tuple)
+        assert len(scan.unjoined) == 2
+        assert {row.why for row in scan.unjoined} >= {"build-output:target"}
+        assert {(row.folder, row.command, row.zone, row.request, row.state, row.step, row.reason)
+                for row in scan.unjoined} == {
+            ("/t/wo/shared/alpha", "make zone-clean", "shared", "alpha", "unjoined", None, None)
+        }
+    else:
+        assert scan.unjoined == ()
+    assert scan.unreadable == ()
+    assert scan.unreadable_zones == ()

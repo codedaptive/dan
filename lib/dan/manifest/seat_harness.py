@@ -3,14 +3,15 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 
 from dan.model.errors import ManifestError
+from dan.model.harness import Harness
 
 
 def seat_harness(manifest: Mapping, key: str) -> str:
     value = _written(manifest, key)
     if value is None:
         return "claude_code"
-    if not isinstance(value, str) or not value.strip():
-        raise ManifestError(f"harness for seat {key!r} must be a non-blank string, not {value!r}")
+    if value not in tuple(Harness):
+        raise ManifestError(f"harness for seat {key!r} must be one of {', '.join(Harness)}, not {value!r}")
     return value
 
 

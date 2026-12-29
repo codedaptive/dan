@@ -4,6 +4,7 @@ from dan.contracts.program.test_bounded_lock import lock_clock
 from dan.contracts.program.test_ccjin import levels_jin, project, queueless_jin
 from dan.contracts.program.test_clock import clock
 from dan.contracts.program.test_fault_log import fault_log
+from dan.contracts.program.test_feature_graph import feature_graph
 from dan.contracts.program.test_files import (
     files,
     folder_link,
@@ -44,6 +45,7 @@ from dan.contracts.program.test_patrol import evidence
 from dan.contracts.program.test_proc import mac_births, priority_processes, processes
 from dan.contracts.program.test_proc_ps_deadline import gated_processes
 from dan.contracts.program.test_ps_survivor import survivor_setup
+from dan.contracts.program.test_publication_reader import publication_reader
 from dan.contracts.program.test_session import command, owned, terminal_input
 from dan.contracts.program.test_team import sessions
 from dan.contracts.program.test_tool_command import tool_command

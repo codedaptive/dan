@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from functools import cache
 from os.path import normpath
 from pathlib import Path
@@ -62,12 +63,13 @@ def _state(name: str, record: dict) -> str | None:
     return "joined" if "joined" in record else None
 
 
-def _build_rows(is_dir, git, tree: str, paths) -> set[DirtyFolder]:
+def _build_rows(is_dir, git, row: DirtyFolder, paths) -> set[DirtyFolder]:
+    tree = row.folder
     roots = {Path(tree)}
     if isinstance(paths, list):
         roots.update(Path(normpath(Path(tree) / path)) for path in paths if isinstance(path, str))
     return {
-        DirtyFolder(tree, f"build-output:{name}", CLEAN_COMMAND)
+        replace(row, why=f"build-output:{name}")
         for root in roots if root.is_relative_to(tree)
         for name in BUILD_OUTPUT_DIRS
         if is_dir(root / name) and is_build_output(git, tree, (root / name).relative_to(tree).as_posix())
@@ -83,32 +85,58 @@ def _kept(files, team_root: Path, zones: set[str]) -> set[str]:
     return kept
 
 
-def dirty_folders(files, git, records: str | Path) -> DirtyScan:
+def _zone(record: dict) -> str | None:
+    zone = record.get("zone")
+    return zone if isinstance(zone, str) else None
+
+
+def _record_rows(files, git, readable: dict) -> tuple[set[DirtyFolder], set[DirtyFolder]]:
+    is_dir = cache(files.is_dir)
+    residue, active = set(), set()
+    for name, record in readable.items():
+        state = _state(name, record)
+        if not is_dir(record["tree"]):
+            continue
+        row = DirtyFolder(
+            record["tree"], f"on-disk-after-{state}" if state else "on-disk-unjoined", CLEAN_COMMAND,
+            _zone(record), _stem(name), "joined" if state == "landed" or "joined" in record else "unjoined",
+        )
+        (residue if state else active).update((row, *_build_rows(is_dir, git, row, record.get("paths"))))
+    return residue, active
+
+
+def _observed(observe, row: DirtyFolder) -> DirtyFolder:
+    if observe is None or row.zone is None:
+        return row
+    observation = observe(row.zone, row.request)
+    if observation is None:
+        return row
+    state, step, reason = observation
+    return replace(row, state=state, step=step, reason=reason)
+
+
+def _listed(rows: set[DirtyFolder], kept: set[str], observe) -> tuple[DirtyFolder, ...]:
+    return tuple(sorted(
+        (_observed(observe, row) for row in rows if normpath(row.folder) not in kept),
+        key=lambda row: (row.folder, row.why, row.request, row.state),
+    ))
+
+
+def dirty_folders(files, git, records: str | Path, *, publication=None) -> DirtyScan:
     directory = Path(records)
     team_root = directory.parent.parent
-    is_dir = cache(files.is_dir)
-    rows = set()
-    zones = set()
     readable, unreadable = _records(files, directory)
     unreadable_paths = set(_unreadable_paths(files, team_root / "wo", unreadable))
+    residue, active = _record_rows(files, git, readable)
+    zones = {zone for record in readable.values() if (zone := _zone(record)) is not None}
     for path in unreadable_paths - {Path(record["tree"]) for record in readable.values()}:
         zones.add(path.parent.name)
-        rows.add(DirtyFolder(str(path), "unreadable-record", CLEAN_COMMAND))
-    for name, record in readable.items():
-        if isinstance(record.get("zone"), str):
-            zones.add(record["zone"])
-        state = _state(name, record)
-        tree = record["tree"]
-        if not state or not is_dir(tree):
-            continue
-        rows.add(DirtyFolder(tree, f"on-disk-after-{state}", CLEAN_COMMAND))
-        rows.update(_build_rows(is_dir, git, tree, record.get("paths")))
+        residue.add(DirtyFolder(str(path), "unreadable-record", CLEAN_COMMAND, path.parent.name, path.name))
     kept = _kept(files, team_root, zones)
+    observe = None if publication is None else cache(publication.observe)
     return DirtyScan(
-        tuple(sorted(
-            (row for row in rows if normpath(row.folder) not in kept),
-            key=lambda row: (row.folder, row.why),
-        )),
+        _listed(residue, kept, observe),
         tuple(sorted(unreadable)),
         tuple(_unreadable_zones(unreadable, unreadable_paths)),
+        _listed(active, kept, observe),
     )

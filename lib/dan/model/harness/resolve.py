@@ -2,7 +2,7 @@ from collections.abc import Collection, Mapping, Sequence
 
 from .broken_rule import BrokenRule
 from .harness import Harness
-from .routes import DEFAULT_NARROW, allowed_harnesses
+from .routes import CLI_NAMES, DEFAULT_NARROW, allowed_harnesses
 from .selection import Selection
 from .setting import Setting
 
@@ -20,5 +20,5 @@ def resolve(settings: Sequence[Setting], narrow: Mapping[str, Collection[Harness
     if harness not in allowed_harnesses(model, {**DEFAULT_NARROW, **narrow}):
         return BrokenRule("manifest-narrow", harness, model, f"Default narrow excludes {harness} for {model}")
     if harness not in available:
-        return BrokenRule("harness-unavailable", harness, model, f"{harness} is unavailable")
+        return BrokenRule("harness-unavailable", harness, model, f"The {CLI_NAMES[harness]} CLI is unavailable")
     return Selection(harness, model)
