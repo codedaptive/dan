@@ -1152,11 +1152,12 @@ stop, `halt`, the loop's own terminal, the forced stop, the kill after a wait an
   2026-12-26). `exit_dialog` stays until
   step 5, which owns the exit dialog and `confirm_exit` (Coord-shared #7542). The rest leave it.
 - **First-prompt mail is taken once it is answered** (loop trial F3, ADR 2077). The mail a start carries in its first
-  prompt is taken once the seat's transcript shows a model answer stamped at or after the start, even when an API
-  error follows that answer. It is put back to the queue, and delivered as queued mail is, when the seat is absent
-  `START_GRACE_S` after its start, or when a turn counted at an earlier loop tick ended with no such answer. A seat
-  blocked at a login screen keeps the mail until one of those holds. The first-turn flag (`first_turn_seen`) is not
-  changed by this.
+  prompt is taken once the seat's transcript tail shows an assistant record with a nonempty, non-synthetic model and
+  a timestamp at or after the start, even when the seat has exited or an API error follows that answer. It is put back
+  to the queue, and delivered as queued mail is, when the seat is absent `START_GRACE_S` after its start, or when a
+  turn counted at an earlier loop tick ended with no such answer. A seat blocked at a login screen keeps the mail until
+  one of those holds. Putback checks the saved start time under the team state lock, so it does not requeue mail for a
+  different start. The first-turn flag (`first_turn_seen`) is not changed by this.
 
 ### 13.5 The watchers
 
