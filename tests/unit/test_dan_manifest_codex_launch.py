@@ -13,6 +13,10 @@ from dan.model.codex_launch_refused import CodexLaunchRefused
     pytest.param(b'[marketplaces.dan-toy]\nsource = "/TEAM/toy"\n', b'', None, False, None, id="team-marketplace"),
     pytest.param(b'[features]\nmulti_agent = true\n', b'', None, False, None, id="features"),
     pytest.param(b'[agents]\nmax_threads = 4\n', b'', None, False, None, id="agents"),
+    pytest.param(b'[projects."/PROJECTS/toy"]\ntrust_level = "trusted"\n', b'', None, False, None, id="external-launch-folder"),
+    pytest.param(b'[projects."/TEAM/toy/design/seat"]\ntrust_level = "trusted"\n', b'', None, False, None, id="seat-folder"),
+    pytest.param(b'[projects."/TEAM/toy"]\ntrust_level = "trusted"\n', b'', None, False, None, id="team-root"),
+    pytest.param(b'[projects."/TEAM/toy/unrelated"]\ntrust_level = "trusted"\n', b'', None, False, "config-key", id="unrelated-root-child"),
     pytest.param(b'[marketplaces.other]\nsource = "/TEAM/other"\n', b'', None, False, "config-key", id="other-marketplace"),
     pytest.param(b'unexpected = true\n', b'', None, False, "config-key", id="unknown-config-key"),
     pytest.param(b'model_provider = "other"\n', b'', None, False, "config-provider", id="policy-provider"),
@@ -61,5 +65,7 @@ def test_check_codex_launch(config_change, profile_change, policy_change, stale,
     if reason is not None:
         assert caught.value.seat == "seat"
         assert caught.value.reason == reason
+        if b'/TEAM/toy/unrelated' in config_change:
+            assert caught.value.detail == 'projects."/TEAM/toy/unrelated"'
         if reason == "codex-trust-stale":
             assert "approval" in str(caught.value).lower()
