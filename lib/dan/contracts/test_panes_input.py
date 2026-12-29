@@ -48,4 +48,6 @@ def test_agent_type_then_pane_keys(agent):
     panes.agent_rename(pane, "writer")
     assert panes.agent_type("writer", "typed") == pane
     panes.agent_send_keys(pane, "b", "enter", by_pane=True)
-    assert "typedb" in panes.agent_screen(pane)
+    screen = panes.agent_screen(pane)
+    assert "typedb" in screen
+    assert "typedtyped" not in screen

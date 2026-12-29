@@ -9,7 +9,7 @@ def test_rit_roots(tmp_path, shared_files):
 
     put("kit/tests/a.rs", "fn rit_public() {}")
     put("kit/Tests/b.swift", "func rit_Swift() {}")
-    put("web/__tests__/c.js", "rit_js")
+    put("web/__tests__/c.js", "function rit_js() {}")
     put("crate/lib.rs", "fn rit_private() {}")
     put("empty/tests/a.rs", "fn inherit_rit_foo() {}")
     for directory in ("target", ".build", "node_modules", ".hidden"):

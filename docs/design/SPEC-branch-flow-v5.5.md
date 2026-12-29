@@ -1419,8 +1419,13 @@ it and names the set text it supersedes.
    - **Cleanup.** `close --clean-failed <error>` still closes the child. `ccwko cleanup-pending` then lists it as
      `{id, group, error}` until `cleanup-resolved <id> --at <t> --actor <x> [--evidence <e>]` clears it, which is
      idempotent. Dan owns the retries.
-   - **Exits** (#917). 3 is a bad dependency (an unknown sibling, or a cycle), 4 an absent parent, and 5 a store
-     fault.
+   - **Exits** (#917; ccwkolib 5048ea8, verified by creator #65874). 4 is an absent parent and 5 a store fault. 3 is
+     a refusal, with its rule named:
+     - an unknown sibling, or a cycle;
+     - `record-exists`: a cut whose child id already exists, ids differing only in case included;
+     - `transition-not-allowed`: a new dependency added to a closed or withdrawn child.
+
+     Repeating an edge that already exists returns 0 and writes nothing, even after the child closed or was withdrawn.
 
    Dan closes a child at its zone push read-back (§5 step 6).
 5. **A consumer starts at once, on its producers' sides only.** A consumer is cut on its own zone plus the side of

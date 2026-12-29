@@ -78,3 +78,12 @@ Dan reads `parent`, `children` (id, zone, request), `edges` (producer, consumer)
     - the exits are 3 bad dependency, 4 absent parent and 5 store.
   - Step 5 names `add-dependency`.
   - Step 9 follows the withdrawn state.
+
+## Amendment 5 (2026-12-29): the exit-3 rules
+
+- **Who decided:** ccwkolib 5048ea8 (lifecycle/cut.rs:43, ccwko/src/answer_reply.rs:8, ccwko/tests/cli_feature.rs:157-177), verified on Mini by creator #65874, for shared #65856.
+- **What changed (§17 step 4):**
+  - Exit 3 also covers two more refusals:
+    - `record-exists`, for a duplicate child id, including ids that differ only in case;
+    - `transition-not-allowed`, for a new dependency on a closed or withdrawn child.
+  - Repeating an existing edge is exit 0 and writes nothing.
