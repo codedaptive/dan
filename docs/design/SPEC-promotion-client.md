@@ -30,8 +30,10 @@ what the trial proves. The inventory it builds on is land's report at 045a36c79 
    - Land and runtime use only this interface (house rule 2). Land reaches it as `LandingPorts.promotion`, a field
      the program binds after the ports are built (house rule 3), as runtime's `RuntimePorts.git` is bound.
 2. **The real implementation** is `dan.adapters.ccwko.Ccwko`. It runs `ccwko evaluate --transition --parent
-   --revision --scope --policy <file> --results <file> --json` with no `--order`, so no store is opened. It parses
-   the answer.
+   --revision --scope --policy <file> --results <file> --json`, adding `--order` and `--store` when supplied. Its
+   `record_result` calls `ccwko result` with the result's fields, repeated `--evidence` arguments and optional
+   `--supersedes`, adding `--store` when supplied. Shared's adapter supports both methods as of
+   `lwymnmyznknrsmmwytquvvrrwzklmwov`; land's switch remains §3.1's separate work. It parses the answer.
    - Exit 0 with `"ok": true` is an `Evaluation`.
    - Anything else raises `PolicyFault`, naming the outcome (`bad-policy`, `transition-unknown`, `bad-results`, a
      missing binary, unreadable JSON, or `io-error` when the client cannot write or read its temporary policy and
