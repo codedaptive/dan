@@ -18,7 +18,7 @@ from dan.landing.land_files import (
 )
 from dan.landing.landing.shadow_gate import shadow_gate
 from dan.landing.positions.guard import record_positions, recorded_positions
-from dan.landing.records.evidence import add_evidence
+from dan.landing.records.evidence import add_wuji_evidence as add_evidence
 from dan.landing.shared.commands import die, git
 from dan.landing.shared.records import save_record
 from dan.model.errors import JjError

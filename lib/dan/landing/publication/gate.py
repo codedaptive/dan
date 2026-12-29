@@ -3,13 +3,15 @@
 import dan.landing.landing.unapproved as unapproved
 from dan.landing.checks.proof import gate, result_ids
 from dan.landing.land_files import LANDING_FILE
+from dan.landing.landing.membership import landing_members
 from dan.landing.moves.locks import approvals_lock
 from dan.landing.publication.journal import record_g7_tested
 from dan.landing.records.evidence import (
     add_evidence,
+    covered_orders,
     record_publish_evidence,
 )
-from dan.landing.records.policy_shadow import policy_shadow
+from dan.landing.records.policy_shadow import policy_shadow, record_orders
 from dan.landing.records.record_integration_result import record_integration_result
 from dan.landing.shared.commands import GATE, die, out
 from dan.landing.shared.records import save_record
@@ -51,9 +53,9 @@ def _detach_base(ports, team, base):
         ports.emit(f"NOTE: could not detach {repo} from {base} before publishing: {reason}", file=ports.stderr())
 
 
-def _publish_shadowed(ports, team, folder, base, expected, tip):
+def _publish_shadowed(ports, team, folder, base, expected, tip, orders):
     revision = tip or out(ports, team.repo, "rev-parse", f"refs/heads/{team.integration}")
-    record = policy_shadow(ports, team, "publish", base, revision, "integration", "publish")
+    record = policy_shadow(ports, team, "publish", base, revision, "integration", "publish", orders)
     _detach_base(ports, team, base)
     today = None
     try:
@@ -89,9 +91,11 @@ def publish(ports, team, rec, folder, expected, *, recheck, passed, comments, no
     with approvals_lock(ports, team):
         if recheck and (left := unapproved.unapproved_members(ports, team, rec)):
             return left, None, None
+        orders = covered_orders(ports, team, [member.get("commit") for member in landing_members(rec)])
         if current:
             add_evidence(ports, team, "ccjin-proven", tip)
             record_integration_result(ports, team, "ccjin-proven", "pass", tip)
+            record_orders(ports, team, "integration", "ccjin-proven", tip, orders)
             if integration_tip(ports, team, folder) != tip:
                 die(ports, "publication: integration moved after proof; nothing published", GATE)
-        return _publish_shadowed(ports, team, folder, base, expected, tip)
+        return _publish_shadowed(ports, team, folder, base, expected, tip, orders)

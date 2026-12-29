@@ -1,5 +1,6 @@
 # codechi:test zit
 """Exercise G6 and G8 with an in-memory command table and team."""
+import json
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -43,6 +44,34 @@ def test_publish_evidence(landing, comments, passed, same, members, expected):
     else:
         ports.out.assert_not_called()
         assert wuji.evidence == {}
+
+
+@pytest.mark.parametrize("name,trailers,orders", [
+    ("approval", True, ["alpha", "beta"]),
+    ("approval", False, []),
+    ("hotfix-tested", True, []),
+], ids=["squash-orders", "trailerless", "hotfix"])
+def test_add_evidence_records_orders_in_shadow(landing, name, trailers, orders):
+    ports, team = landing
+    ports.history.wuji.trees["abc"] = {}
+    ports.history_git = lambda args, folder: SimpleNamespace(stdout=(
+        "base\nWuji-Squash-Of: source\n" if args[-1] == "abc"
+        else "Wuji-Request: rwt-alpha\n\x00Wuji-Request: rwt-beta\n" if trailers else "docs\n"
+    ))
+    row = {"id": "approval-1", "name": "approval", "outcome": "pass", "revision": "abc", "scope": "a",
+           "at": "1970-01-01T00:01:40Z", "actor": "kong", "evidence": ["land/approvals/abc.json"]}
+    path = team.root / "results/a.jsonl"
+    ports.files.ensure_folder(path.parent)
+    ports.files.write_text(path, json.dumps(row) + "\n")
+    ports.files.ensure_folder(team.dir / "approvals")
+    team.save_record(team.dir / "approvals/abc.json", {"zone": "a", "commit_id": "abc"})
+    ports.promotion.record_result = Mock(wraps=ports.promotion.record_result)
+    evidence.add_evidence(ports, team, name, "abc")
+    assert ports.history.wuji.evidence == {"abc": {name}}
+    assert json.loads(ports.files.read_text(path)) == row
+    calls = ports.promotion.record_result.call_args_list
+    assert sorted(call.args[0] for call in calls) == orders
+    assert all(call.args[1].to_json() == row for call in calls)
 
 
 @pytest.mark.parametrize("code", [3, 4, 5])

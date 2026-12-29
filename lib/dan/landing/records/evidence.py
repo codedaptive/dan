@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 import sys
+from collections.abc import Iterable
 
+import dan.landing.publication.followups as publication_followups
+from dan.buildq.read_json import read_json
+from dan.landing.records.policy_shadow import record_orders
 from dan.landing.records.record_integration_result import record_integration_result
 from dan.landing.shared.commands import GATE, die, git, out
 from dan.landing.shared.remote_timeout import remote_timeout
@@ -16,7 +20,23 @@ _STEPS = {"approval": "landing", "ccjin-proven": "publication", "g7-passed": "pu
           "comments-only": "publication", "g7-no-new-failure": "publication", "hotfix-tested": "hotfix publish"}
 
 
+def covered_orders(ports: LandingPorts, team: Team, commits: Iterable[str | None]) -> list[str]:
+    return sorted({
+        order
+        for commit in commits if commit
+        for order in publication_followups.squash_wos(ports, team.repo, commit) or []
+    })
+
+
 def add_evidence(ports: LandingPorts, team: Team, name: str, commit: str) -> None:
+    add_wuji_evidence(ports, team, name, commit)
+    if name == "approval":
+        approval = read_json(ports.files, team.dir / "approvals" / f"{commit}.json")
+        if isinstance(approval, dict) and (zone := approval.get("zone")):
+            record_orders(ports, team, zone, name, commit, covered_orders(ports, team, [commit]))
+
+
+def add_wuji_evidence(ports: LandingPorts, team: Team, name: str, commit: str) -> None:
     """Record evidence `name` on commit through ccwuji, with no detail (SPEC v5.5 §11): G6 records
     "approval" on the squash it lands; G8, on integration's tip before it publishes, "comments-only" for a
     comments-only change, else "g7-no-new-failure" when each check that failed in G7 fails on the base too, else, once
@@ -27,8 +47,6 @@ def add_evidence(ports: LandingPorts, team: Team, name: str, commit: str) -> Non
     try:
         ports.history.wuji.add_evidence(team.repo, name, commit)
     except JjError as e:
-        # Only Wuji's refusal (its answer's exit 3) is a gate; busy (4) or a git or disk failure (5) is not, and goes
-        # out as the JjError it is, so the step can be run again.
         if (getattr(e, "answer", None) or {}).get("exit") != 3:
             raise
         die(ports, f"{_STEPS[name]} stopped: ccwuji refused evidence {name} on {commit}: {e}", GATE)
@@ -53,6 +71,8 @@ def record_publish_evidence(ports: LandingPorts, team: Team, rec: dict, g7_passe
     tip = out(ports, team.repo, "rev-parse", f"refs/heads/{team.integration}")
     add_evidence(ports, team, name, tip)
     record_integration_result(ports, team, name, "pass", tip)
+    orders = covered_orders(ports, team, [member.get("commit") for member in ports.landing_members(rec)])
+    record_orders(ports, team, "integration", name, tip, orders)
 
 
 def wuji_published(ports: LandingPorts, team: Team, rec: dict, what: str) -> str | None:

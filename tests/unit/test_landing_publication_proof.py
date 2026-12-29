@@ -29,6 +29,7 @@ def publication_worktree(case, monkeypatch):
     joined_request(wuji, team.repo, path="a/file", text="change\n")
     squash = wuji.squash(team.repo, "a")["commit"]
     tip = approved_landing(wuji, team.repo, squash)
+    ports.history_git = lambda args, folder: SimpleNamespace(stdout="base source\nsquash\n" if args[-1] == squash else "")
     ports.history = Workflow(git, git, wuji, ports.files, ports.clock, ports.proc, lambda: "", lambda: (1, ""),
                              team.root, {})
     monkeypatch.setattr(gate, "integration_tip", lambda *_: tip)
