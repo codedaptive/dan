@@ -166,7 +166,7 @@ def cmd_init(session: Session, t, args):
     Records.save_json(session, t.sessions_file, sessions)
     Records.save_json(session, t.team_file, team)
     regenerate_launch(session, t, team, sessions)
-    carry_team_handoffs(session, t, team["lanes"])
+    carry_team_handoffs(session, t, team["lanes"], session.handoff_readable)
     Roles.render_roles(session, t, team)
     Scripts.write_restart_file(session, t)
     trust_step(session, t, team)

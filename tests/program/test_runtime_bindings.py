@@ -93,6 +93,7 @@ def test_session_exports(tool, owner, names, tmp_path, monkeypatch):
         assert isinstance(ports.git, GitAdapter)
         assert ports.git is ports.git
         owner = open_session(ports, None)
+        assert owner.handoff_readable == ports.handoff_readable
         second = open_session(runtime_ports(checkout=ROOT), None)
         assert owner.Team.session is owner
         assert owner._rt().ports is ports
@@ -147,7 +148,7 @@ def test_handoff_readable_binding(tmp_path, monkeypatch, text, expected_manifest
     manifest_path.write_text(text)
     ports = runtime_ports()
     spy = Mock(return_value="handoff denied")
-    monkeypatch.setattr("dan.program.verb_access.handoff_readable", spy, raising=False)
+    monkeypatch.setattr("dan.program.handoff_readable.handoff_readable", spy, raising=False)
 
     assert ports.handoff_readable(str(manifest_path) if string_path else manifest_path, "reviewer") == "handoff denied"
     spy.assert_called_once()

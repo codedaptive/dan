@@ -130,7 +130,7 @@ class LocalRuntime(RuntimePorts):
         self._launchd = port
 
     def handoff_readable(self, manifest_path, seat) -> str | None:
-        from dan.program.verb_access import handoff_readable
+        from dan.program.handoff_readable import handoff_readable
 
         path = Path(manifest_path)
         manifest = reader.loads(self.files.read_text(path))
@@ -220,6 +220,7 @@ def wall_reader(files):
 def open_session(ports, usage):
     session = Session(ports)
     session.land_module = ports.land_module
+    session.handoff_readable = ports.handoff_readable
     session.usage = usage
     session.API_RESUME_PER_RUN = ports.resume_limit
     session.LAUNCH_AGENTS = ports.agents

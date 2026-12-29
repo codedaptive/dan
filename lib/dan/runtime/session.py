@@ -254,6 +254,7 @@ class Session(
         self._terminal_launch_lock = Lock()
         self.preflight_lookup = partial(preflight_lookup, progress=lambda: ports.stderr())
         self.usage = None
+        self.handoff_readable = None
         self._lane_process = partial(_activity_jobs._lane_process, ports)
         self._worktrees = partial(_activity_jobs._worktrees, ports)
         self._someone_inside = partial(_activity_jobs._someone_inside, ports)
