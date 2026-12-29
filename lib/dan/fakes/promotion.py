@@ -3,6 +3,8 @@ from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 
 from dan.fakes.promotion_cases import promotion_cases
+from dan.model.correction_input import CorrectionInput
+from dan.model.correction_result import CorrectionResult
 from dan.model.feature import Feature
 from dan.model.files import FilePath
 from dan.model.order_identity import OrderIdentity
@@ -29,6 +31,10 @@ def _case_key(case):
                            case["results"], case["revisions"], case["order"], case["stored"])
 
 
+def _correction_key(value: Mapping) -> str:
+    return json.dumps(["correction", value], sort_keys=True)
+
+
 def _history_key(store: FilePath | None, order: str | None) -> tuple[str | None, str | None]:
     return None if store is None else str(store), order
 
@@ -44,6 +50,9 @@ class FakePolicy:
         self._stores = {str(store) for store in stores}
         self._table = {_case_key(case): case["expected"]
                        for fixture in fixtures for case in promotion_cases(fixture)}
+        self._table.update({_correction_key(step["input"]): expected for fixture in fixtures
+                            for step, expected in zip(fixture["request"], fixture["expected"])
+                            if step["operation"] == "correction"})
         self._stored: dict[tuple[str | None, str | None], list[dict]] = {}
         self._orders: set[tuple[str | None, str | None]] = set()
         self._calls: dict[str, list[dict]] = {}
@@ -78,6 +87,9 @@ class FakePolicy:
             return StoredResults("absent-order", detail=f"order not found: {order}")
         return StoredResults("missing-store", detail=f"no store folder: {store}")
 
+    def correction(self, input: CorrectionInput) -> CorrectionResult:
+        return CorrectionResult.from_answer(self._expected(_correction_key(input.to_json()))["answer"])
+
     def _expected(self, key: str) -> dict:
         expected = self._table.get(key)
         if expected is None:
@@ -88,9 +100,10 @@ class FakePolicy:
 
     def cut(self, child: str, *, store: FilePath, group: str, goal: str, done_when: str, at: str, actor: str,
             parent: str | None = None, depends_on: Sequence[str] = (),
-            evidence: Sequence[str] = ()) -> dict:
+            evidence: Sequence[str] = (), attempt_of: str | None = None) -> dict:
         record = self._replay("cut", id=child, parent=parent, group=group, goal=goal, done_when=done_when,
-                              depends_on=depends_on, at=at, actor=actor, evidence=evidence)["record"]
+                              depends_on=depends_on, at=at, actor=actor, evidence=evidence,
+                              attempt_of=attempt_of)["record"]
         self._orders.add(_history_key(store, child))
         return record
 
