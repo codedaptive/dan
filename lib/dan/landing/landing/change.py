@@ -43,6 +43,9 @@ def cmd_land_change(ports: LandingPorts, team, a):
     change no longer out or the member that waits (a held one with its hold's reason and release command), and
     nothing lands or is recorded.
 
+    A change in an open feature (SPEC v5.5 §17A) lands with every squash of its feature, producers first, or is refused
+    the same way (feature_queue).
+
     A landing waits in LANDING_FILE for land-verdict (G7), with the integration test commands G7 runs printed and kept
     in its record under "g7" (g7_commands). The docs stamp is first committed onto integration (stamp_in_landing, §8
     step 4). A comment-only squash (comment_only_squash, §8 step 5) does not wait when the whole diff from its base to
@@ -143,20 +146,23 @@ def _land_one(ports: LandingPorts, team: Team, change: str) -> None:
     """Land one named change and leave it waiting for its verdict, or published when it is comment-only. On a team
     SPEC-tatertot-stage5 §5.4). A change whose zone is in a landing set (landing_set, §17) lands its whole set as one
     batch, in set order (_set_queue, _land_queue), once its zone's squash out (zone_squash) is read again and is
-    still that change; a different one refuses it, exit 5, before anything lands."""
+    still that change; a different one refuses it, exit 5, before anything lands. A change in an open feature (§17A)
+    never lands alone: its whole landing goes as one batch, producers first, or it is refused (feature_queue)."""
     what = f"land-change {change}"
     with jj_failures(ports, what):
         change_id, commit = ports.history.resolve_revision(team.repo, change)
         _refuse_held(ports, what, landing_holds.squash_holds(ports, team).get(change_id), change_id)
         zone = landing_integration.zone_at_commit(ports, team, commit, what)
-        held = folders_membership.landing_set(ports, team, zone)
-        if held is not None:
+        queue = landing_batch.feature_queue(ports, team, what, change_id, zone)
+        if queue is None and (held := folders_membership.landing_set(ports, team, zone)) is not None:
             if landing_integration.zone_squash(ports, team, zone) != change_id:
                 die(ports, f"{what}: no zone's squash record holds {change_id}")
             queue = _set_queue(ports, team, what, held)
-        else:
+            for member, member_zone in list(queue.items()):
+                queue = landing_batch.feature_queue(ports, team, what, member, member_zone) or queue
+        if queue is None:
             folder, current, landing = landing_merge.land_under_zit_lock(ports, team, change, change_id, zone)
-    if held is not None:
+    if queue is not None:
         _land_queue(ports, team, queue)
         return
     if not landing.landed:

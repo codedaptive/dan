@@ -20,6 +20,8 @@ from dan.landing.documents.queue import (
     cmd_docs_review_count,
 )
 from dan.landing.findings.counts import cmd_findings_count
+from dan.landing.features.add_dependency import cmd_add_dependency
+from dan.landing.features.withdraw import cmd_wo_withdraw
 from dan.landing.findings.store import rekind_finding
 from dan.landing.folders.command import cmd_folder_widen
 from dan.landing.folders.join import cmd_join
@@ -67,6 +69,8 @@ def native_errors(errors, job, ports, *args, **kwargs):
 def commands(ports):
     return {
         "wo-cut": partial(cmd_wo_cut, ports),
+        "wo-withdraw": partial(cmd_wo_withdraw, ports),
+        "add-dependency": partial(cmd_add_dependency, ports),
         "queue": partial(cmd_queue, ports=ports),
         "queue-run": partial(cmd_queue_run, ports=ports),
         "land-hold": partial(cmd_land_hold, ports=ports),

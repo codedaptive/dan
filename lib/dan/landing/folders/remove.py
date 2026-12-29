@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from dan.landing.features.resolve_cleanup import resolve_cleanup
 from dan.landing.folders.changes import own_work_tree, save_unsaved_diff, uncommitted
 from dan.landing.folders.completion_clean import completion_clean
 from dan.landing.folders.guards import require_landing
@@ -46,6 +47,7 @@ def cmd_folder_remove(ports: LandingPorts, team, a):
         remove_request_tree(ports, team, rec, **options)
     except JjError as e:
         die(ports, f"folder-remove {a.wo}: {e}", 1)
+    resolve_cleanup(ports, team, rec)
     if a.drop:
         rec["drop_reason"] = f"{a.reason}, {rec['drop_reason']}" if rec.get("drop_reason") else a.reason
     if retired is None:

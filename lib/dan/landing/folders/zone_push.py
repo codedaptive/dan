@@ -3,7 +3,11 @@ from __future__ import annotations
 from functools import partial
 from pathlib import Path
 
+from dan.landing.features.close_child import close_child
+from dan.landing.features.resolve_absent_cleanups import resolve_absent_cleanups
 from dan.landing.folders.changes import live_cwd_pid, own_work_tree, uncommitted
+from dan.landing.folders.holds_more import holds_more
+from dan.landing.folders.keep_failed_removal import keep_failed_removal
 from dan.landing.folders.kept_line import kept_line
 from dan.landing.folders.kept_on_failure import kept_on_failure
 from dan.landing.folders.remote_push import push_to_remote
@@ -25,8 +29,10 @@ _SETUP_CAUSES = ("authentication failed", "could not read from remote", "does no
 def land_zone(ports: LandingPorts, team: Team, zone: str, commit: str) -> int:
     """Land the zone's passing commit (SPEC v5.5 §30): push it to the team's remote, read it back, then remove every
     joined request of the zone and the zone's agent copies whose work it holds. A request's landed.log row is
-    its only record. 0: landed, or [land] zone_remote is not set (reported once a zone, nothing removed). NOT_LANDED:
-    the push or its read-back failed, nothing removed."""
+    its only record. A feature child closes once that push reads back; one whose removal fails closes with its cleanup
+    pending, and a later pass removes it, or resolves it when its folder is already gone (SPEC v5.5 §17A step 3). 0:
+    landed, or [land] zone_remote is not set (reported once a zone, nothing removed). NOT_LANDED: the push or its
+    read-back failed, nothing removed."""
     if not team.c("zone_remote", None):
         _report_unset(ports, team, zone)
         return 0
@@ -35,9 +41,11 @@ def land_zone(ports: LandingPorts, team: Team, zone: str, commit: str) -> int:
     except GitError as error:
         _report_failure(team, zone, error)
         return NOT_LANDED
+    resolve_absent_cleanups(ports, team, zone)
     for rec in _held_requests(ports, team, zone, commit):
-        with kept_on_failure(ports, partial(kept_line, rec["wo"])):
+        with kept_on_failure(ports, partial(keep_failed_removal, ports, team, rec)):
             _remove_request(ports, team, rec, commit)
+            close_child(ports, team, rec, removed=True)
             team.log({"time": now(ports), "landed": rec["wo"], "zone": zone, "commit": commit, "ref": ref, "sha": sha})
             _remove_records(ports, team, rec["wo"])
     _remove_copies(ports, team, zone, commit)
@@ -86,8 +94,7 @@ def _contained_branch(ports: LandingPorts, team: Team, rec: dict, commit: str) -
     branch, tip = request_branch_tip(ports, team, rec)
     if not tip:
         return None
-    if (not history.merge_bases(repo, commit, tip, first=True) or history.unmatched_commits(repo, commit, tip)
-            or history.log(repo, (tip,), exclude=(commit,), merges=True, limit=1)):
+    if not history.merge_bases(repo, commit, tip, first=True) or holds_more(ports, team, rec, commit, tip):
         raise JjError(f"{branch} at {tip} holds commits {commit} does not")
     return branch
 
