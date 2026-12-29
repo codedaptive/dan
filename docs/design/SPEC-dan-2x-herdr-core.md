@@ -1716,7 +1716,7 @@ unchanged by anything here.
 - A seat runs on Codex when its manifest entry says `harness = "codex"`; a team-level `harness = "codex"` sets every
   seat of a team that names none. The default is `claude`. A Codex-only team names it at the team level.
 - `install.toml`'s `[harness] codex = true` is required before any Codex seat starts; otherwise init refuses, naming
-  the seat.
+  the managed Codex seats. This check also runs on a dry run, before init writes anything.
 
 ### 17.2 Launch, model and effort
 
