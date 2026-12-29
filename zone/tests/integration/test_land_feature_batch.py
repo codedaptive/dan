@@ -17,6 +17,7 @@ from dan.landing.landing.change import cmd_land_change
 from dan.landing.landing.drain import cmd_drain_check
 from dan.landing.landing.returning_partners import returning_partners
 from dan.landing.landing.verdict import cmd_land_verdict
+from dan.landing.shared.records import save_record
 from dan.paths.env_prefix import env_prefix
 from dan.paths.landing import PUBLISHED_FILE
 from dan.program.landing import open_landing
@@ -168,6 +169,7 @@ def test_land_change_joined_set_drains_after_publication(tmp_path, monkeypatch, 
     repo = tmp_path / "repo"
     repo.mkdir()
     _git(repo, "init", "-q", "-b", "main")
+    (repo / ".git/info/exclude").write_text(".ccting/\n")
     _git(repo, "config", "codeteam.publishPush", "false")
     for name in members:
         (repo / name.upper()).write_text("base\n")
@@ -178,15 +180,17 @@ def test_land_change_joined_set_drains_after_publication(tmp_path, monkeypatch, 
     manifest = tmp_path / "team.toml"
     manifest.write_text(
         f'repo = "{repo}"\nworktree_root = "{tmp_path}"\nbase = "main"\n'
-        '[land]\nenabled = true\nv55 = true\nseed_index = false\njin = 0\n'
+        '[land]\nenabled = true\nv55 = true\nseed_index = false\njin = 0\ncheck = ""\nnotify = "true"\n'
         + ''.join(f'[[lanes]]\nname = "{name.upper()}"\npath = "{name.upper()}"\n' for name in members)
     )
     ports = open_landing(Path(__file__).resolve().parents[3] / "bin")
+    find_tool = ports.find_tool
+    monkeypatch.setattr(ports, "find_tool", lambda name: (None, []) if name == "ccting" else find_tool(name))
     team = ports.team(manifest)
     record = {"named": "2026-12-29T00:00:00+00:00", "members": [
         {"zone": name.upper(), "wo": f"wo-{name}"} for name in members
     ]}
-    team.save_record(team.dir / SETS_FILE, {"pair": record})
+    save_record(ports, team.dir / SETS_FILE, {"pair": record})
     for name in members:
         zone = name.upper()
         _git(repo, "checkout", "-q", "-b", f"zone/{zone}", "main")
@@ -204,7 +208,7 @@ def test_land_change_joined_set_drains_after_publication(tmp_path, monkeypatch, 
         save_approval(ports, team, zone, commit, "review", None)
     _git(repo, "checkout", "-q", "main")
     ensure_ccwuji_repo(ports, team)
-    team.save_record(team.dir / POSITIONS_FILE, {"refs": {"refs/heads/main": base, "refs/heads/integration": base}})
+    save_record(ports, team.dir / POSITIONS_FILE, {"refs": {"refs/heads/main": base, "refs/heads/integration": base}})
     capsys.readouterr()
     with pytest.raises(SystemExit) as open_drain:
         cmd_drain_check(ports, team, SimpleNamespace(json=True))
@@ -217,6 +221,7 @@ def test_land_change_joined_set_drains_after_publication(tmp_path, monkeypatch, 
     assert [member["v55_set"] for member in landing["batch"]] == ["pair", "pair"]
     assert json.loads((team.dir / SETS_FILE).read_text()) == {}
     assert json.loads((team.dir / RETIRED_SETS_DIR / "pair.retired.json").read_text()) == record
+    _git(repo, "checkout", "--detach", "main")
     cmd_land_verdict(ports, team, SimpleNamespace(change=None, verdict="pass", failure=None))
     assert _git(repo, "rev-parse", "main") == _git(repo, "rev-parse", "integration")
     rows = [json.loads(line) for line in (team.dir / PUBLISHED_FILE).read_text().splitlines()]
