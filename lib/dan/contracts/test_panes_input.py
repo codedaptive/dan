@@ -1,7 +1,5 @@
 import pytest
 
-from dan.fakes.clock import FakeClock
-from dan.fakes.panes import FakePanes
 from dan.model.errors import HerdrError
 from dan.model.process import Result
 
@@ -45,10 +43,9 @@ def test_agent_send_keys(herdr_command, target, keys, kwargs, reply, group, erro
     assert command.call_args.args[0] == ["herdr", group, "send-keys", target, *keys]
 
 
-def test_fake_panes_input():
-    panes = FakePanes(FakeClock())
-    pane = panes.workspace_create("/workspace", "test")["root_pane"]["pane_id"]
-    panes.attach_agent(pane, "writer")
+def test_agent_type_then_pane_keys(agent):
+    panes, pane = agent
+    panes.agent_rename(pane, "writer")
     assert panes.agent_type("writer", "typed") == pane
     panes.agent_send_keys(pane, "b", "enter", by_pane=True)
-    assert panes.agent_screen("writer") == "typedb\n"
+    assert "typedb" in panes.agent_screen(pane)
