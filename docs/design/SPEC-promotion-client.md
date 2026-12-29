@@ -29,6 +29,10 @@ what the trial proves. The inventory it builds on is land's report at 045a36c79 
      `state` is the order's state when ccwko answers one (an `order` was given), else `None`.
    - Land and runtime use only this interface (house rule 2). Land reaches it as `LandingPorts.promotion`, a field
      the program binds after the ports are built (house rule 3), as runtime's `RuntimePorts.git` is bound.
+   Shared also exposes `FeaturePolicy` for feature orders: `cut`, `feature`, `add_dependency`, `close`,
+   `cleanup_pending` and `cleanup_resolved`, with an explicit store. `Ccwko` and `FakePolicy` implement this port;
+   feature answers include children and readiness, and cleanup queries return pending cleanup records. This adapter
+   availability does not itself switch land's feature records from the local route (§3.1 and SPEC v5.5 §17A).
 2. **The real implementation** is `dan.adapters.ccwko.Ccwko`. It runs `ccwko evaluate --transition --parent
    --revision --scope --policy <file> --results <file> --json`, adding `--order` and `--store` only when the caller
    gives them (so without them no store is opened), and parses the answer. `record_result` runs `ccwko result` for
