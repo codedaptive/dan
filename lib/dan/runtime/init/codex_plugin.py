@@ -5,13 +5,14 @@ import re
 import shlex
 
 from dan.ports.session import Session
+from dan.runtime.init.codex_home import codex_home
 from dan.runtime.provision import Provision
 
 
 def codex_plugin(session: Session, t) -> bytes:
     files = session.ports.files
     data = _hooks(session.ports)
-    plugins = t.home / "codex" / "plugins" / "cache"
+    plugins = codex_home(t) / "plugins" / "cache"
     cache = plugins / f"ccdan@dan-{t.product}"
     files.ensure_folder(cache)
     version = max((name for name in files.list_folder(cache) if re.fullmatch(r"\d+(\.\d+)*", name)),

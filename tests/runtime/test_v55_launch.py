@@ -39,6 +39,8 @@ def test_zone_folder_needs_worktree_and_our_hooks(runtime_session, team, shared_
     (True, False, True, "claude", False),
     (True, False, False, "claude", False),
     (True, True, True, "codex", False),
+    (True, True, True, "agy", False),
+    (True, True, True, "grok", False),
 ])
 def test_resume_requires_local_transcript(runtime_session, tmp_path, shared_files, capsys, asked, here, had, harness, expected):
     if here:

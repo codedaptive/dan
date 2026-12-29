@@ -36,8 +36,8 @@ class Launch(Resources):
             sys.exit("--here runs exactly one session")
         for n in targets:
             harness = harness_of(t.m, n)
-            if harness == "codex":
-                self.say_line(f"{n}: Codex seat; launch starts Claude sessions only")
+            if harness != "claude":
+                self.say_line(f"{n}: {harness.capitalize()} seat; launch starts Claude sessions only")
                 refused.append(n)
                 continue
             cwd, display, agent, role, mode, model = self.launch_target(t, team, n)
@@ -147,7 +147,7 @@ class Launch(Resources):
         )
 
     def resume_here(self, display, cwd, sid, asked, had, *, harness) -> bool:
-        if harness == "codex":
+        if harness != "claude":
             return False
         resume = bool(asked) and self.transcript_here(cwd, sid)
         if asked and had and not resume:

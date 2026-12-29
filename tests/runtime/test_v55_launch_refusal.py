@@ -63,11 +63,15 @@ def test_cmd_launch_continues_after_refusal(runtime_session, render_team, shared
     assert shared_files.exists(tmp_path / "launch" / "second.started")
 
 
-@pytest.mark.parametrize("team_harness,seat_harness", [
-    pytest.param("codex", "", id="team-default"),
-    pytest.param("claude", 'harness = "codex"', id="seat-override"),
+@pytest.mark.parametrize("team_harness,seat_harness,refused_harness", [
+    pytest.param("codex", "", "codex", id="codex-team-default"),
+    pytest.param("claude", 'harness = "codex"', "codex", id="codex-seat-override"),
+    pytest.param("agy", "", "agy", id="agy-team-default"),
+    pytest.param("claude", 'harness = "agy"', "agy", id="agy-seat-override"),
+    pytest.param("grok", "", "grok", id="grok-team-default"),
+    pytest.param("claude", 'harness = "grok"', "grok", id="grok-seat-override"),
 ])
-def test_cmd_launch_refuses_codex_target(runtime_session, shared_files, tmp_path, capsys, team_harness, seat_harness):
+def test_cmd_launch_refuses_codex_target(runtime_session, shared_files, tmp_path, capsys, team_harness, seat_harness, refused_harness):
     root = tmp_path / "team-root"
     manifest = tmp_path / "team.toml"
     shared_files.write_text(manifest, f'''
@@ -100,7 +104,7 @@ tier = "design"
         runtime_session.cmd_launch(team, args)
     captured = capsys.readouterr()
     output = str(error.value) + captured.out + captured.err
-    assert "helper" in output and "codex" in output.lower()
+    assert "helper" in output and refused_harness in output.lower()
     assert not shared_files.exists(team.home / "launch" / "helper.sh")
     assert not shared_files.exists(team.home / "launch" / "helper.started")
     assert not runtime_session.ports.proc.processes

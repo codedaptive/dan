@@ -7,14 +7,20 @@ from pathlib import Path
 
 import pytest
 
+from dan.adapters.team import LegacySeats
 from dan.program.session import runtime_ports
 from dan.runtime.init.codex_approval import codex_approval
 from dan.runtime.session import Session
+from dan.manifest.install_record import install_record
 
 
-@pytest.mark.parametrize("existing", [False, True], ids=["fresh-config", "existing-config"])
+@pytest.mark.parametrize("existing,all_in_root", [
+    pytest.param(False, False, id="fresh-config"),
+    pytest.param(True, False, id="existing-config"),
+    pytest.param(False, True, id="fresh-config-all-in-root"),
+])
 @pytest.mark.parametrize("recorded", [None, "0" * 64], ids=["missing", "stale"])
-def test_codex_approval(tmp_path, monkeypatch, capsys, recorded, existing):
+def test_codex_approval(tmp_path, monkeypatch, capsys, recorded, existing, all_in_root):
     host = tmp_path / "host"
     host.mkdir()
     monkeypatch.setenv("HOME", str(host))
@@ -25,14 +31,15 @@ def test_codex_approval(tmp_path, monkeypatch, capsys, recorded, existing):
     ports = runtime_ports(checkout=checkout)
     session = Session(ports)
     root = tmp_path / "team root"
+    paths = root if all_in_root else tmp_path
     manifest = tmp_path / "alpha.toml"
     manifest.write_text(
-        f'product = "alpha"\nrepo = "{tmp_path / "repo" / "alpha"}"\nbase = "main"\n'
+        f'product = "alpha"\nrepo = "{paths / "repo" / "alpha"}"\nbase = "main"\n'
         f'worktree_root = "{root}"\nharness = "codex"\nmodel = "gpt-5.4"\neffort = "high"\n'
-        f'[[assistants]]\nname = "designer"\nhome = "{tmp_path / "assistant cwd"}"\n'
+        f'[[assistants]]\nname = "designer"\nhome = "{paths / "assistant cwd"}"\n'
     )
     t = session.Team(manifest)
-    team = {"product": "alpha", "lanes": {"runtime": {"path": ".", "workdir": str(tmp_path / "lane cwd")}}}
+    team = {"product": "alpha", "lanes": {"runtime": {"path": ".", "workdir": str(paths / "lane cwd")}}}
     t.repo.mkdir(parents=True)
     (t.home / "roles").mkdir(parents=True)
     for seat in [*t.staff(), *team["lanes"]]:
@@ -49,7 +56,7 @@ def test_codex_approval(tmp_path, monkeypatch, capsys, recorded, existing):
         + (f'[codex.hooks_sha256]\nalpha = "{recorded}"\n' if recorded else "")
     )
     original_install = install.read_bytes()
-    codex_home = t.home / "codex"
+    codex_home = t.home / "codex-home"
     config = codex_home / "config.toml"
     extra_projects = "".join(
         f'\n[projects.{json.dumps(str(path))}]\ntrust_level = "trusted"\n'
@@ -65,6 +72,7 @@ def test_codex_approval(tmp_path, monkeypatch, capsys, recorded, existing):
 
     with pytest.raises(SystemExit) as stopped:
         codex_approval(session, t, team)
+    assert not (t.home / "codex").exists()
     assert stopped.value.code
     output = capsys.readouterr().out + str(stopped.value)
     assert "DAN_TEST_TOKEN" in output
@@ -111,7 +119,7 @@ def test_codex_approval(tmp_path, monkeypatch, capsys, recorded, existing):
     assert result["tui"] == {"notifications": True}
     expected_projects = {
         str(path): {"trust_level": "trusted"}
-        for path in (root, tmp_path / "repo" / "alpha", tmp_path / "assistant cwd", tmp_path / "lane cwd")
+        for path in (root, paths / "repo" / "alpha", paths / "assistant cwd", paths / "lane cwd")
     }
     assert result["projects"] == expected_projects
     if existing:
@@ -120,6 +128,19 @@ def test_codex_approval(tmp_path, monkeypatch, capsys, recorded, existing):
     assert saved["codex"]["path"] == "/opt/test/bin/codex"
     assert saved["codex"]["version"] == "0.179.0"
     assert saved["codex"]["hooks_sha256"]["alpha"] == hashlib.sha256(installed_hooks.read_bytes()).hexdigest()
+    if all_in_root:
+        session.save_json(t.team_file, team)
+        record = install_record(files=ports.files, team="alpha")
+        seats = LegacySeats(session, t, install_record=record, hooks_sha256=record["hooks_sha256"])
+        snapshot = seats.snapshot("orc")
+        assert snapshot == str(seat_profiles[0])
+        assert seats.team_config == str(config)
+        argv = ["/opt/test/bin/codex", "--no-daemon", "-C", str(t.repo), "-p", snapshot,
+                "-m", "gpt-5.4", "-s", "danger-full-access", "-a", "never"]
+        assert seats.check_codex_launch(
+            "orc", argv, {"CODEX_HOME": str(codex_home)}, snapshot=snapshot,
+            policy=seats.policy, team_config=seats.team_config, seat="orc", effort="high",
+        ) is None
 
     with config.open("a") as current:
         current.write(extra_projects)
@@ -162,4 +183,5 @@ def test_codex_approval_claude_team_unchanged(tmp_path, monkeypatch):
     t = session.Team(manifest)
     codex_approval(session, t, {"product": "alpha", "lanes": {}})
     assert not (t.home / "codex").exists()
+    assert not (t.home / "codex-home").exists()
     assert not (tmp_path / ".codeteam" / "install.toml").exists()

@@ -12,7 +12,7 @@ from dan.runtime.records import Records
 from dan.runtime.roles import Roles
 from dan.runtime.scripts import Scripts
 from dan.runtime.worktrees import Worktrees
-from dan.team.install import install_record
+from dan.manifest.install_record import install_record
 
 import sys
 from datetime import datetime
@@ -73,10 +73,17 @@ def cmd_init(session: Session, t, args):
             sys.exit(f"unknown lanes: {', '.join(unknown)}\nknown: {', '.join(found)}")
         chosen = {n: found[n] for n in names}
 
-    codex = [n for n in ["orc", *t.assistants, *(team["lanes"] | chosen)]
-             if harness_of(t.m, n) == "codex" and t.managed(n)]
-    if codex and not install_record(files=ports.files)["harness"]["codex"]:
-        sys.exit(f"init needs the installer's codex approval for: {', '.join(codex)}")
+    needed: dict[str, list[str]] = {}
+    for n in ["orc", *t.assistants, *(team["lanes"] | chosen)]:
+        harness = harness_of(t.m, n)
+        if harness != "claude" and t.managed(n):
+            needed.setdefault(harness, []).append(n)
+    if needed:
+        approved = install_record(files=ports.files)["harness"]
+        refused = [f"init needs the installer's {harness} approval for: {', '.join(seats)}"
+                   for harness, seats in needed.items() if not approved.get(harness, False)]
+        if refused:
+            sys.exit("\n".join(refused))
 
     print(f"codeteam init {t.product} ({'v5.5' if plan else t.mode}): repo {t.repo_name}, base {base_ref}", file=session.ports.stdout())
     print(f"  lanes ({len(chosen)}): {', '.join(chosen)}", file=session.ports.stdout())

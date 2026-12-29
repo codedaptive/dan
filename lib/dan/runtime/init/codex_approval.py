@@ -11,12 +11,13 @@ from dan.manifest.harness_of import harness_of
 from dan.manifest.install_record_write import DEFAULT_PATH, install_record_write
 from dan.ports.session import Session
 from dan.runtime.init.codex_config import codex_config
+from dan.runtime.init.codex_home import codex_home
 from dan.runtime.init.codex_plugin import codex_plugin
 from dan.runtime.init.codex_profiles import codex_profiles
 from dan.runtime.init.codex_toml import codex_toml
 from dan.runtime.launch import Launch
 from dan.runtime.trust import Trust
-from dan.team.install import install_record
+from dan.manifest.install_record import install_record
 
 
 _POLICY_PATH = "~/.codeteam/codex-launch-policy.toml"
@@ -28,7 +29,7 @@ def codex_approval(session: Session, t, team) -> None:
     if not seats:
         return
     files = session.ports.files
-    home = t.home / "codex"
+    home = codex_home(t)
     digest = hashlib.sha256(codex_plugin(session, t)).hexdigest()
     codex_profiles(session, t, team, seats)
 
@@ -59,7 +60,7 @@ def _approved_config(session: Session, t, team, seat: str, policy: dict, written
     files = session.ports.files
     plugin = f"ccdan@dan-{t.product}"
     record = install_record(files=files, team=t.product)
-    approval = t.home / "codex" / f"dan-{t.product}-approval.config.toml"
+    approval = codex_home(t) / f"dan-{t.product}-approval.config.toml"
     bound = files.exists(approval) and files.exists(pending) and files.read_text(pending) == digest
     evidence = [files.read_bytes(approval)] if bound else []
     if record["hooks_sha256"] == digest:
@@ -98,6 +99,6 @@ def _instructions(t, binary: str, model: str, policy: dict) -> str:
         f"init stops at a hand step: a person approves the Codex hooks of {t.product}.",
         f"Export these in your shell first: {', '.join(filter(None, variables))}",
         "Then run:",
-        f"  CODEX_HOME={shlex.quote(str(t.home / 'codex'))} {shlex.join(argv)}",
+        f"  CODEX_HOME={shlex.quote(str(codex_home(t)))} {shlex.join(argv)}",
         f"Approve only the ccdan@dan-{t.product} hook prompt, exit Codex, and run init again.",
     ])
