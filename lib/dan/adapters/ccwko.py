@@ -6,6 +6,7 @@ from typing import TypeVar
 from dan.model.errors import ProcessError
 from dan.model.feature import Feature
 from dan.model.files import FilePath
+from dan.model.order_identity import OrderIdentity
 from dan.model.pending_cleanup import PendingCleanup
 from dan.model.policy_fault import PolicyFault
 from dan.model.policy_result import PolicyResult
@@ -88,6 +89,10 @@ class Ccwko:
         words.extend(_repeated("--depends-on", depends_on))
         return self._change(words, store, at, actor, evidence)
 
+    def order(self, order: str, *, store: FilePath) -> OrderIdentity | None:
+        return self._ask(["show", order, "--store", str(store), "--json"],
+                         lambda answer: OrderIdentity.from_answer(_record(answer)), absent=(4, "not-found"))
+
     def feature(self, parent: str, *, store: FilePath) -> Feature:
         return self._ask(["feature", parent, "--store", str(store), "--json"], Feature.from_answer)
 
@@ -120,7 +125,8 @@ class Ccwko:
         place = [] if store is None else ["--store", str(store)]
         return self._ask([*words, *place, "--json"], parse, exit_only=(4, 5))
 
-    def _ask(self, words: Sequence[str], parse: Callable[[dict], _T], exit_only: tuple[int, ...] = ()) -> _T:
+    def _ask(self, words: Sequence[str], parse: Callable[[dict], _T], exit_only: tuple[int, ...] = (),
+             absent: tuple[int, str] | None = None) -> _T | None:
         try:
             result = self.proc.run([self.binary, *words], capture="both", stdin=b"")
         except ProcessError as error:
@@ -128,5 +134,7 @@ class Ccwko:
         try:
             return parse(_answer(result, exit_only))
         except PolicyFault as error:
+            if (result.returncode, error.outcome) == absent:
+                return None
             error.detail = "\n".join(text for text in (result.text().strip(), result.error_text().strip()) if text)
             raise
