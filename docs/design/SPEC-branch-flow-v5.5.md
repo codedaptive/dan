@@ -59,6 +59,13 @@ When a landing test root is a package, each direct child containing a git-tracke
 or `pyproject.toml` is also a test root, subject to the same skip and reach selection. This includes Swift child
 packages as well as Rust and Python packages.
 
+For landing's nested Rust test-folder selection, the enclosing Cargo manifest must declare a `[package]` table;
+a virtual workspace, missing or malformed manifest is not a package. The folder must be below that package's
+`tests/` directory and contain a Rust source file. A folder with its own `Package.swift` is not treated as a nested
+Cargo test folder. Package lookup stays within the worktree and respects a tracked Python package boundary. When the
+package itself is selected, its nested Rust test folder is not planned as a duplicate step. Package lookups are reused
+within one zone-test plan and refreshed for the next plan.
+
 ## 3. Folders and indexes
 
 One jj repository per team on this Mac, colocated with the existing git repository. Every folder below is a jj workspace on it, so commits are shared without pushing or pulling.
