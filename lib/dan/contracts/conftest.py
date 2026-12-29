@@ -90,6 +90,7 @@ from dan.contracts.program.test_wuji import (
     stale_request,
 )
 from dan.contracts.program.test_wuji_checked_out import base_checked_out
+from dan.contracts.program.test_wuji_evidence import evidence_commit
 from dan.contracts.program.test_zone import rules
 
 

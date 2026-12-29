@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 from dan.model.errors import FileError, JjError, ProcessError, TextError, WujiRefused
 from dan.model.lsof_holds import lsof_holds
+from dan.model.recorded_evidence_names import recorded_evidence_names
 from dan.model.wuji import ACTOR, PUBLISH_EVIDENCE, lock_held, supported_version
 
 if TYPE_CHECKING:
@@ -32,14 +33,15 @@ class Wuji:
         self.checked = checked
         self.env = env if history else dict(env)
 
-    def command(self, args, cwd, *, actor=ACTOR, key=None, wait=True):
+    def command(self, args, cwd, *, actor=ACTOR, key=None, wait=True, clear_stale_lock=True):
         argv = [self.binary, *args, "--json"]
         if actor is not None:
             argv.extend(("--actor", actor))
         if key is not None:
             argv.extend(("--key", key))
         env = self.env if wait else {**self.env, "WUJI_FOLDERS_WAIT_SECS": "0"}
-        self._clear_stale_lock(cwd)
+        if clear_stale_lock:
+            self._clear_stale_lock(cwd)
         announced = False
         while True:
             try:
@@ -219,6 +221,11 @@ class Wuji:
 
     def add_evidence(self, repo, name, commit):
         return self.command(["evidence", "add", name, commit], repo)
+
+    def evidence_names(self, repo: Path, commit: str) -> frozenset[str]:
+        return recorded_evidence_names(
+            self.command(["evidence", "list", commit], repo, clear_stale_lock=False), commit
+        )
 
     def land(self, repo, commit):
         return self.command(["land", commit], repo)

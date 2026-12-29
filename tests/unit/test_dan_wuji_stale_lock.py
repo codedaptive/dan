@@ -41,6 +41,44 @@ def test_command_bounds_stale_lock_check(case, duration, expected_exists, expect
 
 
 @pytest.mark.parametrize(
+    "output, expected",
+    [
+        pytest.param(b'{"ok":true}', None, id="records-absent"),
+        pytest.param(b'{"ok":true,"records":["approval"]}', None, id="record-not-dict"),
+        pytest.param(b'{"ok":true,"records":[{"name":3}]}', None, id="name-not-string"),
+        pytest.param(
+            b'{"ok":true,"records":[{"name":"g7-passed"},{"name":"approval"}],"needs":["other"]}',
+            frozenset({"g7-passed", "approval"}),
+            id="recorded-names",
+        ),
+    ],
+)
+def test_evidence_names(output, expected):
+    clock = FakeClock()
+    folder = Path("/request")
+    gitdir = Path("/gitdir")
+    lock = gitdir / "index.lock"
+    files = FakeFiles(folder, gitdir, clock=clock)
+    files.write_text(folder / ".git", f"gitdir: {gitdir}\n")
+    files.write_text(gitdir / "HEAD", "ref: refs/heads/req/a/r1\n")
+    files.write_text(lock, "")
+    proc = FakeProc(clock)
+    proc.programs["/usr/sbin/lsof"] = lambda call: (0, Result(0, b"p1\ni999\n"))
+    proc.programs["/fake/ccwuji"] = lambda call: (0, Result(0, output))
+    wuji = Wuji(proc, files, clock, binary="/fake/ccwuji", env={}, history=True)
+
+    if expected is None:
+        with pytest.raises(JjError):
+            wuji.evidence_names(folder, "squash-commit")
+    else:
+        assert wuji.evidence_names(folder, "squash-commit") == expected
+    assert files.exists(lock)
+    assert [process.invocation.argv[:4] for process in proc.processes.values()] == [
+        ("/fake/ccwuji", "evidence", "list", "squash-commit")
+    ]
+
+
+@pytest.mark.parametrize(
     "checked, output, expected",
     [
         pytest.param(True, b'{"ok":true,"lines":"x"}', None, id="workflow-lines-string"),

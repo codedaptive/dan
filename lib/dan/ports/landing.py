@@ -4,8 +4,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol, TextIO
 
+from dan.model.files import FilePath
 from dan.ports.ccjin import Jin
 from dan.ports.clock import Clock
+from dan.ports.feature_policy import FeaturePolicy
 from dan.ports.git import GitIndex, HistoryGit
 from dan.ports.launchd import Launchd
 from dan.ports.landing_review import IndexBackup, ToolCommand
@@ -31,6 +33,8 @@ class LandingPorts(WorktreePorts):
     git_history: HistoryGit = field(init=False)
     git_index: GitIndex = field(init=False)
     promotion: PromotionPolicy = field(init=False)
+    promotion_store: FilePath = field(init=False)
+    feature_policy: FeaturePolicy = field(init=False)
     zone_tool_path: Path
     here: Path
     environment: Callable[[], dict[str, str]]
@@ -51,7 +55,6 @@ class LandingPorts(WorktreePorts):
     ting: str
     merged_bases: set[str] = field(default_factory=set)
     dispatch: Callable[[], tuple[Callable, Mapping[str, Callable]]] = field(init=False)
-
     env: Mapping[str, str] = field(init=False)
     pid: int = field(init=False)
     history: object = field(init=False)
@@ -120,7 +123,6 @@ class LandingPorts(WorktreePorts):
     zit_lock: Callable = field(init=False)
     parallelism: int = field(init=False)
     diagnostic: Callable = field(init=False)
-
     code_package_folder: Callable = field(init=False)
     cut_partners: Callable = field(init=False)
     held_squash_rows: Callable = field(init=False)

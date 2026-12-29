@@ -2,6 +2,7 @@
 import inspect
 import json
 from collections import Counter
+from pathlib import Path
 
 import pytest
 
@@ -31,7 +32,9 @@ from dan.model.process import Result
     pytest.param({}, (), id="empty-revisions"),
     pytest.param({"approval": "C1", "producer": "C2"}, ("approval=C1", "producer=C2"), id="producer-revisions"),
 ])
-def test_evaluate_answer(answer, revisions, expected_revisions):
+@pytest.mark.parametrize("store", [pytest.param("private-store", id="str-store"),
+                                   pytest.param(Path("private-store"), id="path-store")])
+def test_evaluate_answer(answer, revisions, expected_revisions, store):
     clock = FakeClock()
     files = FakeFiles(clock=clock)
     proc = FakeProc(clock)
@@ -48,7 +51,7 @@ def test_evaluate_answer(answer, revisions, expected_revisions):
     results = [{"id": "zt-2", "name": "zone-test", "outcome": "pass"}]
     evaluated = Ccwko(proc, files, "ccwko").evaluate(
         "integration", "develop-1.0", "r2", "lib", policy, results,
-        order="wo-promo", store="private-store", **({} if revisions is None else {"revisions": revisions}))
+        order="wo-promo", store=store, **({} if revisions is None else {"revisions": revisions}))
     assert evaluated.eligible is False
     assert evaluated.state == "closed"
     assert evaluated.requirements == ("zone-test", "combined-test|ccjin-proven")
@@ -109,7 +112,9 @@ def test_evaluate_fault(code, stdout, outcome):
     pytest.param(4, b'{"ok":false}', "exit 4", id="unknown-order"),
     pytest.param(5, b'{"ok":false}', "exit 5", id="missing-store"),
 ])
-def test_record_result(code, stdout, outcome):
+@pytest.mark.parametrize("store", [pytest.param("private-store", id="str-store"),
+                                   pytest.param(Path("private-store"), id="path-store")])
+def test_record_result(code, stdout, outcome, store):
     clock = FakeClock()
     files = FakeFiles(clock=clock)
     proc = FakeProc(clock)
@@ -125,10 +130,10 @@ def test_record_result(code, stdout, outcome):
                           ("first", "second"), "z1")
     if outcome is None:
         assert "revisions" not in inspect.signature(policy.record_result).parameters
-        assert policy.record_result("wo-promo", result, store="private-store") is None
+        assert policy.record_result("wo-promo", result, store=store) is None
     else:
         with pytest.raises(PolicyFault) as error:
-            policy.record_result("wo-promo", result, store="private-store")
+            policy.record_result("wo-promo", result, store=store)
         assert error.value.outcome == outcome
     assert len(calls) == 1
     assert calls[0] == (

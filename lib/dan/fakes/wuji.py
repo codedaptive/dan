@@ -7,6 +7,7 @@ from pathlib import Path
 
 from dan.fakes.base_checkouts import base_checkouts
 from dan.fakes.clock import FakeClock
+from dan.fakes.evidence_names import evidence_names
 from dan.model.errors import JjError, WujiRefused
 from dan.model.history import Refusal
 from dan.model.wuji import MIN_VERSION, PUBLISH_EVIDENCE, supported_version
@@ -466,6 +467,8 @@ class FakeWuji:
             _refuse("evidence")
         self.evidence.setdefault(commit, set()).add(name)
         return _ok("evidence", "recorded", record={"commit": commit, "name": name, "actor": "codeteam-land"})
+
+    evidence_names = evidence_names
 
     def _require(self, verb, tip, names):
         if not self.evidence.get(tip, set()).intersection(names):

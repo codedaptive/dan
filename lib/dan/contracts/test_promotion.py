@@ -1,6 +1,5 @@
 # codechi:test rit
 import json
-from pathlib import Path
 
 import pytest
 
@@ -8,9 +7,10 @@ from dan.model.policy_fault import PolicyFault
 from dan.model.policy_result import PolicyResult
 
 
-def test_evaluate(promotion_policy, promotion_case, tmp_path):
+@pytest.mark.parametrize("record_as_path", [False, True], ids=["record-str-evaluate-path", "record-path-evaluate-str"])
+def test_evaluate(promotion_policy, promotion_case, tmp_path, record_as_path):
     policy, lifecycle = promotion_policy
-    store = str(tmp_path / "store")
+    store = tmp_path / "store"
     case = promotion_case
     if lifecycle is None and not any(step["operation"] in ("result", "evaluate") for step in case["request"]):
         pytest.skip("lifecycle-only fixture has no promotion operation")
@@ -19,7 +19,8 @@ def test_evaluate(promotion_policy, promotion_case, tmp_path):
         if operation == "result":
             result = PolicyResult(step["result_id"], step["name"], step["outcome"], step["revision"], step["scope"],
                                   step["at"], step["actor"], tuple(step["evidence"]), step.get("supersedes"))
-            result_store = str(Path(store) / "missing") if step.get("missing_store") else store
+            result_store = store / "missing" if step.get("missing_store") else store
+            result_store = result_store if record_as_path else str(result_store)
             if "rule" in expected:
                 with pytest.raises(PolicyFault) as error:
                     policy.record_result(step["id"], result, store=result_store)
@@ -28,6 +29,12 @@ def test_evaluate(promotion_policy, promotion_case, tmp_path):
                 assert policy.record_result(step["id"], result, store=result_store) is None
                 if lifecycle is not None:
                     lifecycle(step, expected)
+                if case["name"] == "dan_result_then_evaluate_with_producer_revisions":
+                    cut = case["request"][0]
+                    other = tmp_path / "other-store"
+                    policy.cut(cut["id"], store=other, group=cut["group"], goal=cut["goal"],
+                               done_when=cut["done_when"], at=cut["at"], actor=cut["actor"])
+                    assert policy.record_result(step["id"], result, store=other if record_as_path else str(other)) is None
             continue
         if operation != "evaluate":
             if lifecycle is not None:
@@ -35,7 +42,8 @@ def test_evaluate(promotion_policy, promotion_case, tmp_path):
             continue
         args = (step["transition"], step["parent"], step["revision"], step["scope"],
                 step.get("policy", case["policy"]), [*case["results"], *step.get("results", [])])
-        kwargs = {"revisions": step.get("revision_of", {}), "order": step.get("order"), "store": store}
+        kwargs = {"revisions": step.get("revision_of", {}), "order": step.get("order"),
+                  "store": str(store) if record_as_path else store}
         if "rule" in expected:
             with pytest.raises(PolicyFault) as error:
                 policy.evaluate(*args, **kwargs)
@@ -53,6 +61,10 @@ def test_evaluate(promotion_policy, promotion_case, tmp_path):
         assert result.held == tuple(answer["held"])
         assert result.stale == tuple(answer["stale"])
         assert result.reasons == tuple(tuple(item["alternatives"]) for item in answer["requirements"])
+        if case["name"] == "dan_result_then_evaluate_with_producer_revisions":
+            other = tmp_path / "other-store"
+            kwargs["store"] = str(other) if record_as_path else other
+            assert policy.evaluate(*args, **kwargs) == result
 
 
 @pytest.mark.parametrize("promotion_case", ["empty", "unmet", "producer-closed", "closed", "withdrawn",

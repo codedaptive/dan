@@ -55,7 +55,7 @@ class Ccwko:
     def evaluate(self, transition: str, parent: str, revision: str, scope: str,
                  policy: Mapping, results: Sequence[Mapping], *,
                  revisions: Mapping[str, str] | None = None, order: str | None = None,
-                 store: str | None = None) -> Evaluation:
+                 store: FilePath | None = None) -> Evaluation:
         folder = self.files.temporary_folder(prefix="ccwko-")
         try:
             policy_path = Path(folder) / "policy.json"
@@ -71,7 +71,7 @@ class Ccwko:
         finally:
             self.files.discard_folder(folder)
 
-    def record_result(self, order: str, result: PolicyResult, *, store: str | None = None) -> None:
+    def record_result(self, order: str, result: PolicyResult, *, store: FilePath | None = None) -> None:
         words = ["result", order, "--result-id", result.id, "--name", result.name, "--outcome", result.outcome,
                  "--revision", result.revision, "--scope", result.scope, "--at", result.at, "--actor", result.actor,
                  *_repeated("--evidence", result.evidence)]
@@ -116,8 +116,8 @@ class Ccwko:
         return self._ask([*words, "--store", str(store), "--at", at, "--actor", actor,
                           *_repeated("--evidence", evidence), "--json"], _record)
 
-    def _ask_promotion(self, words: Sequence[str], store: str | None, parse: Callable[[dict], _T]) -> _T:
-        place = [] if store is None else ["--store", store]
+    def _ask_promotion(self, words: Sequence[str], store: FilePath | None, parse: Callable[[dict], _T]) -> _T:
+        place = [] if store is None else ["--store", str(store)]
         return self._ask([*words, *place, "--json"], parse, exit_only=(4, 5))
 
     def _ask(self, words: Sequence[str], parse: Callable[[dict], _T], exit_only: tuple[int, ...] = ()) -> _T:

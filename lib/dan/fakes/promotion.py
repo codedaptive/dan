@@ -26,6 +26,10 @@ def _case_key(case):
                            case["results"], case["revisions"], case["order"], case["stored"])
 
 
+def _history_key(store: FilePath | None, order: str | None) -> tuple[str | None, str | None]:
+    return None if store is None else str(store), order
+
+
 def _call_key(call: Mapping) -> str:
     return json.dumps({name: value for name, value in call.items() if value not in (None, False, [], ())},
                       sort_keys=True)
@@ -45,13 +49,13 @@ class FakePolicy:
     def evaluate(self, transition: str, parent: str, revision: str, scope: str,
                  policy: Mapping, results: Sequence[Mapping], *,
                  revisions: Mapping[str, str] | None = None, order: str | None = None,
-                 store: str | None = None) -> Evaluation:
+                 store: FilePath | None = None) -> Evaluation:
         key = _evaluation_key(transition, parent, revision, scope, policy, results, revisions, order,
-                              self._stored.get((store, order), []))
+                              self._stored.get(_history_key(store, order), []))
         return Evaluation.from_answer(self._expected(key)["answer"])
 
-    def record_result(self, order: str, result: PolicyResult, *, store: str | None = None) -> None:
-        stored = self._stored.setdefault((store, order), [])
+    def record_result(self, order: str, result: PolicyResult, *, store: FilePath | None = None) -> None:
+        stored = self._stored.setdefault(_history_key(store, order), [])
         entry = result.to_json()
         self._expected(_result_key(order, entry, stored))
         stored.append(entry)
