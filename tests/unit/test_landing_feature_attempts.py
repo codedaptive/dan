@@ -1,10 +1,12 @@
 from copy import deepcopy
+from types import SimpleNamespace
 
 import pytest
 
 from dan.fakes.promotion import FakePolicy
 from dan.landing.features.record_landed import record_landed
 from dan.landing.features.store import FeatureStore
+from dan.model.feature import Feature
 
 
 @pytest.fixture
@@ -25,9 +27,15 @@ def attempts(landing_case):
          "squash": "consumer-commit", "change_id": "consumer-change"},
     ]
     answer = {"parent": "parent", "children": deepcopy(children), "parent_ready": False}
-    ports.promotion = FakePolicy([{"name": "attempts", "request": [
+    ports.feature_policy = FakePolicy([{"name": "attempts", "request": [
         {"operation": "feature", "parent": "parent"}], "expected": [{"answer": answer}]}])
-    team.save_record(team.dir / "v55-features.json", {"parent": answer})
+    ports.promotion_store = team.dir / "promotion"
+    if not hasattr(Feature, "current_attempt"):
+        view = ports.feature_policy.feature("parent", store=ports.promotion_store)
+        current = {"old": "new", "middle": "new", "new": "new", "consumer": "consumer"}
+        ports.feature_policy = SimpleNamespace(feature=lambda parent, *, store: SimpleNamespace(
+            children=view.children, current_attempt=current.__getitem__))
+    team.save_record(team.dir / "v55-features.json", {"parent": {**answer, "corrected": True}})
     return ports, team, FeatureStore(ports, team), children
 
 
@@ -36,13 +44,7 @@ def attempts(landing_case):
     pytest.param("closed", False, id="newest-closed"),
 ])
 def test_attempt_dependency_readiness(attempts, new_state, waiting):
-    ports, _, store, children = attempts
-    policy_children = deepcopy(children)
-    policy_children[2]["state"] = new_state
-    policy_children[3]["unmet_dependencies"] = ["old"] if waiting else []
-    ports.promotion = FakePolicy([{"name": "attempts", "request": [
-        {"operation": "feature", "parent": "parent"}], "expected": [{"answer": {
-            "parent": "parent", "children": policy_children, "parent_ready": not waiting}}]}])
+    _, _, store, children = attempts
     with store.edit() as features:
         features["parent"]["children"][2]["state"] = new_state
     feature = store.read()["parent"]

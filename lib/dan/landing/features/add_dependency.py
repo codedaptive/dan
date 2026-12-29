@@ -31,8 +31,9 @@ def cmd_add_dependency(ports: LandingPorts, team: Team, a):
         if child["state"] in ("closed", "withdrawn"):
             refuse_feature(ports, f"{what}: transition-not-allowed: already {child['state']}",
                            "transition-not-allowed")
-        siblings = {sibling["id"]: sibling for sibling in features[child["parent"]]["children"]}
-        check_producers(ports, what, siblings, a.wo, [a.depends_on])
+        feature = features[child["parent"]]
+        siblings = {sibling["id"]: sibling for sibling in feature["children"]}
+        check_producers(ports, what, siblings, feature.get("current", {}), a.wo, [a.depends_on])
         child["dependencies"].append(a.depends_on)
     if ports.files.exists(team.wo_file(a.wo)):
         rec = team.wo(a.wo)

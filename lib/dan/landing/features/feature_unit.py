@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dan.landing.features.current_children import current_children
+
 
 def feature_unit(features: dict, change_id: str) -> tuple[list[str], set[str], list[str]]:
     """The feature landing change_id belongs to (SPEC v5.5 §17A step 4), from the feature records: (the parents linked
@@ -10,13 +12,13 @@ def feature_unit(features: dict, change_id: str) -> tuple[list[str], set[str], l
     parents, held_by, changes, waits, todo = set(), set(), {change_id}, [], [change_id]
     while todo:
         current = todo.pop()
-        for parent, wait in _withdrawn(features, current):
+        for parent, wait in _withdrawn(features, current) + _superseded(features, current):
             held_by.add(parent)
             waits.append(wait)
         for parent, feature in features.items():
             if parent in parents or "landed" in feature:
                 continue
-            active = [child for child in feature["children"] if child["state"] != "withdrawn"]
+            active = [child for child in current_children(feature) if child["state"] != "withdrawn"]
             if all(child.get("change_id") != current for child in active):
                 continue
             parents.add(parent)
@@ -43,3 +45,16 @@ def _withdrawn(features: dict, change_id: str) -> list[tuple[str, str]]:
     return [(parent, f"child {child['id']} is withdrawn; squash {child['group']} again without its work")
             for parent, feature in features.items() for child in feature["children"]
             if child["state"] == "withdrawn" and child.get("change_id") == change_id]
+
+
+def _superseded(features: dict, change_id: str) -> list[tuple[str, str]]:
+    """(parent, what it waits for) for each superseded child whose work the squash change_id holds without the work of
+    its current attempt."""
+    waits = []
+    for parent, feature in features.items():
+        current = feature.get("current", {})
+        changes = {child["id"]: child.get("change_id") for child in feature["children"]}
+        waits += [(parent, f"child {name} is superseded; squash again with {current[name]}")
+                  for name, held in changes.items()
+                  if held == change_id and name in current and changes[current[name]] != change_id]
+    return waits

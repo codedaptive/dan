@@ -13,7 +13,9 @@ def require_producers(ports: LandingPorts, team: Team, rec: dict) -> None:
         return
     store = FeatureStore(ports, team)
     features = store.read()
-    waiting = [name for name in store.child(rec["wo"], features)["dependencies"]
-               if store.child(name, features)["state"] not in ("joined", "closed")]
+    child = store.child(rec["wo"], features)
+    current = features[child["parent"]].get("current", {})
+    waiting = [name for name in child["dependencies"]
+               if store.child(current.get(name, name), features)["state"] not in ("joined", "closed")]
     if waiting:
         die(ports, f"join {rec['wo']}: producers not joined: {', '.join(waiting)}; join again once they have", GATE)

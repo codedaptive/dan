@@ -1,3 +1,4 @@
+import json
 from argparse import Namespace
 from contextlib import nullcontext
 from types import SimpleNamespace
@@ -31,53 +32,69 @@ def attempt_case(landing_case):
     ports.build_dirs = lambda _: []
     ports.exclude = Mock()
     ports.actor = "coordinator"
-    ports.rejection_history = SimpleNamespace(entry_for_order=Mock())
-    ports.promotion = SimpleNamespace(cut=Mock(return_value={}), correction=Mock())
-    intent = SimpleNamespace(goal="Saved goal", part="app", parent=None, dependencies=())
+    ports.rejection_history = SimpleNamespace(entry_for_order=Mock(), consume=Mock())
+    ports.feature_policy = SimpleNamespace(cut=Mock(return_value={}))
+    ports.promotion_store = team.root / "ccwko/store"
+    ports.promotion = SimpleNamespace(correction=Mock())
+    intent = SimpleNamespace(goal="Saved goal", part="feature-part", parent=None, dependencies=())
     outcome = SimpleNamespace(number=7, successor="saved-successor", disposition="issue", replay=False)
     rejection = SimpleNamespace(order="previous", submission_id="submission-a", revision="rejected-revision",
                                 evidence=("review",), at="2026-12-29T11:00:00Z")
     entry = SimpleNamespace(root="opaque-root", submission_id="submission-a", intent=intent,
-                            rejections=(rejection,), outcome=outcome, authorization=None)
+                            rejections=(rejection,), outcome=outcome, authorization=None, consumed_by=None)
     return SimpleNamespace(ports=ports, team=team, entry=entry,
                            path=team.root / "wo/app/saved-successor")
 
 
 @pytest.mark.parametrize(
-    "case", ["absent", "unauthorized", "issue", "authorized-refer", "replay", "ambiguous"]
+    "case", ["absent", "unauthorized", "ambiguous", "issue", "authorized-refer", "replay",
+             "successor-mismatch", "consumed-different", "unrelated-live", "unrelated-retired"]
 )
 def test_cmd_wo_cut_attempt_of(attempt_case, capsys, case):
     ports, team, entry, path = attempt_case.ports, attempt_case.team, attempt_case.entry, attempt_case.path
-    if case == "absent":
-        ports.rejection_history.entry_for_order.return_value = None
-    elif case == "ambiguous":
-        errors = pytest.importorskip("dan.model.errors")
-        error = getattr(errors, "RejectionHistoryError", None)
-        if error is None:
-            pytest.skip("shared rejection-history error is not deployed")
-        ports.rejection_history.entry_for_order.side_effect = error("ambiguous: submission-a, submission-b")
-    else:
-        if case in ("unauthorized", "authorized-refer"):
-            entry.outcome.disposition = "refer"
-        if case == "authorized-refer":
-            entry.authorization = ("designer", "2026-12-29T12:00:00Z")
-        ports.rejection_history.entry_for_order.return_value = entry
-
-    args = Namespace(attempt_of="previous", zone=None, wo=None)
     if case in ("absent", "unauthorized", "ambiguous"):
+        message = {"absent": "no rejection for previous", "unauthorized": "submission-a not authorized",
+                   "ambiguous": "multiple candidates: submission-a, submission-b"}[case]
+        ports.rejection_history.entry_for_order.side_effect = ValueError(message)
+    else:
+        if case == "authorized-refer":
+            entry.outcome.disposition = "refer"
+            entry.authorization = ("designer", "2026-12-29T12:00:00Z")
+        if case == "consumed-different":
+            entry.consumed_by = "saved-successor"
+
+        def lookup(order, *, team_root, successor=None):
+            if entry.consumed_by is not None and successor != entry.consumed_by:
+                raise ValueError("no current rejection: submission-a")
+            return entry
+
+        ports.rejection_history.entry_for_order.side_effect = lookup
+
+    existing = None
+    if case in ("unrelated-live", "unrelated-retired"):
+        existing = team.wo_file("saved-successor")
+        if case == "unrelated-retired":
+            existing = existing.with_suffix(".retired.json")
+        ports.files.write_text(existing, '{"wo":"saved-successor","zone":"app","goal":"Unrelated","done":"Other"}')
+    args = Namespace(attempt_of="previous", zone="app",
+                     wo="different-successor" if case in ("successor-mismatch", "consumed-different") else "saved-successor")
+    if case in ("absent", "unauthorized", "ambiguous", "successor-mismatch", "consumed-different",
+                "unrelated-live", "unrelated-retired"):
         with pytest.raises(SystemExit) as refusal:
             cmd_wo_cut(ports, team, args)
         assert refusal.value.code != 0
         diagnostic = capsys.readouterr().err.lower()
         if case == "ambiguous":
             assert "submission-a" in diagnostic and "submission-b" in diagnostic
-        elif case == "unauthorized":
-            assert "authoriz" in diagnostic
-        else:
-            assert "reject" in diagnostic
+        elif case in ("absent", "unauthorized"):
+            assert message in diagnostic
         assert not ports.files.exists(path)
-        assert not ports.files.exists(team.wo_file("saved-successor"))
-        ports.promotion.cut.assert_not_called()
+        if existing is not None:
+            assert ports.files.read_text(existing) == '{"wo":"saved-successor","zone":"app","goal":"Unrelated","done":"Other"}'
+        else:
+            assert not ports.files.exists(team.wo_file("saved-successor"))
+        ports.feature_policy.cut.assert_not_called()
+        ports.rejection_history.consume.assert_not_called()
         ports.history.add_request_folder.assert_not_called()
     else:
         cmd_wo_cut(ports, team, args)
@@ -87,17 +104,69 @@ def test_cmd_wo_cut_attempt_of(attempt_case, capsys, case):
             "saved-successor", "app", "Saved goal", "Saved done"
         )
         assert ports.history.add_request_folder.call_count == 1
-        assert ports.promotion.cut.call_count == 1
-        call = ports.promotion.cut.call_args
+        assert ports.feature_policy.cut.call_count == 1
+        call = ports.feature_policy.cut.call_args
         assert call.args[0] == "saved-successor"
         assert call.kwargs["attempt_of"] == "previous"
         assert call.kwargs["group"] == "app"
         assert call.kwargs["goal"] == "Saved goal"
+        ports.rejection_history.consume.assert_called_once_with(
+            "opaque-root", "submission-a", successor="saved-successor", team_root=team.root
+        )
         if case == "replay":
-            with pytest.raises(SystemExit):
-                cmd_wo_cut(ports, team, args)
+            entry.consumed_by = "saved-successor"
+            cmd_wo_cut(ports, team, args)
             assert ports.files.exists(path)
+            assert not ports.files.exists(team.root / "wo/app/previous")
             assert ports.history.add_request_folder.call_count == 1
-            assert ports.promotion.cut.call_count == 1
-    ports.rejection_history.entry_for_order.assert_called_with("previous", team_root=team.root)
+            assert ports.feature_policy.cut.call_count == 1
+            assert ports.rejection_history.consume.call_count == 1
+    ports.rejection_history.entry_for_order.assert_called_with(
+        "previous", team_root=team.root, successor=args.wo
+    )
     ports.promotion.correction.assert_not_called()
+
+
+@pytest.mark.parametrize("holder,admitted", [
+    ("closed", True), ("withdrawn", True), ("cut", False), ("other-current", False),
+])
+def test_cmd_wo_cut_attempt_feature_slot(attempt_case, capsys, holder, admitted):
+    ports, team, entry, path = attempt_case.ports, attempt_case.team, attempt_case.entry, attempt_case.path
+    entry.intent.parent = "parent"
+    ports.rejection_history.entry_for_order.return_value = entry
+    previous = {"id": "previous", "parent": "parent", "group": "app",
+                "state": "closed" if holder == "other-current" else holder,
+                "dependencies": [], "unmet_dependencies": [], "cleanup_pending": False}
+    children = [previous]
+    if holder == "other-current":
+        children.append({**previous, "id": "other", "state": "cut", "attempt_of": "previous"})
+    current = "other" if holder == "other-current" else "saved-successor"
+    view = SimpleNamespace(children=[SimpleNamespace(id=child) for child in ("previous", current)],
+                           current_attempt=lambda child: current if child == "previous" else child)
+    ports.feature_policy.feature = Mock(return_value=view)
+    feature_file = team.dir / "v55-features.json"
+    team.save_record(feature_file, {"parent": {"parent": "parent", "children": children,
+                                              "parent_ready": False, "corrected": holder == "other-current"}})
+    predecessor = team.wo("previous")
+    args = Namespace(attempt_of="previous", zone="app", wo="saved-successor")
+    if admitted:
+        cmd_wo_cut(ports, team, args)
+        assert ports.files.exists(path)
+        assert team.wo("saved-successor")["parent"] == "parent"
+        assert ports.feature_policy.cut.call_args.kwargs["parent"] == "parent"
+        assert ports.feature_policy.cut.call_args.kwargs["group"] == "app"
+        assert ports.feature_policy.cut.call_args.kwargs["attempt_of"] == "previous"
+        assert ports.feature_policy.cut.call_count == 1
+        saved = json.loads(ports.files.read_text(feature_file))["parent"]["children"]
+        assert saved[0] == previous
+        assert saved[-1]["id"] == "saved-successor"
+    else:
+        with pytest.raises(SystemExit) as refusal:
+            cmd_wo_cut(ports, team, args)
+        assert refusal.value.code != 0
+        assert "group-taken" in capsys.readouterr().err
+        assert not ports.files.exists(path)
+        ports.feature_policy.cut.assert_not_called()
+        ports.history.add_request_folder.assert_not_called()
+        assert json.loads(ports.files.read_text(feature_file))["parent"]["children"] == children
+    assert team.wo("previous") == predecessor

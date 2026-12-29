@@ -4,6 +4,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from copy import deepcopy
 
+from dan.landing.features.current_children import current_children
 from dan.landing.features.producer_side import producer_side
 from dan.landing.moves.locks import file_lock
 from dan.landing.shared.records import read_record, save_record
@@ -15,14 +16,27 @@ class FeatureStore:
     """The features (SPEC v5.5 §17A step 9) in team.dir/v55-features.json, keyed by parent: {"parent", "children",
     "parent_ready"}, with land's own metadata of the parent under "dan". Each child is {"id", "parent", "group" (its
     zone), "state", "dependencies" (its producers), "unmet_dependencies", "cleanup_pending"}; joining and landing add
-    "joined", "squash", "change_id" and "landed"."""
+    "joined", "squash", "change_id" and "landed". A feature with a correction is marked "corrected"; read and edit give
+    it "current", {superseded child: current attempt} from the feature policy, which is never saved."""
 
     def __init__(self, ports: LandingPorts, team: Team):
         self.ports, self.team = ports, team
         self.path = team.dir / "v55-features.json"
 
     def read(self) -> dict:
-        return read_record(self.ports.files, self.path, {})
+        features = read_record(self.ports.files, self.path, {})
+        self._project(features)
+        return features
+
+    def _project(self, features: dict) -> None:
+        for parent, feature in features.items():
+            if not feature.get("corrected"):
+                continue
+            view = self.ports.feature_policy.feature(parent, store=self.ports.promotion_store)
+            local = {child["id"] for child in feature["children"]}
+            feature["current"] = {
+                child.id: current for child in view.children
+                if child.id in local and (current := view.current_attempt(child.id)) in local and current != child.id}
 
     @contextmanager
     def edit(self) -> Iterator[dict]:
@@ -30,11 +44,14 @@ class FeatureStore:
         worked out again; features left as they were are not written. The lock is not re-entrant, and no other lock is
         taken inside it."""
         with file_lock(self.ports, self.team.dir / "v55-features.lock"):
-            features = self.read()
+            features = read_record(self.ports.files, self.path, {})
             before = deepcopy(features)
+            self._project(features)
             yield features
+            self._project(features)
             for feature in features.values():
                 _derive(feature)
+                feature.pop("current", None)
             if features != before:
                 save_record(self.ports, self.path, features)
 
@@ -59,14 +76,20 @@ class FeatureStore:
         child = self.child(wo, features)
         if child is None:
             return []
-        siblings = {sibling["id"]: sibling for sibling in features[child["parent"]]["children"]}
-        return [siblings[name] for name in child["dependencies"] if siblings[name]["state"] != "withdrawn"]
+        feature = features[child["parent"]]
+        siblings = {sibling["id"]: sibling for sibling in feature["children"]}
+        current = feature.get("current", {})
+        names = dict.fromkeys(current.get(name, name) for name in child["dependencies"])
+        return [siblings[name] for name in names if siblings[name]["state"] != "withdrawn"]
 
 
 def _derive(feature: dict) -> None:
     states = {child["id"]: child["state"] for child in feature["children"]}
-    for child in feature["children"]:
-        child["unmet_dependencies"] = [name for name in child["dependencies"] if states[name] != "closed"]
-    active = [child for child in feature["children"] if child["state"] != "withdrawn"]
+    current = feature.get("current", {})
+    children = current_children(feature)
+    for child in children:
+        child["unmet_dependencies"] = [
+            name for name in child["dependencies"] if states[current.get(name, name)] != "closed"]
+    active = [child for child in children if child["state"] != "withdrawn"]
     feature["parent_ready"] = bool(active) and all(
         child["state"] == "closed" and not child["unmet_dependencies"] for child in active)

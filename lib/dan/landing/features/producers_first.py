@@ -7,10 +7,11 @@ def producers_first(features: dict, change_ids: list[str]) -> list[str]:
     producers = {change_id: set() for change_id in change_ids}
     for feature in features.values():
         held = {child["id"]: child.get("change_id") for child in feature["children"]}
+        current = feature.get("current", {})
         for child in feature["children"]:
             consumer = child.get("change_id")
             if consumer in producers:
-                needed = {held.get(name) for name in child.get("dependencies", ())}
+                needed = {held.get(current.get(name, name)) for name in child.get("dependencies", ())}
                 producers[consumer] |= needed & (producers.keys() - {consumer})
     order, left = [], list(change_ids)
     while left:

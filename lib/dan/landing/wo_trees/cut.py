@@ -65,6 +65,11 @@ def cmd_wo_cut(ports: LandingPorts, team, a):
     cut needs neither and keeps those given). Prints the path, its only stdout. A feature's parent (§17A step 1) gets
     no folder."""
     require_landing(ports, "wo-cut", team)
+    if getattr(a, "attempt_of", None) is not None:
+        from dan.landing.wo_trees.cut_attempt import cut_attempt
+
+        cut_attempt(ports, team, a)
+        return
     staff_as_orc = getattr(a, "staff_as_orc", False)
     partners = getattr(a, "with_", None)
     parent, paths = getattr(a, "parent", None), getattr(a, "paths", None)
@@ -115,6 +120,8 @@ def _cut_names(ports: LandingPorts, a) -> tuple[str | None, str]:
     [--depends-on WO ...]`, a feature child; or `P` alone, a feature's parent, which has no zone."""
     parent, group, depends_on = (getattr(a, name, None) for name in ("parent", "group", "depends_on"))
     partners = getattr(a, "with_", None)
+    if not a.zone:
+        die(ports, "wo-cut: name the work order", CONFLICT)
     if parent:
         if a.wo or not group or partners:
             die(ports, "wo-cut: cut a feature child as WO --parent P --group ZONE [--depends-on WO ...]", CONFLICT)

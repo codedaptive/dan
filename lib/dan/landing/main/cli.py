@@ -9,8 +9,14 @@ def parser():
     ap.add_argument("manifest")
     sp = ap.add_subparsers(dest="cmd", required=True)
     p = sp.add_parser("wo-cut")
-    p.add_argument("zone", metavar="zone|wo", help="the zone; alone, or with --parent, the work order")
+    p.add_argument("zone", nargs="?", metavar="zone|wo", help="the zone; alone, or with --parent, the work order")
     p.add_argument("wo", nargs="?", help="the work order; none for a feature's parent or with --parent")
+    p.add_argument(
+        "--attempt-of",
+        metavar="PREDECESSOR",
+        help="cut the saved successor of this rejected work order; takes only [[ZONE] SUCCESSOR], and a repeat of "
+        "a finished cut needs SUCCESSOR",
+    )
     p.add_argument("--parent", help="cut a feature child of this parent order")
     p.add_argument("--group", help="the feature child's zone")
     p.add_argument(

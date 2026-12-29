@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dan.landing.features.current_children import current_children
 from dan.landing.features.store import FeatureStore
 from dan.landing.shared.commands import now
 from dan.ports.landing import LandingPorts
@@ -19,7 +20,7 @@ def record_landed(ports: LandingPorts, team: Team, change_id: str, commit: str) 
             for child in feature["children"]:
                 if child.get("change_id") == change_id:
                     child["landed"] = commit
-            active = [child for child in feature["children"] if child["state"] != "withdrawn"]
+            active = [child for child in current_children(feature) if child["state"] != "withdrawn"]
             if "landed" not in feature and active and all("landed" in child for child in active):
                 feature["landed"] = {"commit": commit, "time": now(ports)}
                 ports.emit(f"feature {parent} landed at {commit}")

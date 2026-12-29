@@ -54,7 +54,7 @@ from dan.landing.features.revision_key import revision_key
             id="withdrawn-producer-does-not-satisfy-consumer",
         ),
         pytest.param(
-            {"feature": {"parent_ready": False, "children": [
+            {"feature": {"parent_ready": False, "current": {"old": "new"}, "children": [
                 {"id": "old", "state": "closed", "change_id": "old-change"},
                 {"id": "new", "state": "joined", "attempt_of": "old", "group": "producer"},
                 {"id": "consumer", "state": "closed", "change_id": "consumer-change",

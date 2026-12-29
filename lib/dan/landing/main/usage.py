@@ -18,7 +18,14 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              one, holds both)
                [--with ZONE|ZONE/REQUEST ...]  on a merge of the zone's tip with each partner's
                                              side; exit 3, making nothing, when a partner conflicts
-  codeteam-land MANIFEST wo-cut P               a feature's parent order, which gets no folder (--goal and --done)
+  codeteam-land MANIFEST wo-cut --attempt-of PREDECESSOR [[ZONE] SUCCESSOR]   the saved successor of a rejected
+                                             request, cut once from its zone's folder with its goal, parent and
+                                             dependencies; a referred one needs the designer's authorization; a
+                                             repeat of a finished cut names SUCCESSOR and reopens nothing (exit 1:
+                                             the rejection history or the feature policy refused it; 2: an
+                                             ordinary-cut flag given; 3: bad-id or a feature refusal; 5: not
+                                             authorized, or another zone, successor or work order)
+  codeteam-land MANIFEST wo-cut P              a feature's parent order, which gets no folder (--goal and --done)
   codeteam-land MANIFEST wo-cut WO --parent P --group ZONE [--depends-on WO ...]   a feature child, on a merge of
                                              its zone's tip with each producer's side only (exit 2: arguments that
                                              fit no form; 3: record-exists (WO is already a feature's

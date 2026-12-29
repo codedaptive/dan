@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dan.landing.features.current_children import current_children
 from dan.landing.features.producer_word import producer_word
 from dan.landing.features.store import FeatureStore
 from dan.landing.shared.commands import GATE, die
@@ -14,11 +15,12 @@ def zone_producers(ports: LandingPorts, team: Team, zone: str) -> dict[str, str]
     needed = {}
     for feature in FeatureStore(ports, team).read().values():
         children = {child["id"]: child for child in feature["children"]}
-        for child in feature["children"]:
+        current = feature.get("current", {})
+        for child in current_children(feature):
             if child["group"] != zone or child["state"] not in ("joined", "closed") or "landed" in child:
                 continue
-            needed.update({name: children[name] for name in child["dependencies"]
-                           if children[name]["state"] != "withdrawn"})
+            names = [current.get(name, name) for name in child["dependencies"]]
+            needed.update({name: children[name] for name in names if children[name]["state"] != "withdrawn"})
     words = {name: producer_word(ports, team, producer) for name, producer in needed.items()}
     if missing := [name for name, word in words.items() if word is None]:
         die(ports, f"zit {zone}: cannot merge exactly the side of producer {', '.join(missing)}: ccwuji takes "
