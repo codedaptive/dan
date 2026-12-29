@@ -14,5 +14,8 @@ if __name__ == "__main__":
             from dan.hooks.codex_thread import codex_thread
             from dan.program.hooks import session
             codex_thread(session())
+        except ImportError:
+            if globals().get("_codex_dispatch"):
+                raise
         except Exception:
             pass

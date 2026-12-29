@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 
@@ -69,8 +70,9 @@ def test_codex_hook_without_seat(tmp_path, hook_env, hook, args, event, matcher,
     assert not (tmp_path / ".claude/audit/hook-events.log").exists()
 
 
-@pytest.mark.parametrize("case", ["loop", "charter", "effort"])
+@pytest.mark.parametrize("case", ["loop", "charter", "effort", "harness", "provenance", "review"])
 def test_codex_hook_with_seat(tmp_path, hook_env, case):
+    hook_env.pop("PYTHONPATH")
     hook_env[env_name("CODETEAM_SESSION")] = "orc"
     if case == "loop":
         payload = _payload("pre-tool-use-bash")
@@ -80,6 +82,22 @@ def test_codex_hook_with_seat(tmp_path, hook_env, case):
         payload = _payload("pre-tool-use-spawn-agent-typed")
         payload["tool_input"]["model"] = "gpt-5.5"
         args = ["agent-effort-guard.py"]
+    elif case == "harness":
+        payload = _payload("pre-tool-use-bash")
+        payload["tool_input"]["command"] = f'touch {tmp_path}/dan-home/blocked'
+        args = ["harness-guard.py"]
+    elif case == "provenance":
+        payload = _payload("pre-tool-use-bash")
+        hook_env[env_name("CODETEAM_PROVENANCE_DEBUG")] = str(tmp_path / "provenance.jsonl")
+        args = ["provenance.py"]
+    elif case == "review":
+        (tmp_path / "team.toml").write_text('orchestrator_owns = []\n')
+        subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True, env=hook_env, capture_output=True)
+        transcript = tmp_path / "review.jsonl"
+        transcript.write_text(json.dumps({"type": "session_meta", "payload": {"agent_path": "counted__unit_a"}}) + "\n")
+        payload = {"hook_event_name": "SubagentStop", "agent_type": "change-reviewer", "cwd": str(tmp_path),
+                   "agent_transcript_path": str(transcript), "last_assistant_message": "PASS"}
+        args = ["review-record.py"]
     else:
         charter = tmp_path / "charter"
         charter.write_text("Charter marker 4c1d: the product's purpose.\n")
@@ -89,17 +107,117 @@ def test_codex_hook_with_seat(tmp_path, hook_env, case):
         payload = _payload("session-start")
         payload["source"] = "compact"
         args = ["zone-guard.py", "start"]
-    result = _run("codex-hook.py", args, payload, hook_env, tmp_path)
+    result = _run("codex-hook.py", args, payload, hook_env, HOOKS)
     assert (result.returncode, result.stderr) == (0, "")
-    output = json.loads(result.stdout)["hookSpecificOutput"]
-    if case == "loop":
-        assert output["permissionDecision"] == "deny"
-    elif case == "effort":
-        assert output["permissionDecision"] == "allow"
-        assert output["updatedInput"] == _payload("pre-tool-use-spawn-agent-typed")["tool_input"]
+    if case == "provenance":
+        assert json.loads((tmp_path / "provenance.jsonl").read_text())["hook_event_name"] == "PreToolUse"
+    elif case == "review":
+        reviews = json.loads((tmp_path / ".git/codeteam-test-guards.json").read_text())["reviews"]
+        assert [(r["unit"], r["review"], r["verdict"]) for r in reviews] == [("unit_a", "counted", "PASS")]
     else:
-        assert output["hookEventName"] == "SessionStart"
-        assert charter.read_text().strip() in output["additionalContext"]
+        output = json.loads(result.stdout)["hookSpecificOutput"]
+        if case in ("loop", "harness"):
+            assert output["permissionDecision"] == "deny"
+        elif case == "effort":
+            assert output["permissionDecision"] == "allow"
+            assert output["updatedInput"] == _payload("pre-tool-use-spawn-agent-typed")["tool_input"]
+        else:
+            assert output["hookEventName"] == "SessionStart"
+            assert charter.read_text().strip() in output["additionalContext"]
+
+
+@pytest.mark.parametrize("args,fixture,missing,diagnostic,seat,log_error", [
+    pytest.param(["shell-loop-guard.py"], "pre-tool-use-bash", "hooks/shell_loop_guard/main.py",
+                 "dan.hooks.shell_loop_guard.main", "orc", False, id="caught-shell-loop"),
+    pytest.param(["zone-guard.py", "start"], "session-start", "hooks/zone_guard/mode_start.py",
+                 "dan.hooks.zone_guard.mode_start", "orc", False, id="caught-zone-start"),
+    pytest.param(["zone-guard.py", "pretool"], "pre-tool-use-bash", "hooks/zone_guard/mode_pretool.py",
+                 "dan.hooks.zone_guard.mode_pretool", "orc", False, id="caught-zone-pretool"),
+    pytest.param(["zone-guard.py", "subagent"], "subagent-start", "hooks/zone_guard/mode_subagent.py",
+                 "dan.hooks.zone_guard.mode_subagent", "orc", False, id="caught-zone-subagent"),
+    pytest.param(["zone-guard.py", "context"], "post-tool-use-bash", "hooks/zone_guard/mode_context.py",
+                 "dan.hooks.zone_guard.mode_context", "orc", False, id="caught-zone-context"),
+    pytest.param(["zone-guard.py", "stop"], "stop", "hooks/zone_guard/mode_stop.py",
+                 "dan.hooks.zone_guard.mode_stop", "orc", False, id="caught-zone-stop"),
+    pytest.param(["zone-guard.py", "subagent-stop"], "subagent-stop", "hooks/zone_guard/mode_subagent_stop.py",
+                 "dan.hooks.zone_guard.mode_subagent_stop", "orc", False, id="caught-zone-subagent-stop"),
+    pytest.param(["provenance.py"], "pre-tool-use-bash", "hooks/provenance/main.py",
+                 "dan.hooks.provenance.main", "orc", False, id="caught-provenance"),
+    pytest.param(["review-record.py"], "subagent-stop", "hooks/review_record/main.py",
+                 "dan.hooks.review_record.main", "orc", False, id="caught-review-record"),
+    pytest.param(["codex-thread.py"], "session-start", "hooks/codex_thread.py",
+                 "dan.hooks.codex_thread", "orc", False, id="caught-thread"),
+    pytest.param(["agent-effort-guard.py"], "pre-tool-use-spawn-agent", "hooks/agent_effort_guard/main.py",
+                 "dan.hooks.agent_effort_guard.main", "orc", False, id="uncaught-effort"),
+    pytest.param(["harness-guard.py"], "pre-tool-use-bash", "hooks/harness_guard/main.py",
+                 "dan.hooks.harness_guard.main", "orc", False, id="uncaught-harness"),
+    pytest.param(["shell-loop-guard.py"], "pre-tool-use-bash", "paths/env_name.py",
+                 "dan.paths.env_name", "orc", False, id="dispatcher-bootstrap"),
+    pytest.param(["codex-thread.py"], "session-start", "paths/env_name.py",
+                 "", None, False, id="no-seat-unset-broken-bootstrap"),
+    pytest.param(["codex-thread.py"], "session-start", "paths/env_name.py",
+                 "", "", False, id="no-seat-empty-broken-bootstrap"),
+    pytest.param(["../claude-hooks/codex-thread.py"], "session-start", "hooks/codex_thread.py",
+                 "", "orc", True, id="invalid-path-broken-child"),
+    pytest.param(["does-not-exist.py"], "session-start", "hooks/codex_thread.py",
+                 "", "orc", True, id="unknown-name-broken-child"),
+    pytest.param([], "session-start", "hooks/codex_thread.py",
+                 "", "orc", True, id="missing-name-broken-child"),
+    pytest.param(["does-not-exist.py"], "session-start", "hooks/zone_guard/log.py",
+                 "", "orc", False, id="unknown-name-broken-logger"),
+    pytest.param([], "session-start", "paths/env_name.py",
+                 "", "orc", False, id="missing-name-broken-bootstrap"),
+    pytest.param(["../claude-hooks/codex-thread.py"], "session-start", "paths/env_name.py",
+                 "", "orc", False, id="invalid-path-broken-bootstrap"),
+    pytest.param(["does-not-exist.py"], "session-start", "paths/env_name.py",
+                 "", "orc", False, id="unknown-name-broken-bootstrap"),
+])
+def test_codex_hook_import_failure_blocks(tmp_path, hook_env, args, fixture, missing, diagnostic, seat, log_error):
+    install = tmp_path / "install"
+    shutil.copytree(ROOT / "lib/dan", install / "lib/dan", ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(ROOT / "share/claude-hooks", install / "share/claude-hooks", symlinks=True)
+    shutil.copytree(ROOT / "bin", install / "bin", symlinks=True)
+    hooks = install / "share/claude-hooks"
+    hook_env.pop("PYTHONPATH")
+    hook_env[env_name("CODETEAM_SESSION")] = "orc"
+    command = [sys.executable, str(hooks / "codex-hook.py")]
+    start = _payload("session-start")
+    start["session_id"] = "control-thread"
+    control = subprocess.run([*command, "codex-thread.py"], cwd=hooks, env=hook_env,
+                             input=json.dumps(start), text=True, capture_output=True, timeout=15)
+    assert (control.returncode, control.stdout, control.stderr) == (0, "", "")
+    record = tmp_path / "dan-home/run/ctx/team-orc.thread.json"
+    assert json.loads(record.read_text())["thread_id"] == "control-thread"
+    if seat is None:
+        del hook_env[env_name("CODETEAM_SESSION")]
+    else:
+        hook_env[env_name("CODETEAM_SESSION")] = seat
+    if args and args[0] == "zone-guard.py":
+        hook_env[env_name("CODETEAM_ZONE")] = "alpha"
+        hook_env[env_name("CODETEAM_SWT")] = str(tmp_path)
+    payload = _payload(fixture)
+    if fixture == "session-start":
+        payload["session_id"] = "unexpected-thread"
+    (install / "lib/dan" / missing).unlink()
+    result = subprocess.run([*command, *args], cwd=hooks, env=hook_env, input=json.dumps(payload),
+                            text=True, capture_output=True, timeout=15)
+    if diagnostic:
+        assert result.returncode == 2
+        assert result.stdout == ""
+        assert "import" in result.stderr.lower()
+        assert diagnostic in result.stderr
+    else:
+        assert (result.returncode, result.stdout, result.stderr) == (0, "", "")
+        assert json.loads(record.read_text())["thread_id"] == "control-thread"
+        log = tmp_path / ".claude/audit/hook-events.log"
+        if log_error:
+            lines = log.read_text().splitlines()
+            assert len(lines) == 1
+            assert "error" in lines[0]
+            assert "codex-hook" in lines[0]
+            assert repr(args[0] if args else "") in lines[0]
+        else:
+            assert not log.exists()
 
 
 @pytest.mark.parametrize("hook", ["../zone-guard.py", "does-not-exist.py", ""],

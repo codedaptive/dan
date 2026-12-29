@@ -26,6 +26,8 @@ if __name__ == "__main__":
     try:
         from dan.paths.env_name import env_name
     except ImportError as error:
+        if globals().get("_codex_dispatch"):
+            raise
         _log_import_error(error)
         raise SystemExit(0)
 
@@ -36,5 +38,9 @@ if __name__ == "__main__":
         ctx = session()
         try:
             main(ctx, sys.argv[1] if len(sys.argv) > 1 else "")
+        except ImportError as error:
+            if globals().get("_codex_dispatch"):
+                raise
+            log(ctx, "error_fail_open", f"{type(error).__name__}: {error}")
         except Exception as error:
             log(ctx, "error_fail_open", f"{type(error).__name__}: {error}")

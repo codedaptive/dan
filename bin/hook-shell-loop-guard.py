@@ -9,5 +9,8 @@ if __name__ == "__main__":
         out = decide(sys.stdin.read())
         if out:
             print(out)
+    except ImportError:
+        if globals().get("_codex_dispatch"):
+            raise
     except Exception:
         pass
