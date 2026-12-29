@@ -20,12 +20,15 @@ this recovery (the argument is your seat key, not your display name); without it
 2. Read your handoff with `{{handoff}} --read`: that manifest, no seat name added, and never from a file. You write it
    with `{{handoff}}` (text on stdin). TeamMemory keeps it under `seat/{{product}}/{{seat}}/handoff`, which names a
    stored record, not a path to open or pass to a command. An older record kept under the product's name instead of
-   the team's is left as it is and is never read as yours.
+   the team's is left as it is and is never read as yours. Validating which team wrote a handoff belongs to
+   TeamMemory: do not inspect the record or its key yourself, or read anything further to settle it.
 3. Where the team's memory backend is MOOT, recall this seat's own journal and the memories that bear on its work in
    this team.
-4. If the handoff is missing, unreadable or older than your last recorded turn, or the recall fails, consult the newest
-   earlier local transcript that you are authorized to read for this same team and seat, only as far as you need, and
-   name it as your source. Look no wider: no other seat's or team's records or transcripts.
+4. If the handoff is missing, unreadable or older than your last recorded turn, or its provenance is unproven (its team
+   is missing or is another team), or the recall fails, consult the newest earlier local transcript that you are
+   authorized to read for this same team and seat, only as far as you need, and name it as your source. Do not use an
+   unproven handoff; leave its record untouched. Look no wider: no other seat's or team's records or transcripts, and
+   never the older record under the product's name.
 5. Check what you recovered against newer instructions, the current spec and the records. A newer instruction or state
    replaces the recovered one; say what it replaced. Holds, freezes and pending questions stay in force. Do not repeat
    a send, landing, answer or filing that the records show as done.
