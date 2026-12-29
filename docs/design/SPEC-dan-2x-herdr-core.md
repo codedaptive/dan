@@ -1093,8 +1093,8 @@ stop, `halt`, the loop's own terminal, the forced stop, the kill after a wait an
   - **Per seat, §17.1 and §17.2** (qttrkyuq#5). Each tool takes a seat's harness from that seat's manifest entry,
     else the team's `harness`, else `claude`, never from the team as a whole; so in a mixed team only the Codex seats
     are held, and their launch, `CODEX_HOME` (`<team folder>/codex-home`) and profile are §17.2's per seat. The v1 side
-    (`cmd_launch`, `regenerate_launch`, `resume_here`) has no Codex launch: it refuses a Codex seat by name, or skips it
-    by name in a whole-team pass, and never starts it on Claude.
+    (`cmd_launch`, `regenerate_launch`, `resume_here`) starts only Claude: it refuses or skips Codex, agy and Grok
+    seats by name, writes no v1 launch script for them, and never resumes them on a Claude transcript.
   - **Which seats there are** (Orc #8121). A tool learns a team's seats from that team's run records (§13.7): each
     record whose run has no `ended_at` names a seat and its address, and `get` says whether the address is live and
     what its state is. A tool never finds a seat in hc with the panes port's `agents()`, which lists herdr panes, nor
@@ -1898,7 +1898,8 @@ Dan 1.x's §33 step 11, written out for 2.x (runtime #18962). There is no instal
 ### 17.9 Native agy and Grok seats
 
 Bob, creator #20000 (2026-12-29), for Dan 1.2 and 2.x: native agy and Grok drivers start now, beside native Codex.
-ADR 2083. Shared wording with Dan 1.x (Orc-Dan #65779).
+ADR 2083. Shared wording with Dan 1.x (Orc-Dan #65779). Init checks each managed non-Claude seat's harness approval
+before writing, including on a dry run; missing approvals are reported by harness with the affected seats.
 
 1. **Harness values.** A seat's or team's `harness` is one of `claude`, `codex`, `agy`, `grok`; any other value is
    refused at init, naming the seat. `install.toml` gains `[agy]` and `[grok]` tables beside `[codex]`: `path` (the
