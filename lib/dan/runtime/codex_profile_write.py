@@ -16,14 +16,15 @@ from dan.runtime.codex_launch_argv import codex_launch_argv
 def codex_profile_write(files: Files, team: str, seat: str, developer_instructions: str, *,
                         environ: Mapping[str, str], codex: str, folder: str, selection: Selection,
                         policy: CodexPolicy | None, hooks_file: bytes, trusted_hooks_sha256: str | None,
-                        team_root: str) -> Path:
-    data = toml_text({"developer_instructions": developer_instructions,
+                        team_root: str, approved_repo_root: str | None = None) -> Path:
+    data =toml_text({"developer_instructions": developer_instructions,
                       "plugins": {f"ccdan@dan-{team}": {"enabled": True}}}).encode()
     stem = codex_profile_stem(team, seat, data)
     home = codex_home(environ, files.expanduser)
     check_codex_launch(team, seat, data, files.read_bytes(home / "config.toml"),
                        codex_launch_argv(codex, folder, stem, selection), policy=policy, environ=environ,
-                       hooks_file=hooks_file, trusted_hooks_sha256=trusted_hooks_sha256, team_root=team_root)
+                       hooks_file=hooks_file, trusted_hooks_sha256=trusted_hooks_sha256, team_root=team_root,
+                       approved_repo_root=approved_repo_root)
     path = home / f"{stem}.config.toml"
     files.write_atomic(path, data, mode=0o444)
     return path

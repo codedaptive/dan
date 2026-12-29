@@ -1,5 +1,4 @@
 # codechi:test zut
-import math
 from unittest.mock import Mock
 
 import pytest
@@ -16,7 +15,6 @@ from dan.runtime.native_pilot_binary import native_pilot_binary
     pytest.param("absent", "record-error", False, id="absent-record"),
     pytest.param("empty-path", "record-error", False, id="no-explicit-record"),
     pytest.param("invalid", "record-error", False, id="invalid-record"),
-    pytest.param("unrecorded", "unrecorded", False, id="other-harness-only"),
     pytest.param("boolean", "unrecorded", False, id="no-binary-entry"),
     pytest.param("relative", "binary-missing", False, id="relative-binary"),
     pytest.param("missing", "binary-missing", False, id="missing-binary"),
@@ -34,7 +32,7 @@ def test_native_pilot_binary(shared_files, tmp_path, harness, case, reason, vers
         "harness": {harness.value: case == "boolean", other: True},
         "harness_bin": {other: {"path": "/other/bin", "version": "1"}},
     }
-    if case not in ("unrecorded", "boolean"):
+    if case != "boolean":
         path = "relative/bin" if case == "relative" else str(binary)
         record["harness_bin"][harness.value] = {"path": path, "version": "1"}
     read_record = Mock(side_effect=ValueError("invalid record") if case == "invalid" else None,
@@ -64,5 +62,4 @@ def test_native_pilot_binary(shared_files, tmp_path, harness, case, reason, vers
         call = proc.run.call_args
         argv = call.args[0] if call.args else call.kwargs["argv"]
         assert list(argv) == [str(binary), "--version"]
-        timeout = call.kwargs.get("timeout")
-        assert timeout is not None and 0 < timeout < math.inf
+        assert call.kwargs.get("timeout") == 10

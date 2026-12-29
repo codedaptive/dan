@@ -8,6 +8,7 @@ from dan.manifest.landing import landing
 from dan.paths.program_name import program_name
 from dan.runtime.api_resume.settings import CHECK_PREFIXES, SCRATCH_AGE_HOURS
 from dan.runtime.assistant_template import assistant_template
+from dan.runtime.codex_helper_text import codex_helper_text
 from dan.runtime.policy import approval_mode, review_mode
 from dan.runtime.roles_landing import designer_landing, land_template
 
@@ -200,7 +201,7 @@ class Roles(Resources):
                 "the feature and its lanes.\n",
                 "",
             )
-        self.ports.files.write_text(outd / "orc.md", orc)
+        self.ports.files.write_text(outd / "orc.md", orc + codex_helper_text(t.m, "orc"))
         for n, a in t.assistants.items():
             tpl = assistant_template(self.ports, self.ROLES_DIR, t, n, a)
             tier = t.tier_of(n)
@@ -223,7 +224,8 @@ class Roles(Resources):
                         "branch": t.tier_branch(tier) if tier else "its own",
                     },
                 )
-                + extra,
+                + extra
+                + codex_helper_text(t.m, n),
             )
         for n, r in lanes.items():
             pinned = bool(r.get("ref"))
@@ -282,7 +284,8 @@ class Roles(Resources):
                         "branch_rows": self.branch_rows(t, f"`{t.prefix + n}` (yours)"),
                         "lane_channel": t.lane_channel(n),
                     },
-                ),
+                )
+                + codex_helper_text(t.m, n),
             )
         for n in [*t.staff(), *lanes]:
             f = outd / ("orc.md" if n == "orc" else f"{n}.md")

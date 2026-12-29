@@ -11,15 +11,21 @@ from dan.model.harness.selection import Selection
 from dan.runtime.codex_profile_write import codex_profile_write
 
 
-@pytest.mark.parametrize("routing,home,refusal", [
-    pytest.param(False, True, None, id="written"),
-    pytest.param(True, True, "config-routing-key", id="refused"),
-    pytest.param(False, False, "codex-home-unset", id="no-team-home"),
+@pytest.mark.parametrize("routing,home,project,approved,refusal", [
+    pytest.param(False, True, None, False, None, id="written"),
+    pytest.param(True, True, None, False, "config-routing-key", id="refused"),
+    pytest.param(False, False, None, False, "codex-home-unset", id="no-team-home"),
+    pytest.param(False, True, "/w/repository", True, None, id="approved-external-root"),
+    pytest.param(False, True, "/w/repository", False, "config-key", id="external-root-not-approved"),
+    pytest.param(False, True, "/w/other", True, "config-key", id="external-sibling-refused"),
+    pytest.param(False, True, "/w/repository/nested", True, "config-key", id="external-descendant-refused"),
 ])
-def test_codex_profile_write(tmp_path, routing, home, refusal):
+def test_codex_profile_write(tmp_path, routing, home, project, approved, refusal):
     config = b'model_provider = "proxy"\n[model_providers.proxy]\nbase_url = "http://proxy.invalid/v1"\n'
     if routing:
         config = b'model = "x"\n' + config
+    if project:
+        config += f'[projects."{project}"]\ntrust_level = "trusted"\n'.encode()
     (tmp_path / "config.toml").write_bytes(config)
     hooks = b'{"hooks": {}}'
     args = {
@@ -30,6 +36,8 @@ def test_codex_profile_write(tmp_path, routing, home, refusal):
         "hooks_file": hooks, "trusted_hooks_sha256": hashlib.sha256(hooks).hexdigest(),
         "team_root": "/w/team",
     }
+    if approved:
+        args["approved_repo_root"] = "/w/repository"
     if refusal:
         with pytest.raises(CodexLaunchRefused, match=f"^{refusal}:"):
             codex_profile_write(LocalFiles(), "acme", "lead", 'Be the lead.\nRules "quoted".', **args)

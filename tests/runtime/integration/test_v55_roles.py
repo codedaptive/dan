@@ -206,3 +206,27 @@ def test_render_assistant_roles(runtime_session, seat_role_team, shared_files, m
         assert "promote <feature>" not in text
         assert "{{promote}}" not in text
     assert "{{" not in text
+
+
+@pytest.mark.parametrize("key,codex", [
+    pytest.param("orc", True, id="orc-codex"),
+    pytest.param("Reviewer", True, id="assistant-codex"),
+    pytest.param("runtime", True, id="lane-codex"),
+    pytest.param("Docs", False, id="assistant-claude"),
+])
+def test_render_roles_codex_helper_wiring(init_git_team, key, codex):
+    _, _, make = init_git_team
+    session, team = make(extra=(
+        'orc_harness = "codex"\norc_name = "Orc-Display"\nmirror_remote = "none"\n'
+        '[[assistants]]\nname = "Reviewer"\nrole = "kong"\ntier = "design"\nharness = "codex"\n'
+        '[[assistants]]\nname = "Docs"\nagent = "docs"\ntier = "design"\nharness = "claude_code"\n'
+    ))
+    team.m["lanes"][0]["harness"] = "codex"
+    lane = {"path": "runtime", "role": "owner", "job": "", "guide": "runtime/AGENTS.md"}
+    session.render_roles(team, {"lanes": {"runtime": lane}})
+    text = (team.home / "roles" / f"{key}.md").read_text()
+    command = f"codeteam2 helper {key} <agent> <prompt>"
+    assert (command in text) is codex
+    if codex:
+        assert "spawn_agent" in text
+        assert "codeteam2 helper Orc-Display" not in text
