@@ -1,3 +1,4 @@
+import errno
 import json
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
@@ -12,6 +13,7 @@ from dan.model.policy_fault import PolicyFault
 from dan.model.policy_result import PolicyResult
 from dan.model.process import Result
 from dan.model.promotion import Evaluation
+from dan.model.stored_results import StoredResults
 from dan.ports.files import Files
 from dan.ports.proc import Proc
 
@@ -93,6 +95,17 @@ class Ccwko:
         return self._ask(["show", order, "--store", str(store), "--json"],
                          lambda answer: OrderIdentity.from_answer(_record(answer)), absent=(4, "not-found"))
 
+    def stored_results(self, order: str, *, store: Path) -> StoredResults:
+        try:
+            self.files.info(store)
+        except OSError as error:
+            if error.errno == errno.ENOENT:
+                return StoredResults("missing-store", detail=f"no store folder: {store}")
+        stored = self._ask(["show", order, "--store", str(store), "--json"],
+                           lambda answer: StoredResults.from_record(_record(answer)), absent=(4, "not-found"),
+                           malformed=lambda fault: StoredResults("malformed", detail=fault.detail))
+        return stored or StoredResults("absent-order", detail=f"order not found: {order}")
+
     def feature(self, parent: str, *, store: FilePath) -> Feature:
         return self._ask(["feature", parent, "--store", str(store), "--json"], Feature.from_answer)
 
@@ -126,7 +139,8 @@ class Ccwko:
         return self._ask([*words, *place, "--json"], parse, exit_only=(4, 5))
 
     def _ask(self, words: Sequence[str], parse: Callable[[dict], _T], exit_only: tuple[int, ...] = (),
-             absent: tuple[int, str] | None = None) -> _T | None:
+             absent: tuple[int, str] | None = None,
+             malformed: Callable[[PolicyFault], _T] | None = None) -> _T | None:
         try:
             result = self.proc.run([self.binary, *words], capture="both", stdin=b"")
         except ProcessError as error:
@@ -137,4 +151,6 @@ class Ccwko:
             if (result.returncode, error.outcome) == absent:
                 return None
             error.detail = "\n".join(text for text in (result.text().strip(), result.error_text().strip()) if text)
+            if malformed is not None and result.returncode == 0:
+                return malformed(error)
             raise
