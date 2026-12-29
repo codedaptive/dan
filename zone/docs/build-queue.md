@@ -515,7 +515,7 @@ and the throttle have a timeout of 5 s. The process runner kills the process gro
 it exits. A timeout or survivor gives an unknown answer. On unknown, the runner leaves a live running slot job
 unsettled and tries again at the next decision; the watchdog's `runs` treats the job as not running its tool, while
 `busy_land_clones` treats the affected stage as busy for every team. Shared's process-tree reads have their own
-10-second timeout (SPEC, Process liveness). The survivor guard below does not cover those shared reads.
+10-second timeout and optional survivor guard (SPEC, Interface: what other zones may rely on). The per-path guard below does not cover those shared reads.
 
 When a `ps` child survives SIGKILL, its record is written to `<queue>/ps-survivor-<path>.pid` (path is `runner`,
 `slot`, `watchdog` or `throttle`), and that path starts no new `ps` while the survivor lives. The record holds

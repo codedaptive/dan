@@ -50,7 +50,11 @@ What each call guarantees, what it refuses, and what other zones may rely on.
 
 `BranchLeftovers` holds local, remote and unmirrored branch lists and a `held` list defaulting to empty. `branch_lines` renders held finished work-order backup refs as one informational `HELD ON PURPOSE (branches)` line, with up to six refs. When the mirror is enabled the line names it; when disabled it omits the mirror location and suppresses the ordinary backup-leftovers line. The optional `mirror_on` argument selects the mirror state; if omitted, the manifest mirror resolver determines it from `mirror_remote`. `SessionLedger.branch_leftovers` takes held refs from the runtime result's ninth element when present, otherwise an empty list; this adapter support does not by itself guarantee the runtime patrol carries that list through. `FakeLedger.branch_leftovers` returns its `held_branches` as the held list.
 
-`ProcAdapter.descendants`, `ancestors` and `ppid` bound their process-table `ps` call to 10 seconds through the process runner, which kills and reaps the process group on timeout. On failure descendants and ancestors raise `ProcessError`; `ppid` returns `None`.
+`dan.ports.ps_table.ps_table(proc, survivor=None)` bounds its process-table `ps` call to `PS_TIMEOUT_S` (10 seconds) through the process runner, which kills the process group and attempts to reap it on timeout. With a survivor guard, a live recorded survivor prevents a new `ps` and raises `ProcessError` naming its pid; if the process runner raises `ProcessError` with a pid, the guard saves that pid before the error propagates. `ProcAdapter.descendants` and `ancestors` propagate a process-table failure; `ppid` returns `None`.
+
+`PsSurvivor(proc, files, clock, path)` stores a pid and `clock.now()` as `started` in an atomic JSON record. `live_pid()` returns the pid only when the record has an integer pid and a finite float start time and `pid_alive(pid, started=started)` is true. It tries to remove malformed or dead records; a file read error returns `None` without removing the record. File errors during removal and save are suppressed. `ProcAdapter` enables this guard only when its `files`, `clock` and `home` arguments are all supplied, using `state_root(home)/ps-survivor.json`. The local Git and Wuji workflow builders supply them.
+
+When `ProcAdapter.kill_tree` cannot read descendants because of `ProcessError`, it writes one stderr line naming the root pid and error, signals only the root with the requested signal, and returns; an already-gone root is not an error. Invalid pids are rejected first.
 
 ### Build queue lock fault reporting
 
@@ -1547,7 +1551,7 @@ child is recorded with its pid and start second, or `-` for an unknown start; th
 the start bound. While that same process is alive the path starts no new `ps`. A stale or malformed record is removed
 when possible; a read error leaves no survivor to check. A timeout or blocked read gives an unknown answer: a live
 running slot job is left unsettled, watchdog `runs` returns false, and `busy_land_clones` treats the stage as busy for
-all teams. Shared process-tree reads use the separate timeout in Process liveness and do not use this guard.
+all teams. Shared process-tree reads use the separate 10-second timeout and optional survivor guard described in the interface above, not buildq's per-path guard.
 
 The runner skips a slot-deadline decision if `descendants` raises `ProcessError`; the slot watch uses an empty list.
 If `kill_tree` raises, the runner carries on and the slot watch tries SIGTERM on the child directly. Each caught error
