@@ -43,6 +43,12 @@ from dan.team.install import install_record
         "branches": {"develop": "develop", "candidate": "candidate", "main": "main"},
         "hooks_sha256": None,
     }, False, "beta", id="missing-team-hooks"),
+    pytest.param('[harness]\ncodex = true\n[codex]\npath = "/opt/tools/codex"\nversion = "1.2.3"\n'
+                 '[codex.hooks_sha256]\nalpha = "abc123"\n', {
+        "exists": True, "harness": {"claude_code": False, "codex": True},
+        "branches": {"develop": "develop", "candidate": "candidate", "main": "main"},
+        "hooks_sha256": "abc123", "codex_path": "/opt/tools/codex", "codex_version": "1.2.3",
+    }, False, "alpha", id="codex-install-metadata"),
     pytest.param('[harness\n', ValueError, False, None, id="broken-toml"),
     pytest.param('[harness]\nclaude_code = "yes"\n', ValueError, False, None, id="wrong-harness-value"),
     pytest.param('harness = 5\n', ValueError, False, None, id="wrong-harness-table"),
@@ -58,7 +64,8 @@ def test_install_record(tmp_path, content, expected, string_path, team, shared_f
             install_record(argument, files=shared_files, team=team)
         assert str(path) in str(exc.value)
     else:
-        assert install_record(argument, files=shared_files, team=team) == expected
+        assert install_record(argument, files=shared_files, team=team) == {
+            "codex_path": None, "codex_version": None, **expected}
 
 
 def test_install_record_default_path(tmp_path, shared_files):
@@ -68,5 +75,5 @@ def test_install_record_default_path(tmp_path, shared_files):
     assert install_record(files=shared_files) == {
         "exists": True, "harness": {"claude_code": True, "codex": False},
         "branches": {"develop": "develop", "candidate": "candidate", "main": "main"},
-        "hooks_sha256": None,
+        "hooks_sha256": None, "codex_path": None, "codex_version": None,
     }

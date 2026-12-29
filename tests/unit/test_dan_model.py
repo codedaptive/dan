@@ -43,9 +43,11 @@ def test_record_shapes():
     assert json.loads(json.dumps(rows)) == rows
 
 
-def test_seat():
-    seat = Session("api", "Lead-api", "lane", "api", Path("repo"))
-    assert (seat.key, seat.display, seat.kind, seat.agent, seat.cwd) == ("api", "Lead-api", "lane", "api", Path("repo"))
+@pytest.mark.parametrize("kwargs,expected", [({}, "claude"), ({"harness": "codex"}, "codex")])
+def test_seat(kwargs, expected):
+    seat = Session("api", "Lead-api", "lane", "api", Path("repo"), **kwargs)
+    assert (seat.key, seat.display, seat.kind, seat.agent, seat.cwd, seat.harness) == (
+        "api", "Lead-api", "lane", "api", Path("repo"), expected)
 
 
 def test_independent_scans():
