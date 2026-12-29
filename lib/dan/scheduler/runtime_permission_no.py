@@ -7,6 +7,7 @@ from dan.model.errors import TerminalError
 from dan.model.team import Session
 
 from .recorded_address import recorded_address
+from .screen_for_seat import screen_for_seat
 
 PERMISSION_NO_S = 120
 REFUSED = ("codeteam refused a command that stopped at a permission prompt; write the steps into a script file "
@@ -22,7 +23,7 @@ def permission_no(self, s: Session, st, prompt: dict | None):
     shown PERMISSION_NO_S after it gets the No again, since the agent may have asked again
     (SPEC-permission-prompt-2026-11-30, section 1, point 3). The digit and the Enter
     go to the session's recorded terminal address. Any other outcome (the terminal reports the digit, the follow-up
-    read or the Enter as failed, or the read shows the ❯ on another row) is unconfirmed: logged, no mail,
+    read or the Enter as failed, or the read shows the cursor on another row) is unconfirmed: logged, no mail,
     prompt_pending set, and prompt_since restarted.
     prompt_first_seen (the start of the duration status shows) is never restarted by a No: only a read that shows
     no question clears it (SPEC-permission-prompt-2026-11-30, section 1, point 2).
@@ -40,7 +41,7 @@ def permission_no(self, s: Session, st, prompt: dict | None):
     address = recorded_address(rec)
     try:
         self.terminals.keys(address, [prompt["no"]])
-        confirmed = _confirm_no(self, address, prompt["no"])
+        confirmed = _confirm_no(self, s, address, prompt["no"])
         why = "the No did not show on its screen"
     except TerminalError as e:
         confirmed, why = None, str(e)
@@ -60,18 +61,21 @@ def permission_no(self, s: Session, st, prompt: dict | None):
                    f"{s.display} stopped at a permission prompt; codeteam answered No. Command: {cmd}")
 
 
-def _confirm_no(self, address: str, no: str) -> str | None:
+def _confirm_no(self, s: Session, address: str, no: str) -> str | None:
     """How the No is confirmed, from one read after the digit, or None when it is not. A digit either closes the
-    dialog on its row or moves the ❯ to it. The question gone is "gone" (a stale read could only show it still up);
-    still shown with its ❯ on the No row (read from the choice rows below its last question line, so a ❯ line above
-    the dialog does not count) gets Enter and is "enter" once the Enter is sent; any other row is None and gets
-    nothing. Never Esc: a read just after the digit can be stale, and an Esc into a running turn would interrupt it.
-    A TerminalError from the read or the Enter is raised to the caller."""
-    text = self.terminals.read(address, lines=20)
-    if self.ports.screen.permission_prompt(text) is None:
+    dialog on its row or moves the cursor (❯, or › on Codex) to it. The question gone is "gone" (a stale read could
+    only show it still up); still shown with its cursor on the No row (read from the choice rows below its last
+    question line, so a cursor line above the dialog does not count) gets Enter and is "enter" once the Enter is sent;
+    any other row is None and gets nothing. Never Esc: a read just after the digit can be stale, and an Esc into a
+    running turn would interrupt it. A Codex seat's whole screen is read, since its command can push the question
+    above the last 20 lines. A TerminalError from the read or the Enter is raised to the caller."""
+    screen, codex = screen_for_seat(self, s)
+    question, cursor = (codex.QUESTION, codex.CURSOR) if codex else (self.ports.question, "❯")
+    text = self.terminals.read(address, lines=0 if codex else 20)
+    if screen.permission_prompt(text) is None:
         return "gone"
-    rows = text.rpartition(self.ports.question)[2].splitlines()
-    if not any(re.match(rf"[\s│]*❯\s*{no}\.", self.ports.screen.plain(t)) for t in rows):
+    rows = text.rpartition(question)[2].splitlines()
+    if not any(re.match(rf"[\s│]*{cursor}\s*{no}\.", screen.plain(t)) for t in rows):
         return None
     self.terminals.keys(address, ["enter"])
     return "enter"

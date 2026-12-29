@@ -8,11 +8,15 @@ if TYPE_CHECKING:
     from dan.ports.scheduler import SchedulerPorts
     from dan.team.team import Team
 
+    from .codex_reader import CodexReader
 
-def __init__(self, team: Team, ports: SchedulerPorts, log=print, hc_core: HcCore | None = None):
+
+def __init__(self, team: Team, ports: SchedulerPorts, log=print, hc_core: HcCore | None = None,
+             codex_screen: CodexReader | None = None):
     self.team = team
     self.ports = ports
     self.hc_core = hc_core
+    self.codex_screen = codex_screen
     self.clock, self.files = ports.clock, ports.files
     self.log = log
     self.herdr, self.store = ports.panes, ports.store

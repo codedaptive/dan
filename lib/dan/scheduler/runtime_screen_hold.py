@@ -2,8 +2,10 @@
 from dan.model.errors import TerminalError
 from dan.model.team import Session
 from dan.policy.real_mail import real_mail
+from dan.ports.scheduler import Screen
 
 from .recorded_address import recorded_address
+from .screen_for_seat import screen_for_seat
 
 
 def screen_hold(self, s: Session, st: dict, esc_ok: bool = False, leave_view: bool = False) -> str | None:
@@ -18,20 +20,32 @@ def screen_hold(self, s: Session, st: dict, esc_ok: bool = False, leave_view: bo
     call also sends the next key of the walk back to `main` (Runtime.leave_view). Bob gets one herdr notification
     per episode, once it has lasted draft_alert_min while real mail (not ride-along) is queued.
     "task list": the keyboard is in the background-tasks list while no view is shown. esc_ok sends Esc to give it
-    back to the input box; callers set it only when the session's own turn has ended."""
+    back to the input box; callers set it only when the session's own turn has ended.
+    "unknown screen": a Codex seat shows a readable screen its readers do not recognise. A trust prompt among these
+    is logged once per episode and never gets a key."""
     rec = st.setdefault(s.key, {})
+    screen, codex = screen_for_seat(self, s)
     text = self.screen(s, rec)
-    if text and self.ports.screen.exit_dialog(text):
+    if codex and text is not None:
+        _note_trust_prompt(self, s, rec, codex.trust_prompt(text))
+    if text and screen.exit_dialog(text):
         _exit_dialog(self, s, st, rec, text)
         return "exit dialog"
-    prompt = self.ports.screen.permission_prompt(text) if text is not None else None
+    prompt = screen.permission_prompt(text) if text is not None else None
     if prompt is not None:
         _permission_prompt(self, s, st, rec, prompt)
         return "permission prompt"
     if text is not None:
         self.permission_no(s, st, None)
-    view = self.ports.screen.agent_view(text) if text else None
-    focused = bool(text and self.ports.screen.task_list_focused(text))
+        if codex and not codex.known(text):
+            return "unknown screen"
+    return _view_hold(self, s, st, rec, screen, text, esc_ok, leave_view)
+
+
+def _view_hold(self, s: Session, st: dict, rec: dict, screen: Screen, text: str | None, esc_ok: bool,
+               leave_view: bool) -> str | None:
+    view = screen.agent_view(text) if text else None
+    focused = bool(text and screen.task_list_focused(text))
     if not focused:
         rec["tasklist_noted"] = False
     if view:
@@ -43,6 +57,13 @@ def screen_hold(self, s: Session, st: dict, esc_ok: bool = False, leave_view: bo
     rec.update({"view_since": None, "view": None, "view_alerted": False, "view_left": False,
                 "walk_keys": 0, "walk_capped": False})
     return "task list" if focused else None
+
+
+def _note_trust_prompt(self, s: Session, rec: dict, shown: bool) -> None:
+    if shown and not rec.get("trust_noted"):
+        self.log(f"codex-trust-prompt {s.display}: its pane asks for trust, which is never answered with a key; "
+                 "holding its mail")
+    rec["trust_noted"] = shown
 
 
 def _exit_dialog(self, s: Session, st: dict, rec: dict, text: str) -> None:

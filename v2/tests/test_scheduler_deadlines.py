@@ -10,6 +10,7 @@ from dan.fakes.terminals import FakeTerminals
 from dan.scheduler.plan import plan
 from dan.scheduler.runtime import Runtime
 from dan.testing import scheduler as loop
+from dan.testing.scheduler_fake_herdr_app import fake_herdr_app
 from dan.testing.scheduler_put_seat import put_seat
 from dan.testing.scheduler_team import FakeTeam
 
@@ -86,7 +87,8 @@ def test_lock_excludes_second_loop_and_heartbeat_follows_tick(tmp_path, case):
     team = SimpleNamespace(dir=tmp_path, poll_s=5)
     terminals = FakeTerminals()
     ports = SimpleNamespace(clock=loop.clock, files=loop.files, panes=FakePanes(loop.clock), store=object(),
-                            open_terminals=lambda _: terminals, child_env=dict, transport=object())
+                            open_terminals=lambda _: terminals, child_env=dict, transport=object(),
+                            herdr_app=fake_herdr_app(team))
     rt = Runtime(team, ports, log=lambda _: None)
     rt.files.ensure_folder(tmp_path)
     rt.manifest_mtime = lambda: None
