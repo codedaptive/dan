@@ -45,7 +45,7 @@ def test_policy(codex_seats):
 @pytest.mark.parametrize("case,reason", [
     ("accepted", None),
     ("team-root", None),
-    ("orc-session-folder", None),
+    ("orc-session-folder", "config-key"),
     ("alpha-lane-cwd", None),
     ("unrelated-root-child", "config-key"),
     ("policy-mismatch", "config-provider"),
@@ -88,5 +88,5 @@ def test_check_codex_launch(codex_seats, monkeypatch, tmp_path, case, reason):
         with pytest.raises(CodexLaunchRefused) as caught:
             seats.check_codex_launch("Orc-Toy", argv, {"PROXY_KEY": "export-value"}, **kwargs)
         assert (caught.value.seat, caught.value.reason) == ("orc", reason)
-        if case == "unrelated-root-child":
+        if case in ("orc-session-folder", "unrelated-root-child"):
             assert caught.value.detail == f'projects."{project}"'
