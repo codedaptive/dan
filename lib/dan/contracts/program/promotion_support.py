@@ -67,14 +67,16 @@ def _action_cases():
                               [step, {"operation": "feature", "parent": "parent-cut-successor"}],
                               [_record(successor), {"answer": {"ok": True, "parent": "parent-cut-successor",
                                "children": [old, new], "parent_ready": False}}]))
-    for name, attempt_of, rule in (("admission-group-taken", None, "group-taken"),
-                                   ("admission-not-closed", "admission-not-closed-a", "attempt-still-open")):
+    for name, attempt_of, refusal in (
+            ("admission-group-taken", None, {"rule": "group-taken"}),
+            ("admission-not-closed", "admission-not-closed-a",
+             {"exit_code": 3, "rule": "attempt-still-open", "spec": "SPEC-promotion-client §3.2(4)"})):
         holder = f"{name}-a"
         step = _cut_step(name, f"{name}-b")
         step["group"] = holder
         if attempt_of:
             step["attempt_of"] = attempt_of
-        cases.append(_action_case(name, [("cut", holder, ())], [step], [{"rule": rule}]))
+        cases.append(_action_case(name, [("cut", holder, ())], [step], [refusal]))
     for state, operation, expected_rule in (("cut", "new", None), ("closed", "repeat", None),
                                              ("withdrawn", "repeat", None),
                                              ("closed", "new", "transition-not-allowed"),

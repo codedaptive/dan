@@ -95,6 +95,12 @@ _fixtures.extend([
 ])
 
 
+class _RecordingProc(ProcAdapter):
+    def run(self, argv, **options):
+        self.argv, self.result = argv, super().run(argv, **options)
+        return self.result
+
+
 def _command(binary, *args):
     return subprocess.run([binary, *args], capture_output=True, text=True, check=False)
 
@@ -176,7 +182,7 @@ def promotion_policy(request, promotion_case, tmp_path):
             if "CCWKO_BINARY" in os.environ:
                 pytest.fail(f"CCWKO_BINARY is not executable: {binary}")
             pytest.skip("ccwko not installed")
-        policy = Ccwko(ProcAdapter(), LocalFiles(), binary)
+        policy = Ccwko(_RecordingProc(), LocalFiles(), binary)
     store = tmp_path / "store"
     if isinstance(case, dict) and case.get("stored_results"):
         (tmp_path / "empty-store").mkdir()
