@@ -1,4 +1,6 @@
 # codechi:test zit
+from dataclasses import replace
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -7,6 +9,49 @@ from dan.failures.parse_fault_line import parse_fault_line
 from dan.paths.fault_log import fault_log_path
 from dan.scheduler.codex_plugin_root import codex_plugin_root
 from dan.scheduler.seat_turn import seat_turn
+from dan.runtime.codex_launch_argv import codex_launch_argv
+from dan.runtime.codex_profile_write import codex_profile_write
+from dan.team.team import Team
+from dan.testing.scheduler_codex import install_record_stand_in
+from dan.testing.scheduler_panes import FakeHerdr
+from dan.testing.team import SAVE_PUSH_OFF
+from loop_support import make_runtime
+
+
+@pytest.mark.parametrize("case", ["policy-missing", "unreadable-install"])
+def test_start_codex_refusal(tmp_path, team_inputs, case):
+    record = install_record_stand_in("/synthetic/codex")
+    if case == "unreadable-install":
+        record = ValueError("synthetic-install-error")
+    team = Team(*team_inputs(tmp_path, lanes=["a"], record=record,
+                             manifest={"lanes": [{"name": "a", "path": ".", "harness": "codex"}]}), SAVE_PUSH_OFF)
+    files = team.ports.files
+    team.codex_profile_write = partial(codex_profile_write, files)
+    team.codex_launch_argv = codex_launch_argv
+    session = team.session("a")
+    files.ensure_folder(session.cwd / ".claude")
+    files.ensure_folder(team.home / "roles")
+    files.write_text(team.home / "roles" / "a.md", "synthetic role")
+    home = tmp_path / "home"
+    codex_home = home / ".codex"
+    files.ensure_folder(codex_home / "plugins/cache/dan-team/ccdan/1.0.0/hooks")
+    files.write_text(codex_home / "config.toml", "")
+    files.write_text(codex_home / "plugins/cache/dan-team/ccdan/1.0.0/hooks/hooks.json", "{}")
+    panes, logs = FakeHerdr({}), []
+    rt = make_runtime(team, log=logs.append, herdr=panes)
+    rt.ports = replace(rt.ports, files=files, clock=team.ports.clock, child_env=partial(dict, HOME=str(home)))
+    rt.files, rt.clock = files, team.ports.clock
+    assert rt.start(session, {}) is False
+    assert panes.pane_calls == []
+    assert panes.runs == []
+    assert not files.exists(team.dir / "launch" / "a.sh")
+    faults = files.read_text(fault_log_path(str(home))).splitlines()
+    assert len(faults) == 1
+    fault = parse_fault_line(faults[0])
+    assert fault is not None
+    reason = "policy-missing" if case == "policy-missing" else "synthetic-install-error"
+    assert reason in fault.reason
+    assert any(reason in line for line in logs)
 
 
 @pytest.mark.parametrize("function,record", [
