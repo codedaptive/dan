@@ -68,7 +68,7 @@ def _action_cases():
                               [_record(successor), {"answer": {"ok": True, "parent": "parent-cut-successor",
                                "children": [old, new], "parent_ready": False}}]))
     for name, attempt_of, rule in (("admission-group-taken", None, "group-taken"),
-                                   ("admission-not-closed", "admission-not-closed-a", "not-closed")):
+                                   ("admission-not-closed", "admission-not-closed-a", "attempt-still-open")):
         holder = f"{name}-a"
         step = _cut_step(name, f"{name}-b")
         step["group"] = holder

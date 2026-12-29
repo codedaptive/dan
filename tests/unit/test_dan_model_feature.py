@@ -33,7 +33,10 @@ from dan.model.policy_fault import PolicyFault
         {"ok": True, "parent": "P", "children": [
             {"id": "A", "group": "lib", "state": "cut", "dependencies": [],
              "unmet_dependencies": [], "cleanup_pending": False, "attempt_of": None}], "parent_ready": False},
-        None, id="null-attempt-of"),
+        Feature(parent="P", children=(
+            FeatureChild(id="A", group="lib", state="cut", dependencies=(),
+                         unmet_dependencies=(), cleanup_pending=False, attempt_of=None),
+        ), parent_ready=False), id="null-attempt-of"),
     pytest.param(
         {"ok": True, "parent": "P", "children": [
             {"id": "A", "group": "lib", "state": "cut", "dependencies": [],

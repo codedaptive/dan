@@ -20,7 +20,7 @@ class FeatureChild:
             case {"id": str(child), "group": str(group), "state": str(state), "dependencies": [*dependencies],
                   "unmet_dependencies": [*unmet], "cleanup_pending": bool(cleanup_pending), **rest
                   } if (all(isinstance(item, str) for item in (*dependencies, *unmet))
-                        and isinstance(rest.get("attempt_of", ""), str)):
+                        and isinstance(rest.get("attempt_of"), str | None)):
                 return cls(child, group, state, tuple(dependencies), tuple(unmet), cleanup_pending,
                            rest.get("attempt_of"))
         raise PolicyFault("unreadable-json")

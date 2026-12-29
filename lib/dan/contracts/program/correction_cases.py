@@ -29,7 +29,7 @@ CORRECTION_CASES = [
         ("correction-conflict", {"root": "part", "submission_id": "s1", "attempt_of": None,
          "revision": "different", "threshold": 4, "history": [
              {"submission_id": "s1", "revision": "r1", "evidence": ["proof"], "at": "2026-12-26T09:00:00Z", "number": 1,
-              "disposition": "issue"}]}, {"rule": "conflicting-identity"}),
+              "disposition": "issue"}]}, {"rule": "usage"}),
         ("correction-three-digits", {"root": "part", "submission_id": "s100", "attempt_of": "part-99",
          "revision": "r100", "threshold": 101, "history": [
              {"submission_id": f"s{n}", "revision": f"r{n}", "evidence": ["proof"],

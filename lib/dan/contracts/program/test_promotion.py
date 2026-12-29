@@ -194,10 +194,6 @@ def promotion_policy(request, promotion_case, tmp_path):
     elif "seed" in case:
         if request.param == "fake" and case["name"].startswith("admission-"):
             pytest.skip("ccwko-only group admission")
-        if request.param == "ccwko" and (case["name"] == "cut-successor" or case["name"].startswith("admission-")):
-            help_result = _command(binary, "cut", "--help")
-            if "--attempt-of" not in help_result.stdout + help_result.stderr:
-                pytest.skip("ccwko cut lacks --attempt-of")
         name = request.node.originalname
         verbs = {"test_cut": ("feature",) if not case["expected"][0].get("rule") else (),
                  "test_cut_admission": (),
