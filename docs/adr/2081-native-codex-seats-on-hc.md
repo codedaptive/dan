@@ -72,3 +72,13 @@ admits `[projects]` keys for exactly that set.
 §17 mail: a typed send to a Codex seat waits for hc at input and a known Codex screen, reads nothing back, and on no
 turn holds the seat with one fault line, never retyping. From 1.2.x pilot 2cabde247, where typed text lost its first
 characters and Enter did not submit.
+
+## Amendment 9 (2026-12-29, Kong #20200, Orc #20203)
+
+§17.2 and §17.6 name the team's `CODEX_HOME`: `<team folder>/codex-home`. Init wrote `team/codex` while the launch and
+readers used `team/codex-home`, so every Codex launch after init refused with profile-missing.
+
+## Amendment 10 (2026-12-29, finding qttrkyuq#5, Orc #20237)
+
+Runtime's tools: harness per seat (seat, else team, else `claude`), §17.2 per seat; the v1 launch side refuses or
+skips Codex seats by name and never starts them on Claude.

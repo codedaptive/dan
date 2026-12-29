@@ -237,7 +237,7 @@ The patrol's unanswered-request policy uses the shared `dan.model.land_subject.l
     finished run no longer blocks them either. `combined-tests-run` refuses to start while another live run holds the mark.
     `land-verdict` still reads the mark as recorded, so a stale result never publishes.
 
-1. **G6, landing.** The script merges the batch's squashes onto integration in order, the order Kong approved them (for each, `jj new integration <squash> --no-edit`, then `jj bookmark move integration --to <merge>`), and puts the integration folder on the result.
+1. **G6, landing.** The script merges the batch's squashes onto integration in order: the order Kong approved them, except that a feature's children are ordered producers first by their recorded dependencies (`ccwko feature`), whatever their approval order (§17A item 4) (for each, `jj new integration <squash> --no-edit`, then `jj bookmark move integration --to <merge>`), and puts the integration folder on the result.
    - **The layout check** (SPEC-repo-layout §3; ADR 2010). Each merge is checked against integration's `layout.toml`. A squash that adds a file outside it is refused as a merge conflict is: it goes back to its zone, and the zone's coordinator gets one REQUEST naming the change, the paths, the rules and the allowed places, with "fix and squash again". The batch then goes on as it does after a merge conflict.
    - **The zone's ZIT lock never holds a landing** (Bob, 2026-11-30, creator #22176 (1), from aimodel #21669: an approved squash was skipped twice while its zone ran ZITs for later work, and the machine sat idle for over 2 h).
      - The landing goes ahead while the zone runs ZITs or joins requests, since neither touches the squash: ZITs run in the ZWT, and a join moves the zone's bookmark above the squash.
@@ -1384,7 +1384,9 @@ feature cut after it lands. A set named before then finishes under §17 (Orc #19
    another zone's unrelated work.
 4. **The feature lands together** (creator #65689; Dan 1.x ADR 0293 amendment 3). Once `ccwko feature <parent>`
    answers `parent_ready: true`, the children's approved squashes land in one batch, or one part of a batch, producers
-   before their consumers (§8 step 1), with no parent squash. A child does not land on integration before then; its
+   before their consumers, with no parent squash. The order comes from the children's recorded dependencies, never
+   from approval order: approval stays independent and holds nobody, and the batch reorders a consumer approved first
+   (§8 step 1; Kong #20163). A child does not land on integration before then; its
    zone work, publication to its zone and cleanup do not wait. Landing stays one squash at a time per zone. Integration batching is unchanged (§8, rule 13; creator #19948): independent approved squashes,
    from separate work orders or features, merge in sequence and share one integration run. A feature adds no waiting
    on unrelated work and never delays a zone's publication or folder cleanup.

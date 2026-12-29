@@ -1090,6 +1090,11 @@ stop, `halt`, the loop's own terminal, the forced stop, the kill after a wait an
     Codex approval or idle pane. An invalid `harness` value is handled as the paragraph above says: type-all leaves
     that seat unreached and reaches the rest; continue skips that seat's whole recorded team (its idle-seat list
     raises), and the other teams still run.
+  - **Per seat, §17.1 and §17.2** (qttrkyuq#5). Each tool takes a seat's harness from that seat's manifest entry,
+    else the team's `harness`, else `claude`, never from the team as a whole; so in a mixed team only the Codex seats
+    are held, and their launch, `CODEX_HOME` (`<team folder>/codex-home`) and profile are §17.2's per seat. The v1 side
+    (`cmd_launch`, `regenerate_launch`, `resume_here`) has no Codex launch: it refuses a Codex seat by name, or skips it
+    by name in a whole-team pass, and never starts it on Claude.
   - **Which seats there are** (Orc #8121). A tool learns a team's seats from that team's run records (§13.7): each
     record whose run has no `ended_at` names a seat and its address, and `get` says whether the address is live and
     what its state is. A tool never finds a seat in hc with the panes port's `agents()`, which lists herdr panes, nor
@@ -1720,7 +1725,8 @@ unchanged by anything here.
   wrapper), with the version it was checked at in `[codex] version`; the table sits beside `[codex.hooks_sha256]`,
   and `[harness] codex` stays a boolean. 1.2's `[harness.codex]` table is not read,
   `-C <seat folder> -p <checked profile snapshot> -m <model> -s danger-full-access -a never`, with the team's own
-  `CODEX_HOME` exported. The script is started under hc exactly as a Claude seat's is.
+  `CODEX_HOME` exported: `<team folder>/codex-home`, the one folder init writes (profiles, approval profile, plugin,
+  agents, MCP servers) and every launch and reader uses (Kong #20200). The script is started under hc exactly as a Claude seat's is.
 - **The profile and policy** follow §33 step 1: the host policy `~/.codeteam/codex-launch-policy.toml`, the team's
   `config.toml` allowlist, the hashed read-only profile snapshot re-checked just before start, never a direct login or
   another provider. The policy file has the team config's shape, `model_provider` plus one
@@ -1808,7 +1814,7 @@ unchanged by anything here.
 Dan 1.x's §33 step 11, written out for 2.x (runtime #18962). There is no installer; init does it.
 
 1. **The approval run.** Once per team, and again whenever the installed plugin's hooks change, a person approves the
-   plugin's hooks in one Codex session run in the team's `CODEX_HOME` with the approval profile. While
+   plugin's hooks in one Codex session run in the team's `CODEX_HOME` (`<team folder>/codex-home`, §17.2) with the approval profile. While
    `[codex.hooks_sha256]` for the team is missing or stale, init prints that session's exact command line and stops
    before the landing entries; it does not open the session itself. The person runs it, and init's rerun does the copy
    below and records the hash. Codex
