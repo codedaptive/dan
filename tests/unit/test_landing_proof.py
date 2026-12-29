@@ -156,6 +156,8 @@ def test_moved_tip_cannot_borrow_evidence(case, monkeypatch):
 @pytest.mark.parametrize("move", [False, True])
 def test_proven_tip_is_published_under_approval_lock(case, monkeypatch, move, comments):
     ports, team = case
+    team.local_only = True
+    team.m["local_only"] = True
     ports.git_history.checkout(str(team.repo), "main", detached=True)
     tip = "tip"
     ports.history.wuji.trees[tip] = {}

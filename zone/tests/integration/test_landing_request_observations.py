@@ -1,5 +1,6 @@
 import json
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -15,15 +16,20 @@ from test_land_zone_push import zone_push_case
 from test_landing_backout_record import _batch, _git
 
 
-@pytest.mark.parametrize("outcome", ["landed", "published", "failed"])
+@pytest.mark.parametrize("outcome", ["landed", "published", "failed", "origin-lag"])
 def test_landing_request_observation(tmp_path, monkeypatch, outcome):
     monkeypatch.setenv("HOME", str(tmp_path))
     ports, team, repo, folder, waiting, _ = _batch(tmp_path, monkeypatch, 0, jin=False)
     integration = team.root / "jj-integration"
     _git(repo, "worktree", "move", str(folder), str(integration))
     _git(repo, "config", "codeteam.publishPush", "false")
-    team.m["local_only"] = True
-    team.local_only = True
+    team.m["local_only"] = outcome != "origin-lag"
+    team.local_only = outcome != "origin-lag"
+    if outcome == "origin-lag":
+        remote = tmp_path / "origin.git"
+        _git(tmp_path, "init", "--bare", str(remote))
+        _git(repo, "remote", "add", "origin", str(remote))
+        _git(repo, "push", "origin", "main")
     team.cfg["notify"] = "true"
     ports.home = tmp_path / "home"
     base = _git(repo, "rev-parse", "main")
@@ -63,7 +69,20 @@ def test_landing_request_observation(tmp_path, monkeypatch, outcome):
         assert reader.observe("A", "invalid") is None
         return
 
-    verdict = "pass" if outcome == "published" else "fail"
+    verdict = "fail" if outcome == "failed" else "pass"
+    if outcome == "origin-lag":
+        publish = Mock(wraps=ports.history.publish)
+        monkeypatch.setattr(ports.history, "publish", publish)
+        assert exit_code(cmd_land_verdict, ports, team,
+                         SimpleNamespace(change=None, verdict="pass", failure=None)) == 1
+        assert _git(repo, "rev-parse", "refs/heads/main") == landed
+        assert _git(remote, "rev-parse", "refs/heads/main") == base
+        assert waiting.exists()
+        assert json.loads(waiting.read_text())["g7_tested"] == landed
+        assert "published" not in json.loads(record_path.read_text())
+        assert reader.observe("A", "work") is None
+        _git(repo, "push", "origin", "main")
+        assert _git(remote, "rev-parse", "refs/heads/main") == landed
     failures = None
     if outcome == "failed":
         rec = json.loads(waiting.read_text())
@@ -76,7 +95,9 @@ def test_landing_request_observation(tmp_path, monkeypatch, outcome):
     positions = json.loads((team.dir / "v55-positions.json").read_text())["refs"]
     approval = team.dir / "approvals" / f"{squash}.json"
     assert not waiting.exists()
-    if outcome == "published":
+    if outcome in ("published", "origin-lag"):
+        if outcome == "origin-lag":
+            assert publish.call_count == 1
         target = _git(repo, "rev-parse", "refs/heads/main")
         assert target == landed
         assert positions["refs/heads/main"] == landed
@@ -86,7 +107,7 @@ def test_landing_request_observation(tmp_path, monkeypatch, outcome):
         assert record["published"].get("commit") == target
         assert record["published"].get("change_id") == change
         assert record["published"].get("time")
-        assert record["published"].get("read_back") == "local"
+        assert record["published"].get("read_back") == ("remote" if outcome == "origin-lag" else "local")
         assert {key: record["published"][key] for key in ("state", "step", "reason")} == {
             "state": "published", "step": None, "reason": None,
         }
