@@ -51,10 +51,11 @@ class LegacySeats:
 
     def _project_dirs(self) -> frozenset[str]:
         t, lanes = self.session, self.team_json()["lanes"]
-        staff = t.staff()
-        return codex_project_dirs(t.root, t.repo, {name: t.assistant_cwd(name) for name in staff},
-                                  [self._v1.lane_cwd(t, name, rec) for name, rec in lanes.items()],
-                                  map(t.session_dir, [*staff, *lanes]))
+        return codex_project_dirs(
+            t.root, t.repo,
+            {name: t.repo if name == "orc" else t.assistant_cwd(name) for name in t.staff()},
+            (self._v1.lane_cwd(t, name, rec) for name, rec in lanes.items()),
+        )
 
     def _read_codex(self, seat: str, path: str | Path, reason: str, remedy: str = "") -> bytes:
         try:

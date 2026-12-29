@@ -1,11 +1,23 @@
 # codechi:test zut
 import hashlib
 from contextlib import nullcontext
+from pathlib import Path
 
 import pytest
 
 from dan.manifest.check_codex_launch import check_codex_launch
+from dan.manifest.codex_project_dirs import codex_project_dirs
 from dan.model.codex_launch_refused import CodexLaunchRefused
+
+
+def test_codex_project_dirs() -> None:
+    dirs = codex_project_dirs(
+        Path("team"), Path("repo"),
+        {"orc": Path("orc-session"), "designer": Path("assistant-cwd")},
+        [Path("lane-cwd")],
+    )
+    assert isinstance(dirs, frozenset)
+    assert dirs == {"team", "repo", "assistant-cwd", "lane-cwd"}
 
 
 @pytest.mark.parametrize("config_change,profile_change,policy_change,stale,reason", [
