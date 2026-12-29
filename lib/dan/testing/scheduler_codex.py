@@ -27,6 +27,10 @@ class FakeCodexScreen:
         return text in (APPROVAL, APPROVAL_NO, IDLE, WORKING, RECONNECT)
 
     @staticmethod
+    def composer_ready(text):
+        return text == IDLE
+
+    @staticmethod
     def permission_prompt(text):
         if text in (APPROVAL, APPROVAL_NO):
             return {"no": "3", "command": "touch note.txt"}
@@ -72,10 +76,16 @@ class CodexTerminal(FakeTerminals):
         self.get(terminal, machine)
         return self.text
 
+    def type_text(self, terminal, text, machine=None):
+        self.get(terminal, machine)
+        self.sent.append(text)
+
     def keys(self, terminal, keys, machine=None):
         self.get(terminal, machine)
         self.sent.extend(keys)
-        if self.select_no and keys == ["3"]:
+        if keys == ["enter"]:
+            super().keys(terminal, keys, machine)
+        elif self.select_no and keys == ["3"]:
             self.text = APPROVAL_NO
 
     def send(self, terminal, text, force=False, machine=None):

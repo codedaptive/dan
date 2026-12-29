@@ -14,7 +14,7 @@ from dan.program.session import open_session, runtime_ports
 from dan.program.team_memory import team_memory
 from dan.team.constants import CODETEAM2, CT_HOME
 from dan.team.team import Team
-from dan.team.install import install_record
+from dan.manifest.install_record import install_record
 
 from .central_team_memory import central_team_memory
 from .lazy_team_memory import LazyTeamMemory

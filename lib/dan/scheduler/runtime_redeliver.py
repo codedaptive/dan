@@ -6,6 +6,25 @@ from dan.model.team import Session
 from .transcript_state import transcript_state
 
 
+def _episode(self, rec: dict) -> dict:
+    p = self.transcript(rec)
+    return {"seq": rec.get("seq"), "prompt": transcript_state(self.files, p)[1] if p else None,
+            "since": self.clock.now()}
+
+
+def _hold_typed(self, s: Session, rec: dict, mids: tuple) -> set:
+    """The mids hc typed into a Codex pane. One still delivered opens the seat's no-turn episode, logged once.
+    Its row stays delivered, because a held row is released and typed again."""
+    typed = {entry["mid"] for entry in rec.get("deliveries", ()) if entry.get("path") == "hc"}.intersection(mids)
+    unanswered = [f"#{mid}" for mid in sorted(typed)
+                  if (m := self.store.get(mid)) and m["state"] == "delivered"]
+    if unanswered and not rec.get("no_turn"):
+        rec["no_turn"] = _episode(self, rec)
+        self.log(f"fault: {s.display}: no turn from {', '.join(unanswered)} typed through hc; not typed again, "
+                 "and its mail waits until something changes for it")
+    return typed
+
+
 def redeliver(self, s: Session, mids, st):
     """The prompt started no turn: put its messages back, or after 3 prompts hold them. Holding starts the
     session's no-turn episode (rec["no_turn"]): its mail waits, none is delivered to it, until
@@ -14,12 +33,14 @@ def redeliver(self, s: Session, mids, st):
     restarts) and Bob ONE herdr notice; an episode of messages all named before is silent. A message no
     longer delivered (a person dropped it while it awaited its turn) is left as it is: the state file this
     reads can be older than the drop, and each write applies only while the row is still delivered, so a
-    drop landing between the read and the write holds too."""
+    drop landing between the read and the write holds too.
+    A message hc typed into a Codex pane is never put back or held: see _hold_typed."""
     mids = (mids,) if isinstance(mids, int) else tuple(mids)
     rec = st.setdefault(s.key, {})
     rec.update({"awaiting_turn": False, "last_mid": None, "last_mids": []})
+    typed = _hold_typed(self, s, rec, mids)
     held, named = [], []
-    for mid in mids:
+    for mid in (mid for mid in mids if mid not in typed):
         m = self.store.get(mid)
         if not m or m["state"] != "delivered":
             continue
@@ -35,8 +56,7 @@ def redeliver(self, s: Session, mids, st):
             self.log(f"#{mid} to {s.display}: prompt started no turn; put back")
     if not held:
         return
-    p = self.transcript(rec)
-    rec["no_turn"] = {"seq": rec.get("seq"), "prompt": transcript_state(self.files, p)[1] if p else None, "since": self.clock.now()}
+    rec["no_turn"] = _episode(self, rec)
     self.log(f"{s.display}: no turn after 3 prompts; held {', '.join('#%d' % m for m in held)} until something "
              f"changes for it (no-turn episode)")
     if not named:
