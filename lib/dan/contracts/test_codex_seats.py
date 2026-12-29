@@ -1,4 +1,6 @@
 # codechi:test zit
+import json
+
 import pytest
 
 from dan.model.codex_launch_refused import CodexLaunchRefused
@@ -42,6 +44,10 @@ def test_policy(codex_seats):
 
 @pytest.mark.parametrize("case,reason", [
     ("accepted", None),
+    ("team-root", None),
+    ("orc-session-folder", None),
+    ("alpha-lane-cwd", None),
+    ("unrelated-root-child", "config-key"),
     ("policy-mismatch", "config-provider"),
     ("exports-only", "policy-env-unset"),
     ("missing-trust", "codex-trust-stale"),
@@ -50,13 +56,21 @@ def test_policy(codex_seats):
     ("missing-config", "config-missing"),
     ("effort-mismatch", "profile-key"),
 ])
-def test_check_codex_launch(codex_seats, monkeypatch, case, reason):
+def test_check_codex_launch(codex_seats, monkeypatch, tmp_path, case, reason):
     build, home, policy, digest = codex_seats
     trust = {"missing-trust": None, "wrong-trust": "0" * 64}.get(
         case, "0cbcae5314557c56e57b28e180f747b18ed858897d7489bcfc7e7ab3c58c6ac6")
     seats = build(trust)
     snapshot = home / "profiles" / f"dan-toy-orc-{digest}.toml"
     config = home / "config.toml"
+    project = {
+        "team-root": tmp_path / "base",
+        "orc-session-folder": tmp_path / "base/design/Orc-Toy",
+        "alpha-lane-cwd": tmp_path / "lane-launch",
+        "unrelated-root-child": tmp_path / "base/unrelated",
+    }.get(case)
+    if project is not None:
+        config.write_text(config.read_text() + f'\n[projects.{json.dumps(str(project))}]\ntrust_level = "trusted"\n')
     if case == "policy-mismatch":
         policy.write_text(policy.read_text().replace("http://proxy.invalid/v1", "http://other.invalid/v1"))
     if case == "exports-only":
@@ -68,9 +82,11 @@ def test_check_codex_launch(codex_seats, monkeypatch, case, reason):
     argv = ["/opt/tools/codex", "-p", str(snapshot), "-m", "gpt-test"]
     kwargs = dict(snapshot=str(snapshot), policy=str(policy), team_config=str(config), seat="orc",
                   effort="low" if case == "effort-mismatch" else "high")
-    if case == "accepted":
+    if reason is None:
         assert seats.check_codex_launch("Orc-Toy", argv, {}, **kwargs) is None
     else:
         with pytest.raises(CodexLaunchRefused) as caught:
             seats.check_codex_launch("Orc-Toy", argv, {"PROXY_KEY": "export-value"}, **kwargs)
         assert (caught.value.seat, caught.value.reason) == ("orc", reason)
+        if case == "unrelated-root-child":
+            assert caught.value.detail == f'projects."{project}"'

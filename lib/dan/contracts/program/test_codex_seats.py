@@ -15,11 +15,13 @@ def codex_seats(tmp_path, monkeypatch):
     manifest.write_text(f'product = "toy"\nrepo = "{tmp_path}/repo"\nbase = "main"\n'
                         f'worktree_root = "{tmp_path}/base"\n'
                         'repo_name = "repo"\n'
-                        '[[lanes]]\nname = "alpha"\npath = "pkg/alpha"\n')
+                        '[[lanes]]\nname = "alpha"\npath = "pkg/alpha"\n'
+                        f'workdir = "{tmp_path}/lane-launch"\n')
     v1 = open_session(runtime_ports(), None)
     team = loop_manifest(v1)(str(manifest))
     team.team_file.parent.mkdir(parents=True, exist_ok=True)
-    team.team_file.write_text(json.dumps({"lanes": {"alpha": {"path": "pkg/alpha"}}}))
+    team.team_file.write_text(json.dumps({"lanes": {"alpha": {"path": "pkg/alpha",
+                                                            "workdir": str(tmp_path / "lane-launch")}}}))
     config_dir = team.home / "codex-home"
     profiles = config_dir / "profiles"
     profiles.mkdir(parents=True)

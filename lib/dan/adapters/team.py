@@ -40,16 +40,21 @@ class LegacySeats:
     def check_codex_launch(self, display: str, argv: Sequence[str], env: Mapping[str, str], *, snapshot: str,
                            policy: str, team_config: str, seat: str, effort: str | None) -> None:
         read = partial(self._read_codex, seat)
-        team = self.team_json()
-        seat_dirs = map(self.session.session_dir, [*self.session.staff(), *team["lanes"]])
         check_codex_launch(self.session.product, seat, read(snapshot, "profile-missing"),
                            read(team_config, "config-missing"), argv, policy=read(policy, "policy-missing"),
                            environ=self._v1.ports.env,
                            hooks_file=read(self._codex_hooks(seat), "codex-trust-stale", "; run the approval step"),
                            trusted_hooks_sha256=self._hooks_sha256, effort=effort,
-                           project_dirs=codex_project_dirs(self._v1.launch_dirs(self.session, team), seat_dirs))
+                           project_dirs=self._project_dirs())
         if ("-p", snapshot) not in zip(argv, argv[1:]):
             raise CodexLaunchRefused(seat, "profile-flag", f"-p does not name the checked snapshot {snapshot}")
+
+    def _project_dirs(self) -> frozenset[str]:
+        t, lanes = self.session, self.team_json()["lanes"]
+        staff = t.staff()
+        return codex_project_dirs(t.root, t.repo, {name: t.assistant_cwd(name) for name in staff},
+                                  [self._v1.lane_cwd(t, name, rec) for name, rec in lanes.items()],
+                                  map(t.session_dir, [*staff, *lanes]))
 
     def _read_codex(self, seat: str, path: str | Path, reason: str, remedy: str = "") -> bytes:
         try:

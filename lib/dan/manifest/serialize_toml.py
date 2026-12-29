@@ -2,9 +2,11 @@ import json
 import re
 from collections.abc import Iterator
 
+from dan.model.encoding import record_bytes
+
 
 def serialize_toml(table: dict) -> bytes:
-    return "".join(_lines((), table)).encode("utf-8")
+    return record_bytes("".join(_lines((), table)))
 
 
 def _lines(names: tuple[str, ...], table: dict) -> Iterator[str]:
