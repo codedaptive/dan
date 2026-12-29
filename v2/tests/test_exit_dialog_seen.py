@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+from dan.manifest.seat_harness import seat_harness
 from dan.scheduler.runtime import Runtime
 from dan.testing import scheduler as loop
 
@@ -37,6 +38,7 @@ def test_plan_blocked_exit_dialog(record, expected):
 class FakeTeam:
     def __init__(self, state):
         self.state = copy.deepcopy(state)
+        self.data = SimpleNamespace(manifest={})
         self.home = loop.root / "home"
         self.dir = self.home / "v2"
 
@@ -59,6 +61,7 @@ def test_start_clears_previous_stop_state(field):
     team = FakeTeam(st)
     rt = SimpleNamespace(
         team=team,
+        seat_harness=seat_harness,
         store=SimpleNamespace(pending=lambda key: []),
         herdr=SimpleNamespace(pane_run=lambda pane, command: None),
         ensure_lane_rendered=lambda session: None,
