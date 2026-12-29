@@ -10,7 +10,7 @@ from dan.failures.failing_files import lane_failing_files
 from dan.failures.strip_colour import lane_strip_colour
 from dan.failures.vitest_summary import lane_vitest_summary
 from dan.landing.queue.followups import report_slow_tests
-from dan.landing.queue.timing import slow_tests_flag, slowest_steps, stage2_record
+from dan.landing.queue.timing import reported_flag, slow_tests_flag, slowest_steps, stage2_record
 from dan.landing.shared.commands import now
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -42,14 +42,14 @@ def zit_slow_tests(ports: LandingPorts, team: Team, folder: Path, zone: str, res
     it ran keeps its stage2_record row. Under the limit: nothing. A flag, never a hold: any other error is logged and
     nothing raises."""
     try:
-        flag = slow_tests_flag([row for result in results for row in _step_rows(ports, folder, result)])
+        flag = slow_tests_flag([row for result in results for row in _step_rows(ports, folder, result)], raw=True)
         if flag is None:
             return
         try:
             commit = ports.history.resolve_revision(folder, "@-")[1]
         except Exception:
             commit = "unknown"
-        team.log({"time": now(ports), "zit": f"zone/{zone}", "commit": commit, "slow_tests": flag})
+        team.log({"time": now(ports), "zit": f"zone/{zone}", "commit": commit, "slow_tests": reported_flag(flag)})
         report_slow_tests(team, flag, f"zit zone/{zone}", "zone integration tests",
                                {"wo": f"zone/{zone}", "stage": "zone integration tests", "commit": commit},
                                request=partial(slow_squash_request, ports), ports=ports)

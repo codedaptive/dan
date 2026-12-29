@@ -41,8 +41,8 @@ def test_slow_flag_reports_build_only_when_present():
             {"name": "tests b (y)", "ran": 30, "build": 0, "end": 2000},
             {"step": "tests c (z)", "ran": 20, "end": 3000}]
     assert timing.slow_tests_flag(rows) == {
-        "total_s": 1024.8, "limit_s": 900, "steps": [
-            {"step": "tests a (x)", "run_s": 974.8, "queued_s": 3, "build_s": 25.2},
+        "total_s": 1024.7, "limit_s": 900, "steps": [
+            {"step": "tests a (x)", "run_s": 974.7, "queued_s": 3, "build_s": 25.2},
             {"step": "tests b (y)", "run_s": 30, "queued_s": 0, "build_s": 0},
             {"step": "tests c (z)", "run_s": 20, "queued_s": 0}]}
 

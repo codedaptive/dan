@@ -10,6 +10,7 @@ from dan.landing.features.record_join import record_join
 from dan.landing.features.require_producers import require_producers
 from dan.landing.features.store import FeatureStore
 from dan.landing.folders.changes import uncommitted
+from dan.landing.folders.check_retake import check_retake
 from dan.landing.folders.checks import carry_tool_check, require_tool_check
 from dan.landing.folders.guards import jj_failures, require_landing
 from dan.landing.folders.join_save import save_joined
@@ -18,6 +19,7 @@ from dan.landing.folders.kept_moving import kept_moving
 from dan.landing.folders.rebase import pass_stands
 from dan.landing.folders.rebase_touches_inputs import rebase_touches_inputs
 from dan.landing.folders.release_consumer import release_consumer
+from dan.landing.folders.retake_partner import retake_partner
 from dan.landing.folders.sync_warning import sync_warning
 from dan.landing.moves.change_lock import change_lock
 from dan.manifest.reader import runs_ccjin
@@ -78,10 +80,11 @@ def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict):
                 state = release_consumer(ports, team, rec, row, revisions)
                 result = _join_once(ports, team, rec, state)
             else:
-                state, current = _prepare_join(ports, team, rec, wo, bookmark, partners)
+                state, current = _prepare_join(ports, team, rec, wo, bookmark, partners, seen[2])
                 result = (_join_with_proof(ports, team, rec, row, state) if current
                           else _join_with_pass(ports, team, rec, row, state))
             if result.status == "joined":
+                rec.pop("retake", None)
                 record_join(ports, team, rec, revisions)
             return result
         except JjError as error:
@@ -111,18 +114,23 @@ def _lock_partners(
 
 
 def _prepare_join(
-    ports: LandingPorts, team: Team, rec: dict, wo: str, bookmark: str, partners: list[str],
+    ports: LandingPorts, team: Team, rec: dict, wo: str, bookmark: str, partners: list[str], landing_set: tuple | None,
 ) -> tuple[JoinState, bool]:
-    zone_before = git(ports, rec["tree"], "rev-parse", bookmark).stdout.strip()
     current = jin2(team.m)
+    before = _partner_status(ports, rec["tree"]) if partners and (landing_set or not current) else None
+    retake = (retake_partner(ports, team, rec, partners, before)
+              if "retake" in rec or (landing_set and partners) else None)
+    zone_before = git(ports, rec["tree"], "rev-parse", bookmark).stdout.strip()
     rebase_first = current and git(
         ports, rec["tree"], "merge-base", "--is-ancestor", zone_before, "HEAD", check=False
     ).returncode != 0
-    if not rebase_first:
+    if retake:
+        rec["zone_boundary"] = retake["zone_boundary"] or retake["base"]
+    elif not rebase_first:
         rec["zone_boundary"] = zone_boundary(ports, rec, zone_before)
-        if current:
-            request_gate(ports, team, rec, zone_before)
-    return JoinState(wo, bookmark, partners, zone_before, rebase_first), current
+    if current and not rebase_first:
+        request_gate(ports, team, rec, zone_before)
+    return JoinState(wo, bookmark, partners, zone_before, rebase_first, before, retake), current
 
 
 def _join_once(ports: LandingPorts, team: Team, rec: dict, state: JoinState):
@@ -136,7 +144,7 @@ def _join_once(ports: LandingPorts, team: Team, rec: dict, state: JoinState):
     finally:
         if state.partners and (base := ports.wuji_base(tree)):
             rec["base"] = base
-            if not state.rebase_first:
+            if not (state.rebase_first or state.retake):
                 rec["zone_boundary"] = base
     if answer.status in ("moved", "conflicted"):
         rec["rebases"] = rec.get("rebases", 0) + 1
@@ -155,9 +163,11 @@ def _join_with_proof(ports: LandingPorts, team: Team, rec: dict, row: dict, stat
         result = _join_once(ports, team, rec, state)
         if result.status != "moved" or result.conflicts:
             return result
-        if state.rebase_first:
+        if state.retake:
+            check_retake(ports, team, rec, state.retake, state.partners)
+        elif state.rebase_first:
             rec["zone_boundary"] = state.zone_before
-            state.rebase_first = False
+        state.rebase_first = False
         team.save_wo(rec)
         tip = git(ports, rec["tree"], "rev-parse", state.bookmark).stdout.strip()
         request_gate(ports, team, rec, tip)
@@ -168,14 +178,15 @@ def _join_with_proof(ports: LandingPorts, team: Team, rec: dict, row: dict, stat
 
 
 def _join_with_pass(ports: LandingPorts, team: Team, rec: dict, row: dict, state: JoinState):
-    before = _partner_status(ports, rec["tree"]) if state.partners else None
     checked = row.get("commit", "")
     for attempt in range(JOIN_TRIES):
         result = _join_once(ports, team, rec, state)
         if result.status != "moved" or result.conflicts:
             return result
+        if state.retake:
+            check_retake(ports, team, rec, state.retake, state.partners)
         team.save_wo(rec)
-        stands = attempt == 0 and pass_stands(ports, team, rec, before, result)
+        stands = attempt == 0 and pass_stands(ports, team, rec, state.before, result)
         if not stands and rebase_touches_inputs(ports, team, rec, checked, bool(state.partners)):
             return result
         if not carry_tool_check(ports, team, rec, row):

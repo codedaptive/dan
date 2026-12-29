@@ -10,3 +10,5 @@ class JoinState:
     partners: list[str]
     zone_before: str
     rebase_first: bool
+    before: dict | None = None
+    retake: dict | None = None

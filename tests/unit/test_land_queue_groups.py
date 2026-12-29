@@ -15,8 +15,8 @@ RAN = [{"name": "job", "outcome": "PASS", "seconds": 20.0, "queued": 12, "ran": 
 @pytest.mark.parametrize("results,kwargs,expected", [
     ([{"name": "one", "outcome": "PASS", "seconds": 1.24, "queued": 2},
       {"name": "two", "outcome": "FAIL", "seconds": 3.16, "stopped_by": "disk"}], {"group": group},
-     [{"step": "one", "result": "pass", "seconds": 1.2, "queued": 2, "group": group},
-      {"step": "two", "result": "disk", "seconds": 3.2, "group": group}])
+     [{"step": "one", "result": "pass", "seconds": 1.24, "queued": 2, "group": group},
+      {"step": "two", "result": "disk", "seconds": 3.16, "group": group}])
     for group in ("unit", "compile")
 ] + [
     ([{"name": "tests A", "outcome": "PASS", "seconds": 2.4, "start": 100.1, "end": 102.5,
@@ -27,14 +27,14 @@ RAN = [{"name": "job", "outcome": "PASS", "seconds": 20.0, "queued": 12, "ran": 
       {"name": "end", "outcome": "PASS", "seconds": 1, "end": 0.0}], {},
      [{"step": "start", "result": "pass", "seconds": 1, "start": 0.0},
       {"step": "end", "result": "pass", "seconds": 1, "end": 0.0}]),
-    (QUEUED, {}, [{"step": "zone", "result": "pass", "seconds": 614.0, "queued": 612},
+    (QUEUED, {}, [{"step": "zone", "result": "pass", "seconds": 614.04, "queued": 612},
                   {"step": "v2", "result": "pass", "seconds": 3.0}]),
     (RAN, {}, [{"step": "job", "result": "pass", "seconds": 20.0, "queued": 12, "ran": 7},
                {"step": "cached", "result": "pass", "seconds": 3.0, "ran": 0},
                {"step": "plain", "result": "pass", "seconds": 2.0}]),
     ([{"name": "compile A", "outcome": "PASS", "seconds": 1.24, "tail": ["noise"]},
       {"name": "tests A", "outcome": "HUNG", "seconds": 2.36, "tail": []}], {},
-     [{"step": "compile A", "result": "pass", "seconds": 1.2}, {"step": "tests A", "result": "hung", "seconds": 2.4}]),
+     [{"step": "compile A", "result": "pass", "seconds": 1.24}, {"step": "tests A", "result": "hung", "seconds": 2.36}]),
     ([{"name": "tests land (x)", "outcome": "PASS", "verdict": "NO TESTS", "seconds": 2.0}], {},
      [{"step": "tests land (x)", "result": "pass", "verdict": "NO TESTS", "seconds": 2.0}]),
 ], ids=["unit", "compile", "timing-records", "zero-timestamps", "queued", "ran", "hung-no-tail", "no-tests"])

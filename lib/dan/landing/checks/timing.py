@@ -9,7 +9,7 @@ from pathlib import Path
 import dan.landing.landing.membership as landing_membership
 from dan.landing.folders.timings import slow_squash_request
 from dan.landing.queue.followups import report_slow_tests
-from dan.landing.queue.timing import slow_tests_flag
+from dan.landing.queue.timing import reported_flag, slow_tests_flag
 from dan.landing.shared.commands import now
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -53,11 +53,11 @@ def g7_slow_tests(ports: LandingPorts, team: Team, folder: Path, rec: dict) -> N
     try:
         members = landing_membership.landing_members(rec)
         name = ", ".join(member["change_id"] for member in members)
-        flag = slow_tests_flag(_rows(ports, folder, steps, dt.datetime.fromisoformat(rec["time"])))
+        flag = slow_tests_flag(_rows(ports, folder, steps, dt.datetime.fromisoformat(rec["time"])), raw=True)
         if flag is None:
             return
         commit = rec["position"] if "batch" in rec else rec["commit"]
-        team.log({"time": now(ports), "g7": name, "commit": commit, "slow_tests": flag})
+        team.log({"time": now(ports), "g7": name, "commit": commit, "slow_tests": reported_flag(flag)})
         report_slow_tests(
             team,
             flag,

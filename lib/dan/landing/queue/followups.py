@@ -4,13 +4,14 @@ from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 
-from dan.landing.queue.timing import SLOW_TESTS_LIMIT_S, ZONE_TEST_PREFIXES, slow_tests_note
+from dan.landing.queue.timing import SLOW_TESTS_LIMIT_S, ZONE_TEST_PREFIXES, reported_flag, slow_tests_note
 from dan.landing.reach.paths import zone_of_file
 from dan.landing.shared.commands import now
 from dan.landing.shared.records import save_record
 from dan.landing.shared.seat_recipient import seat_recipient
 from dan.ports.landing import LandingPorts
 from dan.review.findings import REPEAT_HOURS, reported_repeat
+from dan.timefmt.floor_tenths import floor_tenths
 
 
 def slow_tests_path(team) -> Path:
@@ -76,7 +77,7 @@ def report_proof_time(ports, team, tests, stage, commit, zone):
     ran = sorted((row for row in tests if not row["answered"] and row["result_id"] and row["seconds"]),
                  key=lambda row: -row["seconds"])
     total = sum(row["seconds"] for row in ran)
-    if total <= SLOW_TESTS_LIMIT_S:
+    if floor_tenths(total) <= SLOW_TESTS_LIMIT_S:
         return
     ids = [row["result_id"] for row in ran]
     flag = {"total_s": total, "result_ids": ids,
@@ -112,7 +113,8 @@ def report_slow_tests(team, flag: dict | None, head: str, stage_label: str, sour
         else:
             followup = (f"same slowest step as {entry['id']}, whose report landed in {entry['closed_by']}: no new "
                         f"follow-up within {REPEAT_HOURS} h of it, recorded on {entry['id']}")
-        team.notify(seat_recipient(team.m, "orc"), "NOTE", slow_tests_note(head, stage_label, flag, followup))
+        note = slow_tests_note(head, stage_label, reported_flag(flag), followup)
+        team.notify(seat_recipient(team.m, "orc"), "NOTE", note)
     except Exception as ex:
         team.log({"time": now(ports), "slow_tests_error": f"{type(ex).__name__}: {ex}"})
 

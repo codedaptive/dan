@@ -91,5 +91,5 @@ def test_stage_record_preserves_queue_build_and_runner_times(group):
     records = ["record.json"]
     step = dict(name="tests cli (bin)", outcome="PASS", seconds=1000.01, records=records, **times)
     row, = timing.stage2_record([step], group)
-    assert row == dict(step=step["name"], result="pass", seconds=1000, group=group, records=records, **times)
+    assert row == dict(step=step["name"], result="pass", seconds=1000.01, group=group, records=records, **times)
     assert timing.step_run_seconds(row) == 800
