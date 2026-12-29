@@ -266,6 +266,7 @@ def open_landing(here):
     ports.try_exclusive = partial(file_lock, ports, wait=False)
     ports.v55_zones = v55_zones
     ports.wuji_base = partial(wuji_base, ports)
+    ports.set_partners = ports.wuji_partner = ports.cut_partners = None
     ports.zone_coordinator = zone_coordinator
     ports.zone_integration_tests = partial(zone_integration_tests, ports)
     ports.zone_set = partial(zone_set, ports)

@@ -157,9 +157,9 @@ def publish_heads_case(tmp_path: Path, monkeypatch, bin_dir: Path) -> SimpleName
                            remote=tmp_path / "github.git", old=old, commit=commit)
 
 
-def zone_push_case(tmp_path: Path, monkeypatch, bin_dir: Path) -> SimpleNamespace:
+def zone_push_case(tmp_path: Path, monkeypatch, bin_dir: Path, *, feature: bool = False) -> SimpleNamespace:
+    """With feature, Wuji also knows orc and setup is marked done, so a cut installs no guard on the push path."""
     from dan.landing.checks.command import tool_check
-    from dan.landing.folders.setup import ensure_ccwuji_repo
     from dan.paths.env_prefix import env_prefix
     from dan.program.landing import open_landing
 
@@ -198,7 +198,10 @@ def zone_push_case(tmp_path: Path, monkeypatch, bin_dir: Path) -> SimpleNamespac
     ports.home = tmp_path / "home"
     team = ports.team(manifest)
     team.m["land"]["check_command"] = ["sh", "-c", "printf '%s' '{\"exit\":0,\"findings\":[]}'"]
-    ensure_ccwuji_repo(ports, team)
+    zones = {**team.zones, "orc": ["."]} if feature else team.zones
+    ports.history.wuji.initialize(repo, "develop-1.x", "integration", zones)
+    if feature:
+        ports.files.write_atomic(team.dir / "ccwuji-setup.json", "{}\n")
     ports.history.wuji.zone_folder(repo, "app", tmp_path / "zwt/app")
     tree = tmp_path / "wo/app/APP"
     ports.history.wuji.request_folder(repo, "app", "rwt-APP", tree, ("app",))

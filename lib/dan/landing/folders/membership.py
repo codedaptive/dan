@@ -85,5 +85,3 @@ def set_left_out(ports: LandingPorts, team: Team, name: str, why: tuple[str, str
         f"lands again whole once {why[1]} is squashed and approved again",
     )
     ports.emit(f"back with set {name}: {change_id} back to zone/{zone}")
-
-

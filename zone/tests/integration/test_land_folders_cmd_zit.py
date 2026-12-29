@@ -245,7 +245,7 @@ def test_zit_names_failure(monkeypatch, capsys, answer, expected, stderr_line):
     ports = folder_case(here=Path("/bin"), zone_set=lambda *_: {"members": [{"zone": "app"}, {"zone": "web"}]})
     team = RequestTeam(ports)
     team.m = {"land": {"jin": 2}, "env": {"TMPDIR": "/tmp"}}
-    team.zones = {"app": []}
+    monkeypatch.setattr(zit, "zone_folder_paths", Mock(return_value=["app"]))
     ports.jin = SimpleNamespace(prove=Mock(return_value={
         "exit": 0, "inventory": 0, "answered": 0, "ran": 0, "remaining": 0,
         "tests": [], "refusal": None, "findings": [], "feedback": [], **answer,
@@ -277,6 +277,7 @@ def test_zit_names_failure(monkeypatch, capsys, answer, expected, stderr_line):
 ])
 def test_zit_no_tests_checks_zone_integration_tests(monkeypatch, capsys, jin, files, exit_code, output):
     monkeypatch.setattr(zit, "zone_push", Mock(return_value=0))
+    monkeypatch.setattr(zit, "zone_folder_paths", Mock(return_value=["app"]))
     ports = folder_case(here=Path("/bin"), zone_set=lambda *_: {"members": [{"zone": "app", "wo": "APP"},
                                                                           {"zone": "web", "wo": "WEB"}]})
     team = RequestTeam(ports)

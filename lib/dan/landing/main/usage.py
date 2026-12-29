@@ -25,7 +25,8 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                [--parent P [--depends-on CHILD ...]]  under [land] v55: a child of feature P, cut on the zone's tip
                                              plus the zone of each producer it names (exit 2: --depends-on without
                                              --parent; 3: an unknown sibling, a cycle or a side that conflicts,
-                                             making no folder; 5: the feature store failed)
+                                             making no folder; 4: feature P is not recorded; 5: the feature store
+                                             failed)
   codeteam-land MANIFEST folder-remove WO [--force] [--drop --reason TEXT]   [land] v55: remove a request folder
                                              and retire its record; --drop removes a folder whose work never
                                              joined, keeping its tip under refs/wuji/dropped; --force without

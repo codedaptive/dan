@@ -5,7 +5,9 @@ from types import SimpleNamespace
 import pytest
 
 from dan.landing.checks.command import tool_check
+from dan.landing.folders.feature_inputs import feature_inputs
 from dan.landing.folders.join import cmd_join
+from dan.landing.folders.record_feature_results import record_feature_results
 from dan.landing.folders.remove import cmd_folder_remove
 from dan.landing.folders.zone_push_command import cmd_zone_push
 from dan.landing.folders.zit import cmd_zit
@@ -16,6 +18,11 @@ from dan.testing import landing_folders
 from dan.testing.landing_folders import exit_code, remote_refs
 
 
+def feature_case(tmp_path, monkeypatch):
+    return landing_folders.zone_push_case(tmp_path, monkeypatch, Path(__file__).resolve().parents[3] / "bin",
+                                          feature=True)
+
+
 @pytest.mark.parametrize(
     "child,producer,dependencies,expected_code",
     [("B", "missing", ("A",), 3), ("A", "B", ("A",), 3),
@@ -23,7 +30,7 @@ from dan.testing.landing_folders import exit_code, remote_refs
     ids=["unknown-producer", "cycle", "add-twice", "existing-dependency"],
 )
 def test_feature_add_dependency(tmp_path, monkeypatch, child, producer, dependencies, expected_code):
-    c = landing_folders.zone_push_case(tmp_path, monkeypatch, Path(__file__).resolve().parents[3] / "bin")
+    c = feature_case(tmp_path, monkeypatch)
     features = c.ports.features
     features.cut("P")
     features.cut("A", parent="P", group="web")
@@ -46,7 +53,7 @@ def test_feature_add_dependency(tmp_path, monkeypatch, child, producer, dependen
     ids=["missing-parent", "store-fault"],
 )
 def test_feature_missing_parent(tmp_path, monkeypatch, stored, refusal, expected_code):
-    c = landing_folders.zone_push_case(tmp_path, monkeypatch, Path(__file__).resolve().parents[3] / "bin")
+    c = feature_case(tmp_path, monkeypatch)
     if stored is not None:
         (c.team.dir / "features.json").write_text(stored)
     with pytest.raises(refusal) as error:
@@ -60,7 +67,7 @@ def test_feature_missing_parent(tmp_path, monkeypatch, stored, refusal, expected
     ids=["own-side", "one-producer", "repeated-dependencies"],
 )
 def test_cmd_wo_cut_feature_children(tmp_path, monkeypatch, dependencies, expected_web):
-    c = landing_folders.zone_push_case(tmp_path, monkeypatch, Path(__file__).resolve().parents[3] / "bin")
+    c = feature_case(tmp_path, monkeypatch)
     web = tmp_path / "zwt/web"
     c.ports.history.wuji.zone_folder(c.repo, "web", web)
     (web / "web/producer").write_text("producer\n")
@@ -92,7 +99,7 @@ def test_cmd_wo_cut_feature_children(tmp_path, monkeypatch, dependencies, expect
     ids=["consumer", "independent", "producer-changed", "unrelated-docs"],
 )
 def test_cmd_zit_feature_children(tmp_path, monkeypatch, capsys, child, dependencies, change):
-    c = landing_folders.zone_push_case(tmp_path, monkeypatch, Path(__file__).resolve().parents[3] / "bin")
+    c = feature_case(tmp_path, monkeypatch)
     web = tmp_path / "zwt/web"
     app = tmp_path / "zwt/app"
     c.ports.history.wuji.zone_folder(c.repo, "web", web)
@@ -163,7 +170,7 @@ def test_cmd_zit_feature_children(tmp_path, monkeypatch, capsys, child, dependen
 )
 def test_cmd_zone_push_feature_children(tmp_path, monkeypatch, capsys, case, expected_exit,
                                         expected_closed, expected_pending):
-    c = landing_folders.zone_push_case(tmp_path, monkeypatch, Path(__file__).resolve().parents[3] / "bin")
+    c = feature_case(tmp_path, monkeypatch)
     features = c.ports.features
     features.cut("P")
     features.cut("A", parent="P", group="web")
@@ -174,6 +181,8 @@ def test_cmd_zone_push_feature_children(tmp_path, monkeypatch, capsys, case, exp
     features.close("A")
     assert tuple(next(child for child in features.feature("P").children if child.id == "D").unmet_dependencies) == ("APP",)
     assert exit_code(cmd_join, c.ports, c.team, SimpleNamespace(wo="APP")) == 0
+    c.ports.history.wuji.zone_folder(c.repo, "web", tmp_path / "zwt/web")
+    record_feature_results(c.ports, "app", feature_inputs(c.ports, c.team, "app")[1])
     tip = c.git(c.repo, "rev-parse", "zone/app")
     c.team.log({"zit": "zone/app", "commit": tip, "tip": tip, "passed": True})
     if case == "read-back-mismatch":

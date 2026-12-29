@@ -1,6 +1,8 @@
 import json
+import os
 import subprocess
 from collections import namedtuple
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -10,10 +12,14 @@ import dan.landing.landing.merge as merge
 from dan.landing.approval.storage import save_approval
 from dan.landing.checks.g7 import cmd_g7_run
 from dan.landing.folders.setup import ensure_ccwuji_repo
-from dan.landing.land_files import INTEGRATION_FOLDER
+from dan.landing.land_files import INTEGRATION_FOLDER, LANDING_FILE, POSITIONS_FILE, RETIRED_SETS_DIR, SETS_FILE
 from dan.landing.landing.change import cmd_land_change
+from dan.landing.landing.drain import cmd_drain_check
 from dan.landing.landing.returning_partners import returning_partners
+from dan.landing.landing.verdict import cmd_land_verdict
+from dan.paths.env_prefix import env_prefix
 from dan.paths.landing import PUBLISHED_FILE
+from dan.program.landing import open_landing
 from test_landing_backout_record import _batch, _git
 from tests.unit.landing_cases import landing_case  # noqa: F401
 
@@ -145,6 +151,79 @@ def test_land_change_feature_batch(tmp_path, monkeypatch, capsys, scenario, expe
         proven = json.loads(record_file.read_text())
         assert proven["g7_tested"] == _git(repo, "rev-parse", "refs/heads/integration")
         assert proven["result_ids"] == ["combined-result"]
+
+
+@pytest.mark.parametrize("members", [pytest.param(("a", "b"), id="joined-named-set-published")])
+def test_land_change_joined_set_drains_after_publication(tmp_path, monkeypatch, capsys, members):
+    for key in tuple(os.environ):
+        if key.startswith(("GIT_", "CODETEAM_", env_prefix())):
+            monkeypatch.delenv(key)
+    for key, value in {
+        "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.invalid",
+        "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.invalid",
+        "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+    }.items():
+        monkeypatch.setenv(key, value)
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "config", "codeteam.publishPush", "false")
+    for name in members:
+        (repo / name.upper()).write_text("base\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", "base")
+    base = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "branch", "integration")
+    manifest = tmp_path / "team.toml"
+    manifest.write_text(
+        f'repo = "{repo}"\nworktree_root = "{tmp_path}"\nbase = "main"\n'
+        '[land]\nenabled = true\nv55 = true\nseed_index = false\njin = 0\n'
+        + ''.join(f'[[lanes]]\nname = "{name.upper()}"\npath = "{name.upper()}"\n' for name in members)
+    )
+    ports = open_landing(Path(__file__).resolve().parents[3] / "bin")
+    team = ports.team(manifest)
+    record = {"named": "2026-12-29T00:00:00+00:00", "members": [
+        {"zone": name.upper(), "wo": f"wo-{name}"} for name in members
+    ]}
+    team.save_record(team.dir / SETS_FILE, {"pair": record})
+    for name in members:
+        zone = name.upper()
+        _git(repo, "checkout", "-q", "-b", f"zone/{zone}", "main")
+        (repo / zone).write_text(f"change {name}\n")
+        _git(repo, "add", zone)
+        _git(repo, "commit", "-q", "-m", f"recut\n\nWuji-Request: rwt-recut-{name}")
+        source = _git(repo, "rev-parse", "HEAD")
+        tree = _git(repo, "rev-parse", "HEAD^{tree}")
+        team.save_wo({"wo": f"wo-{name}", "zone": zone, "workspace": f"rwt-wo-{name}",
+                      "joined": "2026-12-29T00:00:00+00:00", "joined_tip": source})
+        commit = _git(repo, "commit-tree", tree, "-p", base, "-m",
+                      f"squash {name}\n\nWuji-Change-Id: {IDS[name]}\n"
+                      f"Wuji-Zone: {zone}\nWuji-Squash-Of: {source}")
+        _git(repo, "update-ref", f"refs/wuji/squash/{zone}", commit)
+        save_approval(ports, team, zone, commit, "review", None)
+    _git(repo, "checkout", "-q", "main")
+    ensure_ccwuji_repo(ports, team)
+    team.save_record(team.dir / POSITIONS_FILE, {"refs": {"refs/heads/main": base, "refs/heads/integration": base}})
+    capsys.readouterr()
+    with pytest.raises(SystemExit) as open_drain:
+        cmd_drain_check(ports, team, SimpleNamespace(json=True))
+    assert open_drain.value.code == 3
+    assert {"kind": "set", "name": "pair", "zone": None} in json.loads(capsys.readouterr().out.splitlines()[-1])["open"]
+
+    cmd_land_change(ports, team, SimpleNamespace(change=None))
+    landing = json.loads((team.dir / LANDING_FILE).read_text())
+    assert landing["ended_sets"] == ["pair"]
+    assert [member["v55_set"] for member in landing["batch"]] == ["pair", "pair"]
+    assert json.loads((team.dir / SETS_FILE).read_text()) == {}
+    assert json.loads((team.dir / RETIRED_SETS_DIR / "pair.retired.json").read_text()) == record
+    cmd_land_verdict(ports, team, SimpleNamespace(change=None, verdict="pass", failure=None))
+    assert _git(repo, "rev-parse", "main") == _git(repo, "rev-parse", "integration")
+    rows = [json.loads(line) for line in (team.dir / PUBLISHED_FILE).read_text().splitlines()]
+    assert {row["change_id"] for row in rows} == {IDS[name] for name in members}
+    capsys.readouterr()
+    cmd_drain_check(ports, team, SimpleNamespace(json=True))
+    assert json.loads(capsys.readouterr().out.splitlines()[-1]) == {"open": []}
 
 
 @pytest.mark.parametrize(

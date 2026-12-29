@@ -144,7 +144,7 @@ def test_tool_check_unnamed_partner_merge(held_set_case, status_error, monkeypat
     def ccwuji(args, *a, **kw):
         if args == ["status"]:
             status_calls.append(1)
-            if status_error == "vanished-sibling" and len(status_calls) == 3:
+            if status_error == "vanished-sibling" and len(status_calls) == 2:
                 raise WujiRefused({"verb": "status", "ok": False, "outcome": "failed", "exit": 5,
                                    "next": "repeat the same command",
                                    "lines": [f"git: no exit code: no folder at {tmp_path / 'other' / 'tree'}"]})
