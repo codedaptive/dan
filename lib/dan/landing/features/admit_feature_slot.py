@@ -15,18 +15,24 @@ def admit_feature_slot(ports: LandingPorts, what: str, feature: Feature, group: 
     withdrawn tip of the slot's one chain. Refuses attempt-still-open when that tip is named and still open, and
     group-taken otherwise, also when a child of local, the slot's locally recorded ones, has no policy record."""
     held = {child.id: child for child in feature.children if child.group == group}
+    named = _predecessor(attempt_of, held)
     if unrecorded := [name for name in local if name not in held]:
         refuse_feature(ports, f"{what}: group-taken: feature {feature.parent} slot {group} is held locally by "
-                              f"{', '.join(unrecorded)}, which has no policy record", "group-taken")
+                              f"{', '.join(unrecorded)}, which has no policy record; {named}", "group-taken")
     if attempt_of is None and not held:
         return
-    refusal = "group-taken"
-    if attempt_of in held and _only_tip(feature, held) == attempt_of:
-        if held[attempt_of].state in ("closed", "withdrawn"):
-            return
-        refusal = "attempt-still-open"
+    linked_to_tip = attempt_of in held and _only_tip(feature, held) == attempt_of
+    if linked_to_tip and held[attempt_of].state in ("closed", "withdrawn"):
+        return
+    refusal = "attempt-still-open" if linked_to_tip else "group-taken"
     refuse_feature(ports, f"{what}: {refusal}: feature {feature.parent} slot {group} is held by "
-                          f"{', '.join(held) or 'no child'}; predecessor named: {attempt_of or 'none'}", refusal)
+                          f"{', '.join(held) or 'no child'}; {named}", refusal)
+
+
+def _predecessor(attempt_of: str | None, held: dict) -> str:
+    if attempt_of is not None and attempt_of not in held:
+        return f"missing predecessor: {attempt_of}"
+    return f"predecessor named: {attempt_of or 'none'}"
 
 
 def _only_tip(feature: Feature, held: dict) -> str | None:

@@ -107,8 +107,8 @@ def test_wo_cut_refuses_unlinked_occupied_feature_slot(slot_case, holder_state):
     assert c.ccwko("feature", "parent") == before
 
 
-@pytest.mark.parametrize("case", ["open", "closed", "withdrawn", "replay", "stale-after", "stale", "foreign-parent",
-                                   "wrong-group", "ambiguous", "missing", "chained"])
+@pytest.mark.parametrize("case", ["open", "closed", "withdrawn", "replay", "stale-after", "stale", "stale-open",
+                                   "tip-open", "foreign-parent", "wrong-group", "ambiguous", "missing", "chained"])
 def test_wo_cut_attempt_feature_slot(slot_case, case):
     c = slot_case
     dependencies = ("producer",) if case in ("closed", "withdrawn", "replay", "chained") else ()
@@ -131,24 +131,30 @@ def test_wo_cut_attempt_feature_slot(slot_case, case):
         if parent == "parent":
             c.local_child("holder", group, "cut" if case == "open" else "withdrawn" if case == "withdrawn" else "closed",
                           dependencies)
-    if case in ("stale", "chained"):
+    if case in ("stale", "chained", "stale-open", "tip-open"):
         c.seed("tip", "--parent", "parent", "--group", "app", "--attempt-of", "holder",
                *(["--depends-on", "producer"] if dependencies else []))
-        c.close("tip")
-        c.local_child("tip", "app", "closed", dependencies)
+        if case in ("stale", "chained"):
+            c.close("tip")
+        c.local_child("tip", "app", "cut" if case in ("stale-open", "tip-open") else "closed", dependencies)
     if case == "ambiguous":
         c.seed("other", "--parent", "parent", "--group", "app")
         c.close("other")
         c.local_child("other", "app", "closed")
-    predecessor = "tip" if case == "chained" else "holder"
+    predecessor = ("missing-predecessor-unique" if case == "missing" else
+                   "tip" if case in ("chained", "tip-open") else "holder")
     c.reject(predecessor, "successor", dependencies)
     before = c.ccwko("feature", "parent")
     result = c.land("wo-cut", "--attempt-of", predecessor, "successor")
-    if case in ("open", "stale", "foreign-parent", "wrong-group", "ambiguous", "missing"):
+    if case in ("open", "stale", "stale-open", "tip-open", "foreign-parent", "wrong-group", "ambiguous", "missing"):
         assert result.returncode == 3, result.stderr
-        assert ("attempt-still-open" if case == "open" else "group-taken") in result.stderr
+        assert ("attempt-still-open" if case in ("open", "tip-open") else "group-taken") in result.stderr
+        if case == "stale-open":
+            assert "attempt-still-open" not in result.stderr
+        if case == "tip-open":
+            assert "group-taken" not in result.stderr
         if case == "missing":
-            assert "holder" in result.stderr
+            assert predecessor in result.stderr
         assert c.ccwko("feature", "parent") == before
         return
     assert result.returncode == 0, result.stderr
