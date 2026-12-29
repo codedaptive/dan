@@ -60,3 +60,15 @@ Init does not open the session itself, which keeps the approval a person's act i
 ## Amendment 6 (2026-12-29, Designer-Dan2x; fix-forward uxzklxzo#4)
 
 herdr-core §13 runtime's tools records the companion-tool hold as published in runtime c6d8c86e8: `codeteam-type-all` and `codeteam-continue` hold every Codex seat and never type into its approval or idle pane; an invalid `harness` value is isolated to its seat.
+
+## Amendment 7 (2026-12-29, Designer-Dan2x; shared #19917, Orc #19906)
+
+§17.6 item 2 defines the launch folders (runtime's `launch_dirs`: team root, orc repo, assistant and lane working
+folders) and drops the dangling "§15.10 F4" citation for the trial-trust-team-root decision. The seat config check
+admits `[projects]` keys for exactly that set.
+
+## Amendment 8 (2026-12-29, Designer-Dan2x; Coord-loop #19997, Orc #19992)
+
+§17 mail: a typed send to a Codex seat waits for hc at input and a known Codex screen, reads nothing back, and on no
+turn holds the seat with one fault line, never retyping. From 1.2.x pilot 2cabde247, where typed text lost its first
+characters and Enter did not submit.

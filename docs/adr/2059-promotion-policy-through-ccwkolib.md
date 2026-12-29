@@ -77,7 +77,8 @@ the remote readback and the cleanup. It is kept apart from live deployment, whic
 ## Amendment 8 (2026-12-29, Designer-Dan2x; Orc-Dan2x #19848, decision ccwko-order-key)
 
 §1: `PromotionPolicy` gains `record_result(order, result, *, store=None)` and optional keyword-only `revisions`, `order`
-and `store` on `evaluate`; `Evaluation` gains `state` (None without an order), as shared built in 7a4d8852b. Land and
+and `store` on `evaluate`; `Evaluation` gains `state` (None without an order), as shared's request wuji-evidence-ccwko builds them (not yet joined or published when this was written; 7a4d8852b
+changed only its contract tests). Land and
 runtime pass no order or store and record nothing through ccwko until the work-order state spec (§6) sets the subject
 key; the results route stays the §3 JSONL file. Why: §6 already defers store-backed order state, and a subject key
 chosen now would bind that later spec.

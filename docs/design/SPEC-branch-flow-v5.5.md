@@ -1355,6 +1355,72 @@ Bob, 2026-11-22 (#8726 (c), Q-v55-cross-zone-change): "The v5.5 spec gains a way
    - **A member's open request when the set ends or drops it** (land #24296, Orc-Codeteam-jj #24298 and #25149). Ending a set, or naming it again without a member's zone, first takes the work of each request of the released zones off its partner commits, held requests included. Its committed work goes onto the zone side of its merge, the zone commit that merge was made on, and an uncommitted edit on the partner merge goes with it. So its next join is a plain one and carries no partner's work onto the zone. Step 2 already requires it: each of the lead's commits holds only its own change.
      - **A request that cannot come off.** A request whose work is already conflicted is not moved. When its work, or an uncommitted edit, would conflict on the zone side, the conflicting part goes back onto its partner parents with its tree, and an edit on top of that work goes back with it. Either way the request keeps the set's name, one line names its work order and folder, and the set still ends or is named again.
 
+## 17A. Features: one parent, independent child requests
+
+Bob, 2026-12-29 (creator #19918 and #19919, approved for Dan 1.x and 2.x): one feature is one parent work order with
+child zone requests. A producer passes its zone tests and publishes on its own; a consumer takes the finished producer
+and finishes; only the parent waits for all its children. This section replaces §17's all-partner barrier for every
+feature cut after it lands. A set named before then finishes under §17 (Orc #19923: codex-seat-2).
+
+1. **The parent.** The orchestrator cuts one parent work order per feature (`codeteam-land <manifest> wo-cut`),
+   holding no folder. Its children are one request per zone, each cut with `--parent <parent> --group <zone>` and,
+   when it needs another child's change, `--depends-on <child>...` naming existing siblings: its producers. A
+   dependency is directional; two children that each need the other are one change and belong in one zone's request,
+   or are split along an interface so that one depends on the other. Since a dependency must name a sibling already
+   cut, no cycle can be cut. A child may be withdrawn: it leaves the feature, and each consumer that named it names
+   another producer or is withdrawn too.
+2. **The cut.** A child with no producers is cut on its zone's newest commit, as any request. A consumer is cut on a
+   merge of its zone's newest commit with each producer's side, and only its producers: a producer's published squash
+   when it has one, else its joined zone commit, else its open folder's last commit (§17 step 3's partner side, read
+   once). A consumer may start against a producer's known interface before the producer has code; its lead codes to
+   the interface named in the parent's brief and takes the producer's code at its next join.
+3. **Each child goes its own way to its zone.** A child joins, passes its zone's tests, is published to its zone's
+   remote and squashed and approved as any request (§5 to §7), and its folder is removed at once after its zone pass and the verified push to
+   the zone's remote (`zone_remote`). That is when Dan closes the child's order (`ccwko close`); from then on the
+   child counts as met for its consumers. A removal that fails still closes the order with `--clean-failed <error>`,
+   and the order stays in `ccwko cleanup-pending` until Dan's retry succeeds and records `cleanup-resolved`. A joined child still awaiting its zone tests or its verified push is active work: it
+   never blocks another lead's start, in its zone or any other (creator #19953). Once published, its owner removes its
+   folder and other residue at once, without waiting for or blocking unrelated work. Its join, ZIT and squash run on its zone alone plus its producers' sides, never on
+   another zone's unrelated work.
+4. **The feature lands together** (creator #65689; Dan 1.x ADR 0293 amendment 3). Once `ccwko feature <parent>`
+   answers `parent_ready: true`, the children's approved squashes land in one batch, or one part of a batch, producers
+   before their consumers (§8 step 1), with no parent squash. A child does not land on integration before then; its
+   zone work, publication to its zone and cleanup do not wait. Landing stays one squash at a time per zone. Integration batching is unchanged (§8, rule 13; creator #19948): independent approved squashes,
+   from separate work orders or features, merge in sequence and share one integration run. A feature adds no waiting
+   on unrelated work and never delays a zone's publication or folder cleanup.
+5. **What invalidates a pass.** A child's pass stands unless a producer's side it ran against has changed within the
+   child's reach (its zone's scope directories, as §17 step 3's "A pass stands"). A change in any other zone, a docs
+   change included, or in a child it does not need, invalidates nothing and reruns nothing (rule 10).
+6. **Only the landing waits.** The feature's landing (step 4, the parent's `land` transition, promotion-client §3.1)
+   is eligible only when `ccwko feature <parent>` answers `parent_ready: true`: every child closed with no unmet
+   dependency. Nothing else waits for all children: no whole-zone reservation, no set lock, no ready-set wait.
+7. **Dan owns** execution (cutting, ordering, joining and landing each child), input relevance (which producer
+   changes reach a child, step 5) and cleanup retries (a folder removal or push that fails is retried by the landing
+   script and reported, never left for a seat).
+8. **What retires**, for features cut under this section: the set name and its partner pins at the join (a consumer's
+   join reads only its producers), `tool-check --set` (replaced by the child's own tool-check on its producers'
+   sides), `set --end` (the parent closes when its children publish), and the ready-set wait (only step 6's parent
+   check waits).
+9. **ccwkolib** (§9c with #941, on ccwkolib develop 5048ea8: compile and integration passed, creator #20064; for
+   isolated checks only, no live cutover). The parent and its children are ccwko orders whose ids are the
+   work order ids (promotion-client §3.1): `ccwko cut P`, then `ccwko cut B --parent P --group <zone>
+   [--depends-on A]...`. `ccwko feature P --json` answers each child's `state`, `dependencies`, `unmet_dependencies`
+   and `cleanup_pending`, and `parent_ready`. An empty `unmet_dependencies` is step 4's landing check; `parent_ready`
+   is step 6's. A dependency naming no existing sibling is refused, exit 3, with nothing written; asking about an absent
+   parent exits 4; a store fault exits 5; a parent with no children answers `parent_ready: false`, exit 0 (ccwkolib
+   #917). ccwkolib amendment 2b252aee (#941, creator #19974): a withdrawn child stays visible; `parent_ready` needs at least
+   one child not withdrawn and every such child closed with no unmet dependency; a withdrawn producer never satisfies
+   a consumer. A dependency found after the cut is added with `ccwko add-dependency B --depends-on A --at T --actor X
+   [--evidence E]`, once, on a child not yet closed or withdrawn, with no recut. Verified on 5048ea8 (creator #20097): a
+   second cut of an existing child id (ids compared without case) exits 3, rule `record-exists`; a new dependency on a
+   closed or withdrawn child exits 3, `transition-not-allowed`; repeating an existing edge, even after close or
+   withdrawal, exits 0 unchanged with nothing written, so Dan may retry it. ccwko does not show which producer
+   revision a child ran against: Dan records it in the child's tool-check and join records, and gives it to ccwko as
+   the affected-input key with each result and at `evaluate --order B --revision K [--revision-of NAME=K2]`, so a
+   change to a non-producer leaves the child's results current (step 5). ccwko holds the records and answers; Dan does
+   the cutting, ordering, joining, landing, input relevance
+   (step 5) and cleanup retries. Until the verified ccwko ships, land keeps the same records in its landing records.
+
 ## 18. Generated files cross the walls with their inputs
 
 Bob, 2026-11-22 (creator #9478 (1)), from moot's hooks-contract case: tooling changed a hook whose hash is embedded in two files generated into mootx01's folders; the walls stopped tooling from regenerating them, so moot built a three-zone set and tooling's whole zone stalled behind it. "A squash that changes an input may carry the generated files it produces, past its walls, with no set and no question."

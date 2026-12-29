@@ -1739,7 +1739,17 @@ unchanged by anything here.
 ### 17.3 Mail, resume and handoffs
 
 - **Delivery** is §33 step 7's: `codex queue --thread <thread id> --message <text>`, which also wakes an idle thread.
-  Typing into the pane through hc is the fallback, and each fallback writes a fault line. The mail store, holds and
+  Typing into the pane through hc is the fallback, and each fallback writes a fault line.
+  - **Typed sends to a Codex seat** (the fallback and the bare `/compact`; Coord-loop #19997, from 1.2.x's pilot
+    2cabde247): text is typed only when hc's status is at input and the Codex screen reader knows the screen and shows the
+    composer visible, focused and empty; then the text, about 1 s, and one Enter (Orc-Dan #20036: 1.2 lost text typed
+    on idle status before Codex drew its composer). The send is two hc calls (shared #20125): `Terminals.type_text(terminal, text, machine=None)`
+    (hc keys, no Enter), the gap slept through `ports.clock`, then `keys(terminal, ['enter'])`. Neither returns
+    `started`; the turn's start is taken only from hc status or events after the Enter, and the screen is not read
+    back for the text. When no turn
+    follows, the seat is held with one fault line and the text is never redelivered or retyped (a retype is what
+    lost and doubled text in 1.2.x). Claude seats keep §13.4's redeliver.
+  The mail store, holds and
   the delivery record (§13.4, §13.7) are unchanged; the delivery record names the path used.
 - **The first prompt** is the same text a Claude seat gets, passed as Codex's initial prompt, but it carries no mail:
   a Codex seat's mail waits in the queue until its `.thread.json` is written, then goes by `codex queue` (1.2 pilot,
@@ -1808,7 +1818,11 @@ Dan 1.x's §33 step 11, written out for 2.x (runtime #18962). There is no instal
    - the hook-trust tables `[hooks.state."ccdan@dan-<team>:…"]` for this team's plugin;
    - `[tui]`, when present.
    It also writes, with a TOML parser, one `[projects."<path>"]` table holding only `trust_level = "trusted"` for each
-   seat folder, the team root and each launch folder (with §15.10's F4 approval). It refuses a team config holding
+   path in the team's launch folders and nothing else. **The launch folders** are runtime's `launch_dirs`: the team
+   root (the `--add-dir` folder, approved per folder like the rest and never by a global trust change; decision
+   trial-trust-team-root, Orc #18276), the orc repo, and each assistant's and each lane's working folder. Every seat
+   folder is one of these. The seat config check admits `[projects]` keys for exactly this set and refuses any other
+   path. It refuses a team config holding
    another key under `[hooks]`, or a copy that would change any other setting.
 3. **The hash** (runtime computes; written through shared's `install.toml` writer): the sha256 of
    `$CODEX_HOME/plugins/…/ccdan@dan-<team>/<version>/hooks/hooks.json`, taken from the highest numeric installed plugin
@@ -1851,3 +1865,47 @@ Dan 1.x's §33 step 11, written out for 2.x (runtime #18962). There is no instal
     outside the walls never lands.
   - **Approvals:** `-a never` hands every tool decision to Dan's hooks; Codex's own approval prompts that still appear
     (trust, login) are read by the Screen readers and are refusals to fix, never keys to press automatically.
+
+### 17.9 Native agy and Grok seats
+
+Bob, creator #20000 (2026-12-29), for Dan 1.2 and 2.x: native agy and Grok drivers start now, beside native Codex.
+ADR 2083. Shared wording with Dan 1.x (Orc-Dan #65779).
+
+1. **Harness values.** A seat's or team's `harness` is one of `claude`, `codex`, `agy`, `grok`; any other value is
+   refused at init, naming the seat. `install.toml` gains `[agy]` and `[grok]` tables beside `[codex]`: `path` (the
+   real executable, never a link, alias or wrapper) and `version`; `[grok]` also holds `models`, the installed CLI's
+   model list read at init (SPEC-model-routing rule 1). `[harness] agy` and `[harness] grok` are booleans, as `codex`. The harness switches Dan
+   acts on are `claude_code`, `codex`, `agy` and `grok`; `install_record` returns them as named fields (`agy_path`,
+   `agy_version`, `grok_path`, `grok_version`, `grok_models` beside Codex's) and still passes every boolean
+   `[harness]` key through in its raw dict, where no caller acts on any other key (shared #20137). ADR 0140's
+   `grok_build` is never read into a named field, as 1.2's `[harness.codex]` is not.
+2. **Launch lines.** Written by `Team.write_launch_script` and started under hc as any seat:
+   - agy: `<path> --model <model> --effort <effort> --add-dir <launch dir>...`, the model one of the eight agy models
+     (SPEC-model-routing rule 1), effort from the resolver;
+   - grok: `<path> -m <model> --reasoning-effort <effort> --cwd <seat folder> --add-dir <launch dir>...
+     --permission-mode default`, with Dan's walls given as `--allow`/`--deny` where the CLI supports them.
+   - Never: agy's `--dangerously-skip-permissions`, grok's `--always-approve` or `--permission-mode
+     bypassPermissions`. `validate_launch` refuses a line carrying any of them.
+   - **The model is always explicit, and the reported model is checked after the first turn** (SPEC-model-routing
+     rule 4c): another family stops the seat with a fault.
+   - **One launch door** (shared #20117): every seat launch, of any harness, is checked through `dan.model`'s
+     `check_launch`, which takes the harness; native agy and grok dispatch never call `validate_launch` directly.
+3. **Walls.** Where the CLI runs Dan's hooks, the zone guard runs as for Codex (§17.5). Where it does not, the PATH
+   shims and the changed-paths check before a join hold the walls (§17.8), and the gap is listed in the run record.
+   An approval prompt the CLI still shows is read as a refusal to fix, never answered by keys.
+4. **Mail, resume and turns.** As §17.3 and §17.4: typed only when hc reports the seat at input and the screen is
+   known, never retyped. Resume uses agy's `--conversation`/`--continue` and grok's `-r/--resume` with the id in the
+   run record. A reader not yet built for a harness leaves its seats held, with one fault line, as Codex's were.
+5. **Children.** A child stays in its seat's harness (SPEC-model-routing rule 4); under a Codex seat a Claude-model
+   child runs as `claude -p` (rule 4a). Neither CLI documents a PreToolUse hook interface (help text, 2026-12-29), so hooks
+   builds no tool-name recognition rows for agy or grok seats: their children are started and routed by Dan's driver
+   only. A grok seat launches with `--no-subagents`; agy's in-CLI agents stay in agy on agy models (rule 4), and
+   `--remote-agent` is never used. When either CLI documents hooks, its rows are added here first.
+6. **Unavailable.** A missing, non-executable or failing CLI is reported with its reason and starts nothing; there
+   is no fallback to another harness (rule 4b).
+7. **Owners** (Orc #20002, #20042): shared (install record, route table and `validate_launch`); hooks (walls and
+   shims); loop (the 2.x launch line and script, `lib/dan/team/team_launch_line.py` and `team_write_launch_script.py`,
+   the Screen readers in `lib/dan/screen`, `program.py`, resume, mail and holds); runtime (the v1 side: `cmd_launch`,
+   `regenerate_launch`, `resume_here` and init's install gate).
+8. **Verified:** only the CLIs' help text (2026-12-29). Nothing here has run under Dan.
+

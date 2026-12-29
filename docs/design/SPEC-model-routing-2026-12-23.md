@@ -17,14 +17,14 @@ The record of why is ADR 2011.
    | OpenAI GPT (`gpt`) | Appendix A's GPT pattern: `gpt-(6.3-astra\|6.1-(sol\|terra))`, optional `(<effort>)`, optional `[1m]` | Claude Code (`claude`), Codex (`codex`) |
    | Neon and Helium (`agy`) | the eight agy models: `gemini-4-neon-<effort>`, `gemini-helium-<effort>` | agy (`agy`) only |
    | Claude (`claude`) | `claude-` followed by lowercase letters, digits, `-` and `.`, or the alias `opus`, `sonnet`, `haiku` or `fable`, each with optional `[1m]` | Claude Code (`claude`) |
-   | Grok (`grok`) | none yet | none yet |
+   | Grok (`grok`) | the strings listed in `install.toml`'s `[grok] models`, taken from the installed CLI at init | Grok (`grok`) only |
 
    - **Effort.** `<effort>` is `low`, `medium`, `high` or `xhigh`. Each family has one form. A GPT model carries it in
      parentheses, as `gpt-6.1-sol(high)`, and never as a `-high` suffix. An agy model's effort is the last part of its
      name, as `gemini-4-neon-high`. A Claude model carries none in the string: its effort is the launch's
      `--effort`.
-   - **Grok** is refused in every harness until the Grok Build phase of the multi-harness work names its harness and
-     model strings. Grok Build's install part is accepted but not built (ADR 0140). That phase adds its row here.
+   - **Grok** runs only in the native `grok` harness (herdr-core §17.9, ADR 2083). Until init has recorded the
+     installed CLI's model list in `[grok] models`, every Grok string is refused.
    - A model string no row matches is refused.
 2. **The resolved model is checked, after every override.** What runs is the model left once every source has been
    applied, so Dan checks that model, never only the manifest's. The sources are:
@@ -55,6 +55,17 @@ The record of why is ADR 2011.
 4. **A child stays in its parent's harness.** A subagent, lead or helper runs in the harness of the seat that
    started it, on a model that harness allows. A helper on another family's model is a peer seat in that family's
    harness, and the two talk through Dan's messages (Appendix C, rule 3). A cross-harness child is refused.
+4a. **Claude helpers of a Codex seat run as `claude -p`** (Bob, creator #20000, 2026-12-29; ADR 2083). The one
+   exception to rule 4: when a seat runs on `codex`, every subagent, lead or helper on a Claude model runs as its own
+   `claude -p` process in the Claude Code harness, with its model checked as in rule 2. No Claude model ever runs
+   through the Codex harness, retries and fallbacks included. Every other cross-harness child is still refused.
+4b. **A native CLI that cannot run is reported, never replaced** (Bob, creator #20000). When `codex`, `agy`, `grok` or
+   `claude` (for rule 4a) is missing, not executable, or fails to start, Dan reports it unavailable to the
+   orchestrator with the reason. The assignment does not move to another harness or model (rule 5 for every family).
+4c. **The reported model is checked** (Designer-Dan #20147, 1.x decision grok-reported-model-check: grok 2.0.31 with
+   no model selected answered on `claude-sonnet-5-5`). The agy and grok drivers always pass the resolver's model
+   explicitly, and after the first turn read the model the CLI reports (grok's `modelUsage`, agy's equivalent). A
+   family other than the selected one stops the assignment with a fault to the orchestrator; it is never a pass.
 5. **An agy-only assignment stops; it never falls back.** When a seat or role needs agy and agy is missing, not
    executable, or ends with a non-zero exit, the assignment stops and Dan reports it to the orchestrator with the
    reason. It is not retried, and it does not move to another harness or model. Appendix C's rule 2 (fallback is a
