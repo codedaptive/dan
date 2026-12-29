@@ -1770,8 +1770,8 @@ unchanged by anything here.
 - **Delivery implementation.** The Codex delivery path waits when the thread record is missing, malformed, has no
   nonempty thread ID, or predates the current start. If the queue transport is absent, declines the message or refuses
   it, the scheduler logs the fault and types through hc; the delivery record identifies `codex queue` or `hc`. A bare
-  runtime `/compact` goes through hc rather than the queue. These delivery and first-prompt branches currently depend
-  on `Session.harness`; when it is absent they use the Claude default, so the manifest-to-session wiring remains needed.
+  runtime `/compact` goes through hc rather than the queue. Delivery and first-prompt branches use the seat's resolved
+  `Session.harness`; a session without an explicit harness defaults to Claude.
 - **Handoffs** use the same verb and store (§10.8.3); the first prompt names `handoff --read` as for Claude.
 
 ### 17.4 Reading turns and status
@@ -1791,7 +1791,10 @@ unchanged by anything here.
   Selecting a Codex seat without a supplied Codex screen reader raises an error rather than using the Claude reader.
 - **Features that read a transcript** (API-error retry, model switch, idle refresh, redelivery, the dead-helper check)
   read Codex's rollout through `read_codex_turn` (loop inventory 4b-4d). One with no Codex form yet is off for Codex
-  seats and named in the seat's run record, never run against a Claude path.
+  seats and named in the seat's run record, never run against a Claude path. A missing thread record, rollout or
+  timestamp does not fall back to a Claude transcript: the affected turn, answer or end checks are recorded as off
+  until their data returns. Enqueue and typed-prompt checks, hung and dead-helper checks, background-task checks
+  and agent checks are off for Codex seats.
 - **Loop commands on a Codex seat** (Coord-loop #18893, from §33 step 7): the context refresh types a bare `/compact`
   into the pane, and state returns from the handoff and a queued resume line; `/seat-resume` and Dan's other slash
   commands go as mail naming the steps' file ("Do the steps of <file>"). The idle `/clear`, the model switch and the
