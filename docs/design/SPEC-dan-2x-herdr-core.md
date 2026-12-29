@@ -1802,7 +1802,9 @@ unchanged by anything here.
   seats and named in the seat's run record, never run against a Claude path. A missing thread record, rollout or
   timestamp does not fall back to a Claude transcript: the affected turn, answer or end checks are recorded as off
   until their data returns. Enqueue and typed-prompt checks, hung and dead-helper checks, background-task checks
-  and agent checks are off for Codex seats.
+  and agent checks are off for Codex seats. On an eligible Codex lane Stop, the disabled moot-note check is logged
+  and `moot_note` is recorded once in that seat's `disabled_features`; recorder errors are logged and do not stop the
+  hook. Claude Stop does not record this disabled feature.
 - **Loop commands on a Codex seat** (Coord-loop #18893, from §33 step 7): the context refresh types a bare `/compact`
   into the pane, and state returns from the handoff and a queued resume line; `/seat-resume` and Dan's other slash
   commands go as mail naming the steps' file ("Do the steps of <file>"). The idle `/clear`, the model switch and the
