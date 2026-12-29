@@ -510,20 +510,24 @@ A ccjin run job is settled by its process's exit alone: no record is read and no
 
 ## Bounded process-table reads (ps-bounded, Omega ps pile-up)
 
-Every `ps` that buildq starts (runner reconcile, slot watch sampling, the watchdog's `runs` and `busy_land_clones`,
-the throttle) has a timeout of 5 s. A timed-out `ps` is killed with its process group and reaped. When it times out,
-or its child survived SIGKILL, the answer is unknown. On unknown, the runner leaves a running slot job unsettled and
-looks again at the next decision, and the watchdog treats the job as not running its tool.
+Buildq's own `ps` reads for runner reconcile, slot watch sampling, the watchdog's `runs` and `busy_land_clones`,
+and the throttle have a timeout of 5 s. The process runner kills the process group on timeout and reaps the child if
+it exits. A timeout or survivor gives an unknown answer. On unknown, the runner leaves a live running slot job
+unsettled and tries again at the next decision; the watchdog's `runs` treats the job as not running its tool, while
+`busy_land_clones` treats the affected stage as busy for every team. Shared's process-tree reads have their own
+10-second timeout (SPEC, Process liveness). The survivor guard below does not cover those shared reads.
 
 When a `ps` child survives SIGKILL, its record is written to `<queue>/ps-survivor-<path>.pid` (path is `runner`,
 `slot`, `watchdog` or `throttle`), and that path starts no new `ps` while the survivor lives. The record holds
 `<pid> <start epoch second>`, or `<pid> -` when the survivor's start time cannot be read; then the record's own write
 time stands in as the start bound. The guard blocks a new `ps` only while that pid is alive and started no later than
-the recorded second. A reused pid, a bare-pid record from before this change, or an unreadable record is cleared.
+the recorded second. A reused pid or a malformed record, including an old bare-pid record, is cleared when possible;
+a file read error leaves the guard without a survivor to check.
 
-A timeout from `descendants` or `kill_tree` is an unknown sample: the runner skips that decision, and the slot watch
-sends SIGTERM to the child directly. Each `ProcessError` caught from a bounded `ps` in the runner's hang and deadline
-checks and in the slot watch writes one stderr line, `buildq: <site>: pid <pid>: <error>`, and the code carries on.
+When `descendants` raises `ProcessError`, the runner skips that slot-deadline decision and the slot watch uses an
+empty descendant list. When `kill_tree` raises, the runner carries on; the slot watch tries SIGTERM on the child
+directly. Each caught `ProcessError` in these runner and slot-watch paths writes one stderr line,
+`buildq: <site>: pid <pid>: <error>`, with whitespace in the error collapsed.
 
 `codeteam-throttle` runs from cron every minute. It does nothing when the 1-minute load is below the core count. It
 makes the queue folder if needed and holds `<queue>/throttle.lock`, so two runs never overlap. It puts

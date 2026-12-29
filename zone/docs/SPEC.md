@@ -1541,6 +1541,23 @@ one process table per decision for all running run jobs, excluding the runner an
 low-CPU window stops a run job, with TERM then KILL after 10 seconds on a later decision. A restarted runner starts
 a fresh watch window.
 
+**Bounded process reads.** Buildq's process-table and command reads and the throttle's process listing use a 5-second
+`ps` timeout. Runner, slot, watchdog and throttle each use a separate `Q/ps-survivor-<path>.pid` guard. A surviving
+child is recorded with its pid and start second, or `-` for an unknown start; the latter uses the record's mtime as
+the start bound. While that same process is alive the path starts no new `ps`. A stale or malformed record is removed
+when possible; a read error leaves no survivor to check. A timeout or blocked read gives an unknown answer: a live
+running slot job is left unsettled, watchdog `runs` returns false, and `busy_land_clones` treats the stage as busy for
+all teams. Shared process-tree reads use the separate timeout in Process liveness and do not use this guard.
+
+The runner skips a slot-deadline decision if `descendants` raises `ProcessError`; the slot watch uses an empty list.
+If `kill_tree` raises, the runner carries on and the slot watch tries SIGTERM on the child directly. Each caught error
+in these paths writes `buildq: <site>: pid <pid>: <error>` to stderr, with error whitespace collapsed.
+
+`codeteam-throttle` does nothing below the core count's one-minute load. Otherwise it creates the queue folder, takes
+a nonblocking `Q/throttle.lock`, and uses a guarded process listing to renice matching processes owned by the current
+user to 15. It matches the whole command field, skips processes already at nice 15 or above, and does not overlap
+another lock holder. Its launcher puts `/bin:/usr/bin:/usr/sbin:/sbin` before the inherited PATH.
+
 **The slot reaper** (Bob, 2026-12-18, house rule 3; SPEC-branch-flow-v5.5 §28 steps 3 and 6; buildq's
 slot-deadline-reaper). Every pass, the runner judges each running slot job by three settings in `queue.toml`, read
 by `SlotLimits`. A team that sets none gets the defaults shown.
