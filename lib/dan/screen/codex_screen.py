@@ -12,16 +12,23 @@ _APPROVAL_FOOTER = "Press enter to confirm or esc to cancel"
 _TRUST_TITLE = "Hooks need review"
 _TRUST_FOOTER = "enter confirm · esc skip"
 _EMPTY_BOX = "› Ask Codex to do anything"
+_BUSY = re.compile(r"\(\d[^()]*esc to interrupt\)")
 _FOOTER_LINES = 3
 _CHOICE = re.compile(r"(?:›\s*)?(\d+)\.\s+(.*)")
 
-__all__ = ("CURSOR", "QUESTION", "agent_view", "exit_dialog", "known", "permission_prompt", "plain",
-           "retry_line", "task_list_focused", "trust_prompt", "view_key")
+__all__ = ("CURSOR", "QUESTION", "agent_view", "composer_ready", "exit_dialog", "known", "permission_prompt",
+           "plain", "retry_line", "task_list_focused", "trust_prompt", "view_key")
 
 
 def known(screen: str) -> bool:
     """True for the approval prompt and for the empty input box, which idle, working and reconnecting screens show."""
     return permission_prompt(screen) is not None or _empty_box(_lines(screen))
+
+
+def composer_ready(screen: str) -> bool:
+    """True when the focused, empty input box is drawn and no working or reconnecting status line shows."""
+    lines = _lines(screen)
+    return _empty_box(lines) and not any(map(_BUSY.search, lines))
 
 
 def permission_prompt(screen: str) -> dict | None:

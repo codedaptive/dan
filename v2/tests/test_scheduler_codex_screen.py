@@ -23,6 +23,20 @@ def test_known(reader, text, expected):
 
 @pytest.mark.parametrize("reader", [pytest.param(codex_screen, id="reader"),
                                     pytest.param(FakeCodexScreen, id="stand-in")])
+@pytest.mark.parametrize("text, expected", [
+    pytest.param(IDLE, True, id="focused-empty"),
+    pytest.param(WORKING, False, id="working"),
+    pytest.param(RECONNECT, False, id="reconnecting"),
+    pytest.param(APPROVAL, False, id="approval"),
+    pytest.param(IDLE.replace("› Ask Codex", "  Ask Codex"), False, id="missing-focus"),
+    pytest.param(IDLE.replace("Ask Codex to do anything", "unfinished draft"), False, id="draft"),
+])
+def test_composer_ready(reader, text, expected):
+    assert reader.composer_ready(text) is expected
+
+
+@pytest.mark.parametrize("reader", [pytest.param(codex_screen, id="reader"),
+                                    pytest.param(FakeCodexScreen, id="stand-in")])
 @pytest.mark.parametrize("text, command", [
     pytest.param(APPROVAL, "touch note.txt", id="approval"),
     pytest.param(APPROVAL_NO, "touch note.txt", id="approval-no-selected"),

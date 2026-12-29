@@ -1,13 +1,14 @@
 import json
 from typing import Protocol
 
-from dan.model.errors import Refused
+from dan.model.errors import Refused, TerminalError
 from dan.model.mail import RUNTIME
 from dan.model.team import Session
 from dan.policy.at_input import AT_INPUT
 
 from .record_delivery import record_delivery
 from .recorded_address import recorded_address
+from .seat_status import seat_status
 from .timed_wake_sent import timed_wake_sent
 from .transcript_state import transcript_state
 
@@ -38,22 +39,52 @@ def _codex_queued(self, s: Session, thread_id: str, text: str) -> bool:
             why = "not taken"
         except Refused as e:
             why = e.code
-    self.log(f"fault: codex queue for {s.display} not used ({why}); typing through hc")
+    self.log(f"fault: codex queue for {s.display} not used ({why}); falling back to hc")
     return False
 
 
-def _transmit(self, s: Session, starting_at: float | None, msgs, text: str) -> tuple[bool, str | None] | None:
+def _composer_free(self, s: Session, rec: dict) -> bool:
+    screen = self.screen(s, rec)
+    if screen is None or not self.codex_screen.composer_ready(screen):
+        return False
+    try:
+        terminal = self.terminals.get(recorded_address(rec))
+    except TerminalError:
+        return False
+    return seat_status(terminal.status) in AT_INPUT
+
+def _typed_turn(self, s: Session, address: str, text: str) -> bool:
+    try:
+        self.terminals.type_text(address, text)
+    except TerminalError as e:
+        raise Refused(e.kind) from e
+    try:
+        self.clock.sleep(1.0)
+        self.terminals.keys(address, ["enter"])
+        for attempt in range(11):
+            if attempt:
+                self.clock.sleep(0.1)
+            if seat_status(self.terminals.get(address).status) == "working":
+                return True
+    except TerminalError as e:
+        self.log(f"codex pane submit for {s.display} not confirmed ({e.kind})")
+    return False
+
+def _transmit(self, s: Session, rec: dict, msgs, text: str) -> tuple[bool, str | None] | None:
     if getattr(s, "harness", "claude") != "codex":
         return self.transport.deliver(s.agent, text), None
-    if msgs[0]["kind"] == RUNTIME and msgs[0]["body"] == "/compact":
-        self.log(f"codex compact for {s.display}: typing bare /compact through hc")
-    else:
-        thread_id = _thread_id(self, s, starting_at)
+    compact = msgs[0]["kind"] == RUNTIME and msgs[0]["body"] == "/compact"
+    if not compact:
+        thread_id = _thread_id(self, s, rec.get("starting_at"))
         if thread_id is None:
             return None
         if _codex_queued(self, s, thread_id, text):
             return True, "codex queue"
-    return self.transport.deliver(s.agent, text), "hc"
+    if not _composer_free(self, s, rec):
+        return None
+    if compact:
+        self.log(f"codex compact for {s.display}: typing bare /compact through hc")
+    return _typed_turn(self, s, recorded_address(rec), text), "hc"
 
 
 def _hold(self, s: Session, msgs, why: str):
@@ -87,7 +118,7 @@ def _mid_refresh_turn(self, rec: dict) -> bool:
 def _send(self, s: Session, rec: dict, msgs, st):
     text = self.message_text(s, msgs)
     try:
-        sent = _transmit(self, s, rec.get("starting_at"), msgs, text)
+        sent = _transmit(self, s, rec, msgs, text)
     except Refused as e:
         _hold(self, s, msgs, e.code)
         return
@@ -97,7 +128,7 @@ def _send(self, s: Session, rec: dict, msgs, st):
     record_delivery(rec, [m["id"] for m in msgs], recorded_address(rec), path)
     for m in msgs:
         self.store.mark(m["id"], "delivered")
-    slash = text.startswith("/")
+    slash = text.startswith("/") and (path != "hc" or started)
     if not started and not slash:
         self.redeliver(s, [m["id"] for m in msgs], st)
         return
