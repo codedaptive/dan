@@ -57,7 +57,7 @@ def deliver(self, s: Session, mids, st) -> None:
     rec = st.setdefault(s.key, {})
     if not _can_type(self, s, st, rec, msgs):
         return
-    transport, msgs, text, first_mail = seat_transport(self, s, rec, msgs)
+    transport, selected, text, first_mail = seat_transport(self, s, rec, msgs)
     if transport is None or not _screen_takes_text(self, s, rec):
         return
     try:
@@ -66,5 +66,5 @@ def deliver(self, s: Session, mids, st) -> None:
         _hold(self, s, msgs, e.code)
         return
     if first_mail:
-        rec["first_mail_typed"] = True
-    _record_delivery(self, s, rec, msgs, text)
+        rec["first_mail_typed"] = selected[0]["id"]
+    _record_delivery(self, s, rec, selected, text)

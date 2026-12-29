@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dan.manifest.seats import loop_seat_name
+from dan.model.mail import RUNTIME
 from dan.model.team import Session
 from dan.paths.fault_log import fault_log_path
 from dan.ports.scheduler import Transport
@@ -15,11 +16,17 @@ from .codex_seat_text import codex_seat_text
 from .codex_thread_id import codex_thread_id
 from .orc_send import orc_send
 from .prepare_point import launch_context
+from .wakes import wakes
 
 if TYPE_CHECKING:
     from .runtime import Runtime
 
 _TYPED = ("/compact", "/clear")
+
+
+def _oldest_typable(rec: dict, msgs: list) -> list:
+    """The oldest command or waking mail, alone; empty when only ride-along or no-wake mail is offered."""
+    return sorted((m for m in msgs if m["kind"] == RUNTIME or wakes(m, rec)), key=lambda m: m["id"])[:1]
 
 
 def seat_transport(rt: Runtime, s: Session, rec: dict, msgs: list) -> tuple[Transport | None, list, str, bool]:
@@ -29,7 +36,9 @@ def seat_transport(rt: Runtime, s: Session, rec: dict, msgs: list) -> tuple[Tran
     thread = codex_thread_id(rt.files, ctx, s.key)
     first_due = not thread and not rec.get("first_mail_typed")
     if first_due:
-        msgs = [min(msgs, key=lambda m: m["id"])]
+        msgs = _oldest_typable(rec, msgs)
+        if not msgs:
+            return None, msgs, "", False
     text = codex_seat_text(rt, s, rec, rt.message_text(s, msgs), ctx)
     home = rt.ports.child_env().get("HOME")
     if thread:
