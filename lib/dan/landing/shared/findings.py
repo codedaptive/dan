@@ -3,7 +3,7 @@ from contextlib import contextmanager
 
 from dan.landing.findings.store import append_findings
 from dan.landing.review.findings import FindingsLock
-from dan.landing.review.routing import security_fix_forward
+from dan.landing.review.routing import route_finding
 from dan.landing.shared.commands import SECURITY_HELD_DIR, now
 from dan.landing.shared.seat_recipient import seat_recipient
 from dan.ports.landing import LandingPorts
@@ -92,20 +92,18 @@ def raise_security_findings(team, rec, findings, states=None):
 def file_held_findings(ports: LandingPorts, team, zone, row):
     """File the zone's held security findings (hold_security_findings' <team.dir>/SECURITY_HELD_DIR/<zone>.jsonl) on
     the change `row` (its published row: change_id, commit) just published: each row is built as change_finding
-    builds one and appended to findings/<change_id>.json, then security_fix_forward is called as route_finding calls
-    it for a security finding. Under FindingsLock the held file's text
+    builds one and appended to findings/<change_id>.json, then sent on by route_finding. Under FindingsLock the held
+    file's text
     is appended to a claim file (one left by an interrupted pass keeps its lines), the held file is removed, and the
     claim file is read; the filing runs after the lock is released, since append_findings takes it again and a second
     flock in one process blocks. After each line, the claim file is rewritten under the lock with the lines still to
     go, so a pass that stops part way leaves only those for the next publish. A line that cannot be filed is one
-    stderr line and goes back into the held file, for the next publish; a raise from security_fix_forward after the
+    stderr line and goes back into the held file, for the next publish; a raise from route_finding after the
     finding is filed is one stderr line and is not held again. No held file, nothing happens; the publish has
     happened, so this never raises."""
     held = team.dir / SECURITY_HELD_DIR / f"{zone}.jsonl"
     claim = team.dir / SECURITY_HELD_DIR / f"{zone}.claim.jsonl"
-    if not ports.files.exists(held) and not ports.files.exists(
-        claim
-    ):  # before the lock: FindingsLock makes the findings folder
+    if not ports.files.exists(held) and not ports.files.exists(claim):
         return
     try:
         with FindingsLock(team, ports=ports):
@@ -117,11 +115,10 @@ def file_held_findings(ports: LandingPorts, team, zone, row):
                 if ports.files.exists(claim)
                 else []
             )
-    except Exception as e:  # the publish has happened: a damaged held or claim file is one line, never a raise
+    except Exception as e:
         ports.emit(f"held security findings of {zone} not filed: {e}", file=ports.stderr())
         return
     change, commit = row["change_id"], row["commit"]
-    m = f"codeteam-land {team.manifest}"
     for i, line in enumerate(lines):
         try:
             finding = _file_held_findings_file(ports, team, zone, change, commit, json.loads(line))
@@ -134,9 +131,7 @@ def file_held_findings(ports: LandingPorts, team, zone, row):
             continue
         _file_held_findings_done(ports, team, held, claim, lines[i + 1 :])
         try:
-            security_fix_forward(ports,
-                team, finding, f"change {change} at {commit[:12]}", f"{m} squash {zone} --fixes {finding['id']}"
-            )
+            route_finding(ports, team, finding, finding["by"])
         except Exception as e:
             ports.emit(f"{finding['id']} filed but not raised: {e}", file=ports.stderr())
     if not lines:

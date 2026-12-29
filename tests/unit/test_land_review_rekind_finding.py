@@ -7,7 +7,6 @@ from unittest.mock import Mock
 
 import dan.landing.findings.store as subject
 import pytest
-from dan.landing.review import routing
 from dan.testing.landing_jobs import isolate
 from land_review_cases import review_ports  # noqa: F401
 
@@ -26,14 +25,12 @@ def test_rekind_finding(ports, tmp_path, monkeypatch, old_kind, new_kind):
     )
     monkeypatch.setattr(ports, "now", lambda: "now")
     monkeypatch.setattr(ports, "zone_coordinator", lambda team, zone: "Coord-" + zone)
-    route = Mock()
-    monkeypatch.setattr(routing, "security_fix_forward", lambda deps, *args: route(*args))
     team = SimpleNamespace(
         dir=tmp_path,
         zones={"app": []},
         manifest="team.toml",
         notify=Mock(),
-        m={},
+        m={"assistants": [{"name": "Designer", "role": "designer"}], "seats": {"orchestrator": "Orc"}},
         c=lambda key, default: default,
     )
     args = SimpleNamespace(
@@ -67,19 +64,16 @@ def test_rekind_finding(ports, tmp_path, monkeypatch, old_kind, new_kind):
 
     (row,) = json.loads(ports.files.read_text((tmp_path / "findings" / "fullchangeid123.json")))
     assert (row["id"], row["kind"], row["state"]) == ("fullchangeid123#1", new_kind, "open")
-    if new_kind == "security":
-        route.assert_called_once_with(
-            team,
-            row,
-            "change fullchangeid123 at commit123456",
-            "codeteam-land team.toml squash app --fixes fullchangeid123#1",
-        )
-    else:
+    if old_kind == "comment":
         assert fid not in json.loads(ports.files.read_text(batch))["fixes"]
-        recipient, kind, text = team.notify.call_args.args
-        assert (recipient, kind) == ("Coord-app", "REQUEST")
-        assert "FIX-FORWARD fullchangeid123#1 |" in text
-        assert "squash app --fixes fullchangeid123#1" in text
+    notices = [call.args for call in team.notify.call_args_list]
+    designer = [text for recipient, kind, text in notices if (recipient, kind) == ("Designer", "NOTE")]
+    assert len(designer) == 1
+    assert designer[0].startswith(f"FINDING {fid} |")
+    assert all(token in designer[0] for token in (old_kind, new_kind, "app", "a.py:3", "broken"))
+    assert all(kind == "NOTE" for _, kind, _ in notices)
+    if new_kind == "security":
+        assert len([1 for recipient, kind, _ in notices if (recipient, kind) == ("Orc", "NOTE")]) == 1
 
 
 @pytest.fixture(autouse=True)

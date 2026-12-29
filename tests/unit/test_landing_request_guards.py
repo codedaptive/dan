@@ -89,18 +89,22 @@ def test_removal_holds_joined_findings_and_rolls_back_on_failure(request_case, m
     assert all(part in note for part in ("sev 2", "bin/x.py:12", "owner land", "work order w"))
 
 
-def test_publication_claims_each_held_finding_once(request_case, monkeypatch):
+def test_publication_claims_each_held_finding_once(request_case):
     team, ports = request_case
+    team.m["assistants"] = [{"name": "Designer", "role": "designer"}]
     folder = team.dir / "security-held"
     ports.files.ensure_folder(folder)
     ports.files.write_text(folder / "land.jsonl", json.dumps(FINDING) + "\n")
-    notify = Mock()
-    monkeypatch.setattr(findings, "security_fix_forward", notify)
     for _ in range(2):
         findings.file_held_findings(ports, team, "land", {"change_id": "one", "commit": "S1"})
     row, = json.loads(ports.files.read_text(team.dir / "findings/one.json"))
-    assert (row["kind"], row["where"], row["severity"], row["wos"]) == ("security", "bin/x.py:12", 2, ["w"])
-    assert notify.call_count == 1 and notify.call_args.args[2] == row
+    assert (row["id"], row["kind"], row["where"], row["severity"], row["wos"]) == (
+        "one#1", "security", "bin/x.py:12", 2, ["w"])
+    notices = team.notifications
+    assert sorted((to, kind) for to, kind, _ in notices) == [("Designer", "NOTE"), ("Orc-Dan2x", "NOTE")]
+    text = next(text for to, _, text in notices if to == "Designer")
+    assert text.startswith("FINDING one#1 |")
+    assert all(token in text for token in ("security", "land", "bin/x.py:12", "token in log"))
     assert not list(ports.files.glob(folder, "*.jsonl"))
 
 

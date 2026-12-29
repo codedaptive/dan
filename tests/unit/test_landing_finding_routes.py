@@ -14,6 +14,7 @@ from dan.testing.landing_review import review_case
 @pytest.fixture
 def case(shared_files):
     team, ports = review_case(shared_files)
+    team.m["assistants"].append({"name": "Designer", "role": "designer"})
     ports.zone_coordinator = zone_coordinator
     ports.error = Mock()
     ports.actor = "Kong"
@@ -21,10 +22,10 @@ def case(shared_files):
     return team, ports
 
 
-@pytest.mark.parametrize("kind,by,recipient", [
-    ("comment", "Kong", None), ("comment", "Nagatha", "Kong"), ("spec", "Kong", "Coordinator-app"),
+@pytest.mark.parametrize("kind,by", [
+    ("comment", "Kong"), ("comment", "Nagatha"), ("spec", "Kong"), ("spec", "Nagatha"),
 ])
-def test_batch_starts_once_and_names_both_findings(case, kind, by, recipient):
+def test_batch_starts_once_and_names_both_findings(case, kind, by):
     team, ports = case
     ids = []
     for index in (1, 2):
@@ -38,33 +39,28 @@ def test_batch_starts_once_and_names_both_findings(case, kind, by, recipient):
     [record] = ports.files.glob(team.dir / "fix-forward", "*.json")
     assert record.name == ("docs-app.json" if kind == "comment" else f"app-{ports.now()[:10]}.json")
     assert json.loads(ports.files.read_text(record))["fixes"] == ids
-    if recipient:
-        [notice] = team.notify.call_args_list
-        assert notice.args[:2] == (recipient, "REQUEST")
-        first = notice.args[2]
-    else:
-        team.notify.assert_not_called()
-        first = ports.error.call_args_list[0].args[0]
-    assert first.startswith(f"FIX-FORWARD {ids[0]}") and str(record) in first
-    assert "squash app --fixes" in first
-    last = ports.error.call_args.args[0]
-    assert ids[1] in last and str(record) in last
+    assert len(team.notify.call_args_list) == 2
+    for fid, notice in zip(ids, team.notify.call_args_list, strict=True):
+        assert notice.args[:2] == ("Designer", "NOTE")
+        text = notice.args[2]
+        assert text.startswith(f"FINDING {fid} |")
+        assert all(token in text for token in (" | zone app | ", kind, "app/a:3", "broken"))
 
 
 @pytest.mark.parametrize("where,kind,severity", [
     ("./docs/design/x.md:1", "spec", 3), ("docs/x/../design/x.md:1", "comment", 3),
     ("rules/spec.md:1", "spec", 3), ("app/x:1", "spec", 2),
 ])
-def test_individual_fix_names_the_order_and_never_batches(case, where, kind, severity):
+def test_individual_finding_notes_designer_and_never_batches(case, where, kind, severity):
     team, ports = case
     row = dict(id="feat#1", zone="app", kind=kind, severity=severity, where=where, what="broken", belongs=None,
                wo=["w"], change_id="feat", commit="tip")
     routing.route_finding(ports, team, row, "Kong")
     [notice] = team.notify.call_args_list
-    assert notice.args[:2] == ("Coordinator-app", "REQUEST")
+    assert notice.args[:2] == ("Designer", "NOTE")
     text = notice.args[2]
-    assert text.startswith("FIX-FORWARD feat#1")
-    assert "squash app --fixes feat#1" in text
+    assert text.startswith("FINDING feat#1 |")
+    assert all(token in text for token in (" | zone app | ", kind, where, "broken"))
     assert not ports.files.exists(team.dir / "fix-forward")
 
 
