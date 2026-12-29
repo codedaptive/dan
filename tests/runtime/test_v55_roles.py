@@ -161,11 +161,15 @@ def test_all_role_templates_render_without_placeholders(runtime_session, shared_
     for seat in ("orc", "designer", "backporter", "model-coordinator"):
         assert at in shared_files.read_text(t.home / f"roles/{seat}.md"), seat
     assert "refs/heads/main:refs/heads/main" in shared_files.read_text(t.home / "roles/backporter.md")
-    handoff = runtime_session.common_values(t)["handoff"]
+    values = runtime_session.common_values(t)
+    handoff = values["handoff"]
+    timing_rule = values.get("timing_rule")
+    assert timing_rule
     rendered = shared_files.glob(t.home / "roles", "*.md")
     assert rendered, str(t.home / "roles")
     for path in rendered:
         text = shared_files.read_text(path)
+        assert text.count(timing_rule) == 1, str(path)
         assert not re.findall(r"\{\{\w+\}\}", text), str(path)
         assert f"`{handoff}`" in text, str(path)
         assert "handoff file" not in text, str(path)
