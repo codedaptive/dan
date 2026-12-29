@@ -36,5 +36,5 @@ def fail_tool_fault(
         tool_fault_notice(ports, team, waiting["position"], str(fault), tool="G7 rerun")
         reason = f"{what} fail: G7 rerun tool fault: {fault}; the landing still waits for a verdict"
         members = landing_membership.landing_members(waiting)
-        record_failure(ports, team, members, "combined-tests", reason, [str(fault)])
+        record_failure(ports, team, members, "combined-tests", reason, [str(fault)], report_fault=False)
         die(ports, reason, REFUSED)

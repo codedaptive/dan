@@ -36,4 +36,5 @@ def send_back(
             + "; it lands again with its partners once they are fixed and squashed again"
         )
     team.notify(folders_coordinators.zone_coordinator(team, zone), "REQUEST", message)
-    record_failure(ports, team, [member], "combined-tests", message, failing[cid] if cid in failing else back[cid])
+    record_failure(ports, team, [member], "combined-tests", message, failing[cid] if cid in failing else back[cid],
+                   report_fault=cid == next(iter(failing), None))

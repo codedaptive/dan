@@ -176,7 +176,8 @@ def _without(
         ports.emit(
             f"not published {member['change_id']}: integration back on {position}; back to zone/{member['zone']}"
         )
-        record_failure(ports, team, [member], "publish", reason, sorted(sent))
+        record_failure(ports, team, [member], "publish", reason, sorted(sent),
+                       report_fault=cid == left[0]["change_id"])
     rest = [member for member in members if member["change_id"] not in leaving]
     if rest and landing_unapproved.reland_rest(ports, team, rest, step=step):
         return

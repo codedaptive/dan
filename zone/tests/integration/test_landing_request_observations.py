@@ -9,8 +9,8 @@ from dan.landing.folders.zone_push_command import cmd_zone_push
 from dan.landing.landing.verdict import cmd_land_verdict
 from dan.landing.positions.guard import record_positions
 from dan.landing.records.evidence import add_evidence
-from dan.landing.records.publication_reader import PublicationReader
-from dan.testing.landing_folders import exit_code, joined
+from dan.landing.publication.reader import publication_reader
+from dan.testing.landing_folders import exit_code, fault_lines, joined
 from test_land_zone_push import zone_push_case
 from test_landing_backout_record import _batch, _git
 
@@ -52,7 +52,7 @@ def test_landing_request_observation(tmp_path, monkeypatch, outcome):
     assert landed != base
     assert _git(repo, "rev-parse", "refs/heads/main") == base
     assert "published" not in json.loads(record_path.read_text())
-    reader = PublicationReader(ports.files, team.dir / "wo")
+    reader = publication_reader(ports.files, team.root)
     assert reader.observe("A", "work") is None
     if outcome == "landed":
         team.save_wo({"wo": "open", "zone": "A"})
@@ -97,6 +97,10 @@ def test_landing_request_observation(tmp_path, monkeypatch, outcome):
         assert positions["refs/heads/main"] == base
         assert positions["refs/heads/integration"] == base
         assert not approval.exists()
+        faults = fault_lines(SimpleNamespace(ports=ports))
+        assert len(faults) == 1
+        assert faults[0].tool
+        assert "A:1 broken" in faults[0].reason
         assert "published" not in record
         assert "landed_commit" not in record and "landed_at" not in record
         assert record["failure"] == {
@@ -128,6 +132,6 @@ def test_zone_push_pending_observation(zone_push_case, capsys, case):
         "state": "push-pending", "step": None, "reason": None, "commit": tip,
     }
     assert "published" not in record
-    assert PublicationReader(c.ports.files, c.team.dir / "wo").observe("app", "APP") == (
+    assert publication_reader(c.ports.files, c.team.root).observe("app", "APP") == (
         "push-pending", None, None,
     )

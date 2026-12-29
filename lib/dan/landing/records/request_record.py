@@ -3,25 +3,26 @@ from __future__ import annotations
 from pathlib import Path
 
 from dan.landing.shared.records import read_record
-from dan.ports.landing import LandingPorts
-from dan.ports.team import LandingTeam as Team
+from dan.ports.files import Files
 
 
-def request_record(ports: LandingPorts, team: Team, zone: str, wo: str) -> tuple[Path, dict] | None:
-    """The zone's joined or landed record of the request wo, with its file: live, else retired, else landed."""
-    if wo in (".", "..") or "/" in wo or "\\" in wo:
+def request_record(files: Files, wo_dir: Path, zone: str, wo: str) -> tuple[Path, dict] | None:
+    if wo in ("", ".", "..") or set(wo) & {"/", "\\", ":", "\0"}:
         return None
-    live = team.wo_file(wo)
+    live = wo_dir / f"{wo}.json"
+    missing = object()
     for path in (live, live.with_suffix(".retired.json"), live.with_suffix(".landed.json")):
         try:
-            record = read_record(ports.files, path, None)
+            if files.is_link(path):
+                return None
+            record = read_record(files, path, missing)
         except (OSError, ValueError):
+            return None
+        if record is missing:
             continue
-        if (
-            isinstance(record, dict)
-            and record.get("wo") == wo
-            and record.get("zone") == zone
-            and record.keys() & {"joined", "landed_commit"}
-        ):
-            return path, record
+        if not isinstance(record, dict) or not record.get("joined"):
+            return None
+        if (record.get("zone"), record.get("wo")) != (zone, wo):
+            return None
+        return path, record
     return None

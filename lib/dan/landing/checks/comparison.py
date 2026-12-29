@@ -165,5 +165,6 @@ def _send_back(
             f"{phrase}; it comes back to the zone with the same change ID to fix and squash again"
         )
         team.notify(coordinator, "REQUEST", reason)
-        record_failure(ports, team, [member], "combined-tests", reason, [failure_names(passing)])
+        record_failure(ports, team, [member], "combined-tests", reason, [failure_names(passing)],
+                       report_fault=member is group[0])
         ports.emit(f"failed {member['change_id']}: {failure_names(passing)} {phrase}; back to zone/{member['zone']}")
