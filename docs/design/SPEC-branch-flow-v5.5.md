@@ -1368,7 +1368,10 @@ feature cut after it lands. A set named before then finishes under §17 (Orc #19
    dependency is directional; two children that each need the other are one change and belong in one zone's request,
    or are split along an interface so that one depends on the other. Since a dependency must name a sibling already
    cut, no cycle can be cut. A child may be withdrawn: it leaves the feature, and each consumer that named it names
-   another producer or is withdrawn too.
+   another producer or is withdrawn too. Land's commands are `wo-cut <parent>` and
+   `wo-cut <child> --parent <parent> --group <zone> [--depends-on <child> ...]`. It refuses a second active child
+   in the same zone. `wo-withdraw <child> --reason <reason>` marks a cut or joined child withdrawn and leaves its
+   folder in place; its consumers continue to name it as unmet.
 2. **The cut.** A child with no producers is cut on its zone's newest commit, as any request. A consumer is cut on a
    merge of its zone's newest commit with each producer's side, and only its producers: a producer's published squash
    when it has one, else its joined zone commit, else its open folder's last commit (§17 step 3's partner side, read
@@ -1428,7 +1431,11 @@ feature cut after it lands. A set named before then finishes under §17 (Orc #19
    the affected-input key with each result and at `evaluate --order B --revision K [--revision-of NAME=K2]`, so a
    change to a non-producer leaves the child's results current (step 5). ccwko holds the records and answers; Dan does
    the cutting, ordering, joining, landing, input relevance
-   (step 5) and cleanup retries. Until the verified ccwko ships, land keeps the same records in its landing records.
+   (step 5) and cleanup retries. Until the verified ccwko ships, land keeps the feature records in the team directory's
+   `v55-features.json`. It derives unmet dependencies and parent readiness from the children, records producer
+   revisions in child tool-check and join records, and records the parent's landing after all non-withdrawn children
+   have landed. Land's `add-dependency <child> --depends-on <producer> --at <time> --actor <actor> [--evidence <text>]`
+   adds a producer without recutting; repeating an existing edge leaves it unchanged.
 
 ## 18. Generated files cross the walls with their inputs
 
