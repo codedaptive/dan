@@ -133,6 +133,42 @@ from test_dan_model_route import AIMODEL
     ),
     pytest.param({}, None, None, None, id="allowed-claude"),
     pytest.param(
+        {"harness": "agy", "argv": ["--model", "gemini-helium-high"],
+         "settings": {"model": "gemini-helium-high"}},
+        None, None, None, id="agy-launch-and-settings",
+    ),
+    pytest.param(
+        {"harness": "grok", "argv": ["--model", "xai-internal-7"], "grok_models": ["xai-internal-7"],
+         "settings": {"model": "xai-internal-7"},
+         "settings_files": [("grok.json", {"model": "xai-internal-7"})]},
+        None, None, None, id="grok-installed-launch-and-settings",
+    ),
+    pytest.param(
+        {"harness": "grok", "argv": ["--model", "xai-internal-7"], "grok_models": ["xai-internal-7"],
+         "settings_files": [("grok.json", {"model": "xai-internal-8"})]},
+        "Display-Seat: refused model xai-internal-8 from grok.json (model): model not allowed in this harness; no family matches the model",
+        "xai-internal-8", "grok.json (model)", id="grok-uninstalled-settings-file",
+    ),
+    pytest.param(
+        {"harness": "agy", "argv": ["--model", "gemini-helium-high", "--always-approve"]},
+        "Display-Seat: refused --always-approve: bypass flag refused", None, "--always-approve", id="agy-bypass",
+    ),
+    pytest.param(
+        {"harness": "grok", "argv": ["--model", "xai-internal-7", "--dangerously-skip-permissions"],
+         "grok_models": ["xai-internal-7"]},
+        "Display-Seat: refused --dangerously-skip-permissions: bypass flag refused",
+        None, "--dangerously-skip-permissions", id="grok-bypass",
+    ),
+    pytest.param(
+        {"harness": "claude", "parent": "codex", "argv": ["-p", "--model", "claude-opus-5-5"]},
+        None, None, None, id="codex-claude-print-child",
+    ),
+    pytest.param(
+        {"harness": "claude", "parent": "codex"},
+        "Display-Seat: refused -p: a Claude child of a Codex seat runs as claude -p",
+        None, "-p", id="codex-claude-child-missing-print",
+    ),
+    pytest.param(
         {"routing": AIMODEL, "argv": ["--model", "gpt-6.3-astra"]},
         None, None, None, id="allowed-gpt-routing",
     ),

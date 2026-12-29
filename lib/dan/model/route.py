@@ -3,10 +3,17 @@ from .model_family import model_family
 from .model_refused import ModelRefused
 
 
-def _family(harness, model, grok_models):
+def family_of(model: object, grok_models: list[str] | tuple[str, ...] = ()) -> str | None:
     name = model_family(model)
+    if name is None and model in grok_models:
+        return "grok"
+    return name
+
+
+def _family(harness, model, grok_models):
+    name = family_of(model, grok_models)
     if name is None:
-        return "grok" if harness == "grok" and model in grok_models else None
+        return None
     return name if harness in MODEL_FAMILIES[name]["harnesses"] else None
 
 

@@ -1,5 +1,6 @@
 # codechi:test zut
 import json
+from collections import Counter
 
 import pytest
 
@@ -24,7 +25,12 @@ from dan.model.process import Result
     ],
     "missing": [], "failed": [], "held": [], "stale": ["combined-test|ccjin-proven"],
 }, id="ineligible-example")])
-def test_evaluate_answer(answer):
+@pytest.mark.parametrize("revisions,expected_revisions", [
+    pytest.param(None, (), id="no-revisions"),
+    pytest.param({}, (), id="empty-revisions"),
+    pytest.param({"approval": "C1", "producer": "C2"}, ("approval=C1", "producer=C2"), id="producer-revisions"),
+])
+def test_evaluate_answer(answer, revisions, expected_revisions):
     clock = FakeClock()
     files = FakeFiles(clock=clock)
     proc = FakeProc(clock)
@@ -40,8 +46,8 @@ def test_evaluate_answer(answer):
     policy = {"transitions": {"integration": {"default": ["zone-test"]}}}
     results = [{"id": "zt-2", "name": "zone-test", "outcome": "pass"}]
     evaluated = Ccwko(proc, files, "ccwko").evaluate(
-        "integration", "develop-1.0", "r2", "lib", policy, results, revisions={"approval": "C1"},
-        order="wo-promo", store="private-store")
+        "integration", "develop-1.0", "r2", "lib", policy, results,
+        order="wo-promo", store="private-store", **({} if revisions is None else {"revisions": revisions}))
     assert evaluated.eligible is False
     assert evaluated.state == "closed"
     assert evaluated.requirements == ("zone-test", "combined-test|ccjin-proven")
@@ -59,9 +65,10 @@ def test_evaluate_answer(answer):
     assert argv[:2] == ("ccwko", "evaluate")
     assert all(pair in list(zip(argv, argv[1:])) for pair in [
         ("--transition", "integration"), ("--parent", "develop-1.0"), ("--revision", "r2"),
-        ("--revision-of", "approval=C1"), ("--scope", "lib"), ("--order", "wo-promo"),
+        ("--scope", "lib"), ("--order", "wo-promo"),
         ("--store", "private-store"),
     ])
+    assert tuple(argv[i + 1] for i, word in enumerate(argv) if word == "--revision-of") == expected_revisions
     assert "--json" in argv
     assert written_policy == {"transitions": {"integration": {"default": ["zone-test"]}}}
     assert written_results == [{"id": "zt-2", "name": "zone-test", "outcome": "pass"}]
@@ -90,18 +97,21 @@ def test_evaluate_fault(code, stdout, outcome):
     assert error.value.outcome == outcome
 
 
-@pytest.mark.parametrize("code,stdout,outcome", [
-    pytest.param(0, b'{"ok":true}', None, id="record-superseding-result"),
-    pytest.param(3, b'{"ok":false,"rule":"evidence-missing"}', "evidence-missing", id="evidence-missing"),
-    pytest.param(3, b'{"ok":false,"rule":"bad-time"}', "bad-time", id="bad-time"),
-    pytest.param(3, b'{"ok":false,"rule":"bad-id"}', "bad-id", id="bad-id"),
-    pytest.param(3, b'{"ok":false,"rule":"bad-outcome"}', "bad-outcome", id="bad-outcome"),
-    pytest.param(3, b'{"ok":false,"rule":"result-exists"}', "result-exists", id="result-exists"),
-    pytest.param(3, b'{"ok":false,"rule":"supersedes-unknown"}', "supersedes-unknown", id="supersedes-unknown"),
-    pytest.param(4, b'{"ok":false}', "exit 4", id="unknown-order"),
-    pytest.param(5, b'{"ok":false}', "exit 5", id="missing-store"),
+@pytest.mark.parametrize("code,stdout,outcome,revisions,expected_revisions", [
+    pytest.param(0, b'{"ok":true}', None, None, (), id="record-superseding-result"),
+    pytest.param(0, b'{"ok":true}', None, {}, (), id="empty-revisions"),
+    pytest.param(0, b'{"ok":true}', None, {"approval": "C1", "producer": "C2"},
+                 ("approval=C1", "producer=C2"), id="producer-revisions"),
+    pytest.param(3, b'{"ok":false,"rule":"evidence-missing"}', "evidence-missing", None, (), id="evidence-missing"),
+    pytest.param(3, b'{"ok":false,"rule":"bad-time"}', "bad-time", None, (), id="bad-time"),
+    pytest.param(3, b'{"ok":false,"rule":"bad-id"}', "bad-id", None, (), id="bad-id"),
+    pytest.param(3, b'{"ok":false,"rule":"bad-outcome"}', "bad-outcome", None, (), id="bad-outcome"),
+    pytest.param(3, b'{"ok":false,"rule":"result-exists"}', "result-exists", None, (), id="result-exists"),
+    pytest.param(3, b'{"ok":false,"rule":"supersedes-unknown"}', "supersedes-unknown", None, (), id="supersedes-unknown"),
+    pytest.param(4, b'{"ok":false}', "exit 4", None, (), id="unknown-order"),
+    pytest.param(5, b'{"ok":false}', "exit 5", None, (), id="missing-store"),
 ])
-def test_record_result(code, stdout, outcome):
+def test_record_result(code, stdout, outcome, revisions, expected_revisions):
     clock = FakeClock()
     files = FakeFiles(clock=clock)
     proc = FakeProc(clock)
@@ -115,11 +125,12 @@ def test_record_result(code, stdout, outcome):
     policy = Ccwko(proc, files, "ccwko")
     result = PolicyResult("z2", "zone-test", "pass", "r2", "lib", "2026-12-26T10:00:00Z", "dan",
                           ("first", "second"), "z1")
+    kwargs = {"store": "private-store", **({} if revisions is None else {"revisions": revisions})}
     if outcome is None:
-        assert policy.record_result("wo-promo", result, store="private-store") is None
+        assert policy.record_result("wo-promo", result, **kwargs) is None
     else:
         with pytest.raises(PolicyFault) as error:
-            policy.record_result("wo-promo", result, store="private-store")
+            policy.record_result("wo-promo", result, **kwargs)
         assert error.value.outcome == outcome
     assert len(calls) == 1
     argv = calls[0]
@@ -131,4 +142,109 @@ def test_record_result(code, stdout, outcome):
         ("--store", "private-store"),
     ])
     assert argv.count("--evidence") == 2
+    assert tuple(argv[i + 1] for i, word in enumerate(argv) if word == "--revision-of") == expected_revisions
     assert "--json" in argv
+
+
+def _argv_probe(answer, code=0):
+    clock = FakeClock()
+    proc = FakeProc(clock)
+    captured = []
+
+    def run(invocation):
+        captured.append(invocation.argv)
+        return 0, Result(code, json.dumps(answer).encode())
+
+    proc.programs["ccwko"] = run
+    return Ccwko(proc, FakeFiles(clock=clock), "ccwko"), captured
+
+
+def _assert_argv(captured, verb, order, options, switches=("--json",)):
+    assert len(captured) == 1
+    argv = list(captured[0])
+    assert argv.pop(0) == "ccwko"
+    assert argv.pop(0) == verb
+    if order is not None:
+        assert argv.pop(0) == order
+    for switch in switches:
+        assert argv.count(switch) == 1
+        argv.remove(switch)
+    assert Counter(zip(argv[::2], argv[1::2], strict=True)) == Counter(options)
+
+
+@pytest.mark.parametrize("parent,dependencies,evidence", [
+    pytest.param("parent", ("producer-a", "producer-b"), ("e1", "e2"), id="repeated-flags"),
+    pytest.param(None, (), (), id="ordinary-cut"),
+])
+def test_cut_argv(parent, dependencies, evidence):
+    policy, captured = _argv_probe({"ok": True, "record": {"id": "child", "state": "cut"}})
+    policy.cut("child", store="/store", group="lib", goal="goal", done_when="done",
+               at="2026-12-26T09:00:00Z", actor="dan", parent=parent, depends_on=dependencies, evidence=evidence)
+    options = [("--store", "/store"), ("--group", "lib"), ("--goal", "goal"), ("--done-when", "done"),
+               ("--at", "2026-12-26T09:00:00Z"), ("--actor", "dan")]
+    options += [("--parent", parent)] if parent else []
+    options += [("--depends-on", item) for item in dependencies]
+    options += [("--evidence", item) for item in evidence]
+    _assert_argv(captured, "cut", "child", options)
+
+
+@pytest.mark.parametrize("code,answer,outcome,raw", [
+    pytest.param(3, {"ok": False, "rule": "id-clash"}, "id-clash", "id-clash", id="id-clash"),
+    pytest.param(4, {"ok": False, "error": "not-found"}, "not-found", "not-found", id="not-found"),
+])
+def test_cut_refusal(code, answer, outcome, raw):
+    policy, _ = _argv_probe(answer, code)
+    with pytest.raises(PolicyFault) as error:
+        policy.cut("child", store="/store", group="lib", goal="goal", done_when="done",
+                   at="2026-12-26T09:00:00Z", actor="dan", parent="parent")
+    assert error.value.outcome == outcome
+    assert raw in error.value.detail
+
+
+def test_feature_argv():
+    policy, captured = _argv_probe({"ok": True, "parent": "parent", "children": [], "parent_ready": False})
+    policy.feature("parent", store="/store")
+    _assert_argv(captured, "feature", "parent", [("--store", "/store")])
+
+
+@pytest.mark.parametrize("evidence,code,answer", [
+    pytest.param(("e1", "e2"), 0, {"ok": True, "record": {"id": "consumer", "state": "cut"}}, id="added"),
+    pytest.param((), 3, {"ok": False, "rule": "transition-not-allowed"}, id="terminal-refused"),
+])
+def test_add_dependency_argv(evidence, code, answer):
+    policy, captured = _argv_probe(answer, code)
+    args = dict(store="/store", at="2026-12-26T09:00:00Z", actor="dan", evidence=evidence)
+    if code:
+        with pytest.raises(PolicyFault) as error:
+            policy.add_dependency("consumer", "producer", **args)
+        assert error.value.outcome == "transition-not-allowed"
+    else:
+        policy.add_dependency("consumer", "producer", **args)
+    _assert_argv(captured, "add-dependency", "consumer", [
+        ("--store", "/store"), ("--depends-on", "producer"), ("--at", "2026-12-26T09:00:00Z"),
+        ("--actor", "dan"), *(("--evidence", item) for item in evidence)])
+
+
+@pytest.mark.parametrize("removal,options,switches", [
+    pytest.param({"clean_failed": "busy"}, [("--clean-failed", "busy")], ("--json",), id="failed-cleanup"),
+    pytest.param({"removed": True}, [], ("--json", "--removed"), id="removed"),
+    pytest.param({"kept": ("one", "two")}, [("--kept", "one"), ("--kept", "two")], ("--json",), id="kept"),
+])
+def test_close_argv(removal, options, switches):
+    policy, captured = _argv_probe({"ok": True, "record": {"id": "child", "state": "closed"}})
+    policy.close("child", store="/store", at="2026-12-26T09:00:00Z", actor="dan", evidence=("e1", "e2"), **removal)
+    _assert_argv(captured, "close", "child", [("--store", "/store"), ("--at", "2026-12-26T09:00:00Z"),
+                 ("--actor", "dan"), ("--evidence", "e1"), ("--evidence", "e2"), *options], switches)
+
+
+def test_cleanup_pending_argv():
+    policy, captured = _argv_probe({"ok": True, "pending": []})
+    policy.cleanup_pending(store="/store")
+    _assert_argv(captured, "cleanup-pending", None, [("--store", "/store")])
+
+
+def test_cleanup_resolved_argv():
+    policy, captured = _argv_probe({"ok": True, "record": {"id": "child", "state": "closed"}})
+    policy.cleanup_resolved("child", store="/store", at="2026-12-26T09:00:00Z", actor="dan", evidence=("e1", "e2"))
+    _assert_argv(captured, "cleanup-resolved", "child", [("--store", "/store"), ("--at", "2026-12-26T09:00:00Z"),
+                 ("--actor", "dan"), ("--evidence", "e1"), ("--evidence", "e2")])

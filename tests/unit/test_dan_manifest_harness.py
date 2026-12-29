@@ -5,7 +5,7 @@ import pytest
 
 from dan.manifest.harness_of import harness_of
 from dan.manifest.install_record_write import install_record_write
-from dan.team.install import install_record
+from dan.manifest.install_record import install_record
 
 
 @pytest.mark.parametrize("manifest,seat,expected", [

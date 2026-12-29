@@ -1,4 +1,5 @@
 # codechi:test rit
+import json
 from pathlib import Path
 
 import pytest
@@ -7,8 +8,9 @@ from dan.model.policy_fault import PolicyFault
 from dan.model.policy_result import PolicyResult
 
 
-def test_evaluate(promotion_policy, promotion_case):
-    policy, store, lifecycle = promotion_policy
+def test_evaluate(promotion_policy, promotion_case, tmp_path):
+    policy, lifecycle = promotion_policy
+    store = str(tmp_path / "store")
     case = promotion_case
     if lifecycle is None and not any(step["operation"] in ("result", "evaluate") for step in case["request"]):
         pytest.skip("lifecycle-only fixture has no promotion operation")
@@ -18,12 +20,26 @@ def test_evaluate(promotion_policy, promotion_case):
             result = PolicyResult(step["result_id"], step["name"], step["outcome"], step["revision"], step["scope"],
                                   step["at"], step["actor"], tuple(step["evidence"]), step.get("supersedes"))
             result_store = str(Path(store) / "missing") if step.get("missing_store") else store
+            kwargs = {"store": result_store}
+            if "revision_of" in step:
+                kwargs["revisions"] = step["revision_of"]
             if "rule" in expected:
                 with pytest.raises(PolicyFault) as error:
-                    policy.record_result(step["id"], result, store=result_store)
+                    policy.record_result(step["id"], result, **kwargs)
                 assert error.value.outcome == expected["rule"]
             else:
-                assert policy.record_result(step["id"], result, store=result_store) is None
+                try:
+                    assert policy.record_result(step["id"], result, **kwargs) is None
+                except PolicyFault as error:
+                    if lifecycle is not None and step.get("revision_of") and error.outcome == "usage":
+                        try:
+                            refusal = json.loads(error.detail.splitlines()[0])
+                        except (ValueError, IndexError):
+                            raise error
+                        if refusal == {"error": "usage", "ok": False,
+                                       "reason": "this command does not take --revision-of"}:
+                            pytest.skip("ccwko result does not take --revision-of")
+                    raise
                 if lifecycle is not None:
                     lifecycle(step, expected)
             continue
@@ -51,3 +67,117 @@ def test_evaluate(promotion_policy, promotion_case):
         assert result.held == tuple(answer["held"])
         assert result.stale == tuple(answer["stale"])
         assert result.reasons == tuple(tuple(item["alternatives"]) for item in answer["requirements"])
+
+
+@pytest.mark.parametrize("promotion_case", ["empty", "unmet", "producer-closed", "closed", "withdrawn",
+                                            "closed-and-withdrawn", "only-withdrawn"], indirect=True)
+def test_feature(promotion_policy, promotion_case, tmp_path):
+    from dan.model.feature import Feature
+    from dan.model.feature_child import FeatureChild
+
+    policy, _ = promotion_policy
+    name, _, children, ready = promotion_case
+    answer = policy.feature(f"parent-{name}", store=tmp_path / "store")
+    assert isinstance(answer, Feature)
+    assert answer.parent == f"parent-{name}"
+    assert answer.parent_ready is ready
+    assert answer.children == tuple(FeatureChild(
+        id=child["id"], group=child["group"], state=child["state"],
+        dependencies=tuple(child["dependencies"]), unmet_dependencies=tuple(child["unmet_dependencies"]),
+        cleanup_pending=child["cleanup_pending"]) for child in children)
+
+
+@pytest.mark.parametrize("promotion_case", ["cut-new", "cut-duplicate", "cut-case-clash"], indirect=True)
+def test_cut(promotion_policy, promotion_case, tmp_path):
+    policy, _ = promotion_policy
+    case = promotion_case
+    store = tmp_path / "store"
+    step = case["request"][0]
+    rule = case["expected"][0].get("rule")
+    args = dict(store=store, parent=step["parent"], group=step["group"], goal=step["goal"],
+                done_when=step["done_when"], depends_on=tuple(step["depends_on"]),
+                at=step["at"], actor=step["actor"], evidence=tuple(step["evidence"]))
+    if rule:
+        with pytest.raises(PolicyFault) as error:
+            policy.cut(step["id"], **args)
+        assert error.value.outcome == rule
+        return
+    record = policy.cut(step["id"], **args)
+    assert record["id"] == step["id"] and record["state"] == "cut"
+    feature = policy.feature(step["parent"], store=store)
+    assert tuple(child.id for child in feature.children) == (step["depends_on"][0], step["id"])
+    assert feature.children[1].dependencies == (step["depends_on"][0],)
+    assert feature.children[1].unmet_dependencies == (step["depends_on"][0],)
+
+
+@pytest.mark.parametrize("promotion_case", ["edge-cut-new", "edge-closed-repeat", "edge-withdrawn-repeat",
+                                            "edge-closed-new", "edge-withdrawn-new"], indirect=True)
+def test_add_dependency(promotion_policy, promotion_case, tmp_path):
+    policy, snapshot = promotion_policy
+    case = promotion_case
+    store = tmp_path / "store"
+    step = case["request"][0]
+    rule = case["expected"][0].get("rule")
+    args = dict(store=store, at=step["at"], actor=step["actor"], evidence=tuple(step["evidence"]))
+    before = snapshot()
+    if rule:
+        with pytest.raises(PolicyFault) as error:
+            policy.add_dependency(step["id"], step["depends_on"], **args)
+        assert error.value.outcome == "transition-not-allowed"
+        return
+    record = policy.add_dependency(step["id"], step["depends_on"], **args)
+    assert record["state"] == case["seed"][-1][0]
+    assert "seed-evidence" in json.dumps(record["history"])
+    if case["name"].endswith("repeat") and before is not None:
+        assert before == snapshot()
+    before = snapshot()
+    assert policy.add_dependency(step["id"], step["depends_on"], **args) == record
+    if before is not None:
+        assert before == snapshot()
+    feature = policy.feature(f"parent-{case['name']}", store=store)
+    child = next(child for child in feature.children if child.id == step["id"])
+    assert child.dependencies == (step["depends_on"],)
+    assert child.unmet_dependencies == (step["depends_on"],)
+    assert child.state == case["seed"][-1][0]
+
+
+@pytest.mark.parametrize("promotion_case", ["close-failure", "close-removed"], indirect=True)
+def test_close(promotion_policy, promotion_case, tmp_path):
+    policy, _ = promotion_policy
+    case = promotion_case
+    store = tmp_path / "store"
+    step = case["request"][0]
+    record = policy.close(step["id"], store=store, clean_failed=step.get("clean_failed"),
+                          removed=step.get("removal") == "removed", at=step["at"],
+                          actor=step["actor"], evidence=tuple(step["evidence"]))
+    assert record["state"] == "closed"
+    if case["name"] == "close-failure":
+        feature = policy.feature(f"parent-{case['name']}", store=store)
+        assert feature.children[0].cleanup_pending is True
+
+
+@pytest.mark.parametrize("promotion_case", ["pending-cleanup"], indirect=True)
+def test_cleanup_pending(promotion_policy, promotion_case, tmp_path):
+    from dan.model.pending_cleanup import PendingCleanup
+
+    policy, _ = promotion_policy
+    store = tmp_path / "store"
+    step = promotion_case["request"][0]
+    policy.close(step["id"], store=store, clean_failed="busy", at=step["at"],
+                 actor=step["actor"], evidence=tuple(step["evidence"]))
+    assert policy.cleanup_pending(store=store) == (PendingCleanup(id=step["id"], group="lib", error="busy"),)
+
+
+@pytest.mark.parametrize("promotion_case", ["resolve-cleanup"], indirect=True)
+def test_cleanup_resolved(promotion_policy, promotion_case, tmp_path):
+    policy, _ = promotion_policy
+    store = tmp_path / "store"
+    close, _, resolved, _, _ = promotion_case["request"]
+    policy.close(close["id"], store=store, clean_failed="busy", at=close["at"],
+                 actor=close["actor"], evidence=tuple(close["evidence"]))
+    assert len(policy.cleanup_pending(store=store)) == 1
+    args = dict(store=store, at=resolved["at"], actor=resolved["actor"], evidence=tuple(resolved["evidence"]))
+    record = policy.cleanup_resolved(resolved["id"], **args)
+    assert record["state"] == "closed"
+    assert policy.cleanup_pending(store=store) == ()
+    assert policy.cleanup_resolved(resolved["id"], **args) == record

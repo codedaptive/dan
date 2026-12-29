@@ -10,7 +10,10 @@ import pytest
 from dan.adapters.ccwko import Ccwko
 from dan.adapters.files import LocalFiles
 from dan.adapters.proc import ProcAdapter
+from dan.contracts.program.promotion_support import ACTION_CASES, FEATURE_CASES, _feature_fixture
 from dan.fakes.promotion import FakePolicy
+from dan.fakes.promotion_cases import promotion_cases
+from dan.paths.local_binary import local_binary
 
 
 _folder = os.environ.get("CCWKO_FIXTURES")
@@ -67,27 +70,137 @@ if _closed is not None:
         })
 
 
-@pytest.fixture(params=_fixtures or [None], ids=lambda case: case["name"] if case else "no-fixtures")
-def promotion_case(request):
-    if request.param is None:
-        pytest.skip("no fixtures: CCWKO_FIXTURES does not name a folder with promotion fixtures")
-    return copy.deepcopy(request.param)
+_revisions = {"zone-test": "r1", "producer": "producer-r1"}
+_revision_cut = {"operation": "cut", "id": "wo-revision", "group": "lib", "goal": "fixture",
+                 "done_when": "done", "at": "2026-12-26T09:00:00Z", "actor": "dan"}
+_revision_result = {"operation": "result", "id": "wo-revision", "result_id": "z-revision", "name": "zone-test",
+                    "outcome": "pass", "revision": "r1", "scope": "lib", "at": "2026-12-26T10:00:00Z",
+                    "actor": "dan", "evidence": ["proof"], "revision_of": _revisions}
+_revision_evaluate = {"operation": "evaluate", "transition": "zone", "parent": "develop-1.0", "revision": "r1",
+                      "scope": "lib", "order": "wo-revision", "revision_of": _revisions}
+_on_revision_cut = {"state": "cut", "history_entries": 1}
+_fixtures.extend([
+    {"name": "dan_producer_revisions_record_and_evaluate",
+     "policy": {"transitions": {"zone": {"default": ["zone-test"]}}}, "results": [],
+     "request": [_revision_cut, _revision_result, _revision_evaluate],
+     "expected": [_on_revision_cut, _on_revision_cut, _zone_answer("r1", "pass", "z-revision")]},
+    {"name": "dan_producer_revisions_evaluate_inline",
+     "policy": {"transitions": {"zone": {"default": ["zone-test"]}}},
+     "results": [{"id": "z-inline", "name": "zone-test", "outcome": "pass", "revision": "r1",
+                  "scope": "lib", "at": "2026-12-26T10:00:00Z", "actor": "dan", "evidence": ["proof"]}],
+     "request": [_revision_cut, _revision_evaluate],
+     "expected": [_on_revision_cut, _zone_answer("r1", "pass", "z-inline")]},
+])
+
+
+def _command(binary, *args):
+    return subprocess.run([binary, *args], capture_output=True, text=True, check=False)
+
+
+def _require(binary, verb):
+    result = _command(binary, verb)
+    output = (result.stdout + result.stderr).lower()
+    if result.returncode and any(word in output for word in (
+        "unknown command", "unrecognized command", "unrecognized subcommand", "unknown subcommand", "no such command"
+    )):
+        pytest.skip(f"ccwko lacks {verb}")
+
+
+def seed_feature(policy, case, store, *, requires_feature=True):
+    if isinstance(policy, FakePolicy):
+        return
+    name, children, _, _ = case
+    binary = policy.binary
+    if requires_feature:
+        _require(binary, "feature")
+    _require(binary, "cut")
+    for state, _, _ in children:
+        for verb in ({"pushed": ("join", "zone-test-pass", "push-verified"),
+                      "closed": ("join", "zone-test-pass", "push-verified", "close"),
+                      "withdrawn": ("withdraw",)}.get(state, ())):
+            _require(binary, verb)
+    def execute(*args, at="2026-12-26T09:00:00Z"):
+        result = _command(binary, *args, "--store", str(store), "--at", at, "--actor", "dan", "--json")
+        output = (result.stdout + result.stderr).lower()
+        if "--parent" in args and result.returncode and any(word in output for word in (
+            "unknown flag", "unknown option", "unrecognized flag", "unrecognized option", "flag provided but not defined",
+            "this command does not take --parent"
+        )) and "parent" in output:
+            pytest.skip("ccwko cut lacks --parent")
+        assert result.returncode == 0, (args, result.stdout, result.stderr)
+
+    parent = f"parent-{name}"
+    execute("cut", parent, "--group", "lib", "--goal", "fixture", "--done-when", "done")
+    for state, child, dependencies in sorted(children, key=lambda row: len(row[2])):
+        args = ["cut", child, "--parent", parent, "--group", "lib", "--goal", "fixture", "--done-when", "done",
+                "--evidence", "seed-evidence"]
+        for dependency in dependencies:
+            args.extend(("--depends-on", dependency))
+        execute(*args)
+    for state, child, _ in children:
+        if state == "withdrawn":
+            execute("withdraw", child, "--reason", "fixture", at="2026-12-26T09:01:00Z")
+        if state in ("pushed", "closed"):
+            execute("join", child, "--revision", "r1", at="2026-12-26T09:01:00Z")
+            execute("zone-test-pass", child, "--revision", "r1", "--outcome", "passed", at="2026-12-26T09:02:00Z")
+            execute("push-verified", child, "--pushed", "r1", "--remote", "r1", at="2026-12-26T09:03:00Z")
+            if state == "closed":
+                execute("close", child, "--removed", at="2026-12-26T09:04:00Z")
+
+
+def seed_action(policy, case, store, *verbs):
+    if not isinstance(policy, FakePolicy):
+        for verb in verbs:
+            _require(policy.binary, verb)
+    seed_feature(policy, (case["name"], case["seed"], [], False), store,
+                 requires_feature="feature" in verbs)
 
 
 @pytest.fixture(params=["ccwko", "fake"])
 def promotion_policy(request, promotion_case, tmp_path):
-    store = str(tmp_path / "store")
+    case = promotion_case
+    if isinstance(case, tuple):
+        fixture = _feature_fixture(case)
+    else:
+        fixture = case
     if request.param == "fake":
-        return FakePolicy(_fixtures), store, None
-    binary = shutil.which("ccwko")
-    if binary is None:
-        pytest.skip("ccwko not on PATH")
+        policy = FakePolicy([fixture] if isinstance(case, tuple) or "seed" in case else _fixtures)
+    else:
+        binary = os.environ.get("CCWKO_BINARY", local_binary(os.path.expanduser, os.path.exists, "ccwko"))
+        available = (os.path.isfile(binary) and os.access(binary, os.X_OK)) if os.path.isabs(binary) else shutil.which(binary)
+        if not available:
+            if "CCWKO_BINARY" in os.environ:
+                pytest.fail(f"CCWKO_BINARY is not executable: {binary}")
+            pytest.skip("ccwko not installed")
+        policy = Ccwko(ProcAdapter(), LocalFiles(), binary)
+    store = tmp_path / "store"
+    if isinstance(case, tuple):
+        seed_feature(policy, case, store)
+    elif "seed" in case:
+        name = request.node.originalname
+        verbs = {"test_cut": ("feature",) if not case["expected"][0].get("rule") else (),
+                 "test_add_dependency": ("add-dependency",) +
+                 (() if case["expected"][0].get("rule") else ("feature",)),
+                 "test_close": ("close",) + (("feature",) if case["name"] == "close-failure" else ()),
+                 "test_cleanup_pending": ("close", "cleanup-pending"),
+                 "test_cleanup_resolved": ("close", "cleanup-pending", "cleanup-resolved")}[name]
+        seed_action(policy, case, store, *verbs)
+
+    def snapshot():
+        if request.param == "fake":
+            return None
+        return {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in store.rglob("*") if path.is_file()}
+
+    if isinstance(case, tuple) or "seed" in case:
+        return policy, snapshot
+    if request.param == "fake":
+        return policy, None
     probe = subprocess.run([binary, "result"], capture_output=True, text=True, check=False)
     if "unknown command" in (probe.stdout + probe.stderr).lower():
-        pytest.skip("ccwko on PATH has no result command")
+        pytest.skip("ccwko has no result command")
 
     def ccwko(*words):
-        completed = subprocess.run([binary, *words, "--store", store, "--json"],
+        completed = subprocess.run([binary, *words, "--store", str(store), "--json"],
                                    capture_output=True, text=True, check=False)
         assert completed.returncode == 0, completed.stdout + completed.stderr
         answer = json.loads(completed.stdout)
@@ -96,17 +209,36 @@ def promotion_policy(request, promotion_case, tmp_path):
 
     def lifecycle(step, expected):
         if step["operation"] != "result":
-            words = [step["operation"], step["id"]]
+            words = [step["operation"]]
+            if "id" in step:
+                words.append(step["id"])
+            if step["operation"] == "feature":
+                words.append(step["parent"])
             for key, value in step.items():
+                if key == "parent" and step["operation"] == "feature":
+                    continue
                 if key == "removal":
                     words.extend(["--removed"] if value == "removed" else ["--kept", str(value)])
                 elif key not in ("operation", "id"):
-                    words.extend(["--" + key.replace("_", "-"), str(value)])
+                    for item in value if isinstance(value, list) else [value]:
+                        words.extend(["--" + key.replace("_", "-"), str(item)])
             ccwko(*words)
+            if step["operation"] in ("feature", "cleanup-pending"):
+                return
         record = ccwko("show", step["id"])["record"]
         assert record["state"] == expected["state"]
         assert len(record["history"]) == expected["history_entries"]
         if "removal" in expected:
             assert record["history"][-1]["event"]["step"]["close"]["removal"] == expected["removal"]
 
-    return Ccwko(ProcAdapter(), LocalFiles(), binary), store, lifecycle
+    return policy, lifecycle
+
+
+@pytest.fixture(params=_fixtures or [None], ids=lambda case: case["name"] if case else "no-fixtures")
+def promotion_case(request):
+    if request.param is None:
+        pytest.skip("no fixtures: CCWKO_FIXTURES does not name a folder with promotion fixtures")
+    if isinstance(request.param, str):
+        return next(case for case in (*FEATURE_CASES, *ACTION_CASES)
+                    if (case[0] if isinstance(case, tuple) else case["name"]) == request.param)
+    return copy.deepcopy(request.param)

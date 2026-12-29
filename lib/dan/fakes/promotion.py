@@ -2,6 +2,9 @@ import json
 from collections.abc import Iterable, Mapping, Sequence
 
 from dan.fakes.promotion_cases import promotion_cases
+from dan.model.feature import Feature
+from dan.model.files import FilePath
+from dan.model.pending_cleanup import PendingCleanup
 from dan.model.policy_fault import PolicyFault
 from dan.model.policy_result import PolicyResult
 from dan.model.promotion import Evaluation
@@ -23,11 +26,21 @@ def _case_key(case):
                            case["results"], case["revisions"], case["order"], case["stored"])
 
 
+def _call_key(call: Mapping) -> str:
+    return json.dumps({name: value for name, value in call.items() if value not in (None, False, [], ())},
+                      sort_keys=True)
+
+
 class FakePolicy:
     def __init__(self, fixtures: Iterable[dict]) -> None:
+        fixtures = list(fixtures)
         self._table = {_case_key(case): case["expected"]
                        for fixture in fixtures for case in promotion_cases(fixture)}
         self._stored: dict[tuple[str | None, str | None], list[dict]] = {}
+        self._calls: dict[str, list[dict]] = {}
+        for fixture in fixtures:
+            for case in promotion_cases(fixture, lifecycle=True):
+                self._calls.setdefault(_call_key(case["call"]), []).append(case["expected"])
 
     def evaluate(self, transition: str, parent: str, revision: str, scope: str,
                  policy: Mapping, results: Sequence[Mapping], *,
@@ -37,9 +50,10 @@ class FakePolicy:
                               self._stored.get((store, order), []))
         return Evaluation.from_answer(self._expected(key)["answer"])
 
-    def record_result(self, order: str, result: PolicyResult, *, store: str | None = None) -> None:
+    def record_result(self, order: str, result: PolicyResult, *, store: str | None = None,
+                      revisions: Mapping[str, str] | None = None) -> None:
         stored = self._stored.setdefault((store, order), [])
-        entry = result.to_json()
+        entry = {**result.to_json(), "revisions": dict(revisions or {})}
         self._expected(_result_key(order, entry, stored))
         stored.append(entry)
 
@@ -49,4 +63,40 @@ class FakePolicy:
             raise PolicyFault("no-fixture")
         if "rule" in expected:
             raise PolicyFault(expected["rule"], expected.get("reason_contains", ""))
+        return expected
+
+    def cut(self, child: str, *, store: FilePath, group: str, goal: str, done_when: str, at: str, actor: str,
+            parent: str | None = None, depends_on: Sequence[str] = (),
+            evidence: Sequence[str] = ()) -> dict:
+        return self._replay("cut", id=child, parent=parent, group=group, goal=goal, done_when=done_when,
+                            depends_on=depends_on, at=at, actor=actor, evidence=evidence)["record"]
+
+    def feature(self, parent: str, *, store: FilePath) -> Feature:
+        return Feature.from_answer(self._replay("feature", parent=parent)["answer"])
+
+    def add_dependency(self, child: str, producer: str, *, store: FilePath, at: str, actor: str,
+                       evidence: Sequence[str] = ()) -> dict:
+        return self._replay("add-dependency", id=child, depends_on=producer, at=at, actor=actor,
+                            evidence=evidence)["record"]
+
+    def close(self, child: str, *, store: FilePath, at: str, actor: str, evidence: Sequence[str] = (),
+              clean_failed: str | None = None, removed: bool = False, kept: Sequence[str] = ()) -> dict:
+        return self._replay("close", id=child, at=at, actor=actor, evidence=evidence,
+                            clean_failed=clean_failed, removed=removed, kept=kept)["record"]
+
+    def cleanup_pending(self, *, store: FilePath) -> tuple[PendingCleanup, ...]:
+        return PendingCleanup.from_answer(self._replay("cleanup-pending")["answer"])
+
+    def cleanup_resolved(self, child: str, *, store: FilePath, at: str, actor: str,
+                         evidence: Sequence[str] = ()) -> dict:
+        return self._replay("cleanup-resolved", id=child, at=at, actor=actor, evidence=evidence)["record"]
+
+    def _replay(self, operation: str, **arguments: object) -> dict:
+        answers = self._calls.get(_call_key({"operation": operation, **arguments}))
+        if answers is None:
+            raise PolicyFault("no-fixture")
+        expected = answers.pop(0) if len(answers) > 1 else answers[0]
+        code = expected.get("rule") or expected.get("error")
+        if code:
+            raise PolicyFault(code, expected.get("reason_contains", ""))
         return expected

@@ -4,6 +4,9 @@ from pathlib import Path
 from typing import TypeVar
 
 from dan.model.errors import ProcessError
+from dan.model.feature import Feature
+from dan.model.files import FilePath
+from dan.model.pending_cleanup import PendingCleanup
 from dan.model.policy_fault import PolicyFault
 from dan.model.policy_result import PolicyResult
 from dan.model.process import Result
@@ -14,21 +17,35 @@ from dan.ports.proc import Proc
 _T = TypeVar("_T")
 
 
-def _answer(result: Result) -> dict:
+def _answer(result: Result, exit_only: tuple[int, ...]) -> dict:
     try:
         answer = json.loads(result.stdout)
     except ValueError:
         answer = None
-    if result.returncode in (4, 5) or result.returncode and not isinstance(answer, dict):
-        raise PolicyFault(f"exit {result.returncode}")
-    if not isinstance(answer, dict):
+    exit_fault = f"exit {result.returncode}" if result.returncode else None
+    if result.returncode in exit_only or not isinstance(answer, dict):
+        raise PolicyFault(exit_fault or "unreadable-json")
+    if exit_fault is None and answer.get("ok") is True:
+        return answer
+    for code in (answer.get("rule"), answer.get("error")):
+        if isinstance(code, str) and code.strip():
+            raise PolicyFault(code)
+    raise PolicyFault(exit_fault or "ok-false")
+
+
+def _record(answer: dict) -> dict:
+    record = answer.get("record")
+    if not isinstance(record, dict):
         raise PolicyFault("unreadable-json")
-    if result.returncode or answer.get("ok") is not True:
-        rule = answer.get("rule")
-        if isinstance(rule, str) and rule.strip():
-            raise PolicyFault(rule)
-        raise PolicyFault(f"exit {result.returncode}" if result.returncode else "ok-false")
-    return answer
+    return record
+
+
+def _repeated(flag: str, values: Sequence[str]) -> list[str]:
+    return [word for value in values for word in (flag, value)]
+
+
+def _revision_words(revisions: Mapping[str, str] | None) -> list[str]:
+    return _repeated("--revision-of", [f"{name}={revision}" for name, revision in (revisions or {}).items()])
 
 
 class Ccwko:
@@ -46,32 +63,71 @@ class Ccwko:
             self.files.write_text(policy_path, json.dumps(policy))
             self.files.write_text(results_path, json.dumps(list(results)))
             words = ["evaluate", "--transition", transition, "--parent", parent, "--revision", revision]
-            for name, rev in (revisions or {}).items():
-                words.extend(["--revision-of", f"{name}={rev}"])
+            words.extend(_revision_words(revisions))
             words.extend(["--scope", scope, "--policy", str(policy_path), "--results", str(results_path)])
             if order is not None:
                 words.extend(["--order", order])
-            return self._ask(words, store, Evaluation.from_answer)
+            return self._ask_promotion(words, store, Evaluation.from_answer)
         finally:
             self.files.discard_folder(folder)
 
-    def record_result(self, order: str, result: PolicyResult, *, store: str | None = None) -> None:
+    def record_result(self, order: str, result: PolicyResult, *, store: str | None = None,
+                      revisions: Mapping[str, str] | None = None) -> None:
         words = ["result", order, "--result-id", result.id, "--name", result.name, "--outcome", result.outcome,
-                 "--revision", result.revision, "--scope", result.scope, "--at", result.at, "--actor", result.actor]
-        for reference in result.evidence:
-            words.extend(["--evidence", reference])
+                 "--revision", result.revision, "--scope", result.scope, "--at", result.at, "--actor", result.actor,
+                 *_repeated("--evidence", result.evidence), *_revision_words(revisions)]
         if result.supersedes is not None:
             words.extend(["--supersedes", result.supersedes])
-        self._ask(words, store, lambda answer: None)
+        self._ask_promotion(words, store, lambda answer: None)
 
-    def _ask(self, words: list[str], store: str | None, read: Callable[[dict], _T]) -> _T:
+    def cut(self, child: str, *, store: FilePath, group: str, goal: str, done_when: str, at: str, actor: str,
+            parent: str | None = None, depends_on: Sequence[str] = (),
+            evidence: Sequence[str] = ()) -> dict:
+        words = ["cut", child, "--group", group, "--goal", goal, "--done-when", done_when]
+        if parent is not None:
+            words.extend(["--parent", parent])
+        words.extend(_repeated("--depends-on", depends_on))
+        return self._change(words, store, at, actor, evidence)
+
+    def feature(self, parent: str, *, store: FilePath) -> Feature:
+        return self._ask(["feature", parent, "--store", str(store), "--json"], Feature.from_answer)
+
+    def add_dependency(self, child: str, producer: str, *, store: FilePath, at: str, actor: str,
+                       evidence: Sequence[str] = ()) -> dict:
+        return self._change(["add-dependency", child, "--depends-on", producer], store, at, actor, evidence)
+
+    def close(self, child: str, *, store: FilePath, at: str, actor: str, evidence: Sequence[str] = (),
+              clean_failed: str | None = None, removed: bool = False, kept: Sequence[str] = ()) -> dict:
+        words = ["close", child, *_repeated("--kept", kept)]
+        if removed:
+            words.append("--removed")
+        if clean_failed is not None:
+            words.extend(["--clean-failed", clean_failed])
+        return self._change(words, store, at, actor, evidence)
+
+    def cleanup_pending(self, *, store: FilePath) -> tuple[PendingCleanup, ...]:
+        return self._ask(["cleanup-pending", "--store", str(store), "--json"], PendingCleanup.from_answer)
+
+    def cleanup_resolved(self, child: str, *, store: FilePath, at: str, actor: str,
+                         evidence: Sequence[str] = ()) -> dict:
+        return self._change(["cleanup-resolved", child], store, at, actor, evidence)
+
+    def _change(self, words: Sequence[str], store: FilePath, at: str, actor: str,
+                evidence: Sequence[str]) -> dict:
+        return self._ask([*words, "--store", str(store), "--at", at, "--actor", actor,
+                          *_repeated("--evidence", evidence), "--json"], _record)
+
+    def _ask_promotion(self, words: Sequence[str], store: str | None, parse: Callable[[dict], _T]) -> _T:
         place = [] if store is None else ["--store", store]
+        return self._ask([*words, *place, "--json"], parse, exit_only=(4, 5))
+
+    def _ask(self, words: Sequence[str], parse: Callable[[dict], _T], exit_only: tuple[int, ...] = ()) -> _T:
         try:
-            result = self.proc.run([self.binary, *words, *place, "--json"], capture="both", stdin=b"")
+            result = self.proc.run([self.binary, *words], capture="both", stdin=b"")
         except ProcessError as error:
             raise PolicyFault("missing-binary", str(error).strip()) from error
         try:
-            return read(_answer(result))
+            return parse(_answer(result, exit_only))
         except PolicyFault as error:
             error.detail = "\n".join(text for text in (result.text().strip(), result.error_text().strip()) if text)
             raise
