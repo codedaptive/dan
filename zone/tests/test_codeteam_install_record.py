@@ -49,6 +49,12 @@ from dan.team.install import install_record
         "branches": {"develop": "develop", "candidate": "candidate", "main": "main"},
         "hooks_sha256": "abc123", "codex_path": "/opt/tools/codex", "codex_version": "1.2.3",
     }, False, "alpha", id="codex-install-metadata"),
+    pytest.param('[codex]\npath = "bin/codex"\n', ValueError, False, None, id="relative-codex-path"),
+    pytest.param('[harness]\nclaude_code = true\n[harness.codex]\npath = "/old/codex"\nversion = "1.2"\n', {
+        "exists": True, "harness": {"claude_code": True, "codex": False},
+        "branches": {"develop": "develop", "candidate": "candidate", "main": "main"},
+        "hooks_sha256": None,
+    }, False, None, id="legacy-codex-table-ignored"),
     pytest.param('[harness\n', ValueError, False, None, id="broken-toml"),
     pytest.param('[harness]\nclaude_code = "yes"\n', ValueError, False, None, id="wrong-harness-value"),
     pytest.param('harness = 5\n', ValueError, False, None, id="wrong-harness-table"),

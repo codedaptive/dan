@@ -35,6 +35,7 @@ def test_harness_of(manifest, seat, expected):
 @pytest.mark.parametrize("codex_args", [
     pytest.param({}, id="without-codex-metadata"),
     pytest.param({"codex_path": "/opt/tools/codex", "codex_version": "1.2.3"}, id="with-codex-metadata"),
+    pytest.param({"codex_path": "bin/codex"}, id="relative-codex-path"),
 ])
 @pytest.mark.parametrize("content,default_path,expected", [
     pytest.param(None, False, {
@@ -79,6 +80,12 @@ def test_install_record_write(tmp_path, shared_files, content, default_path, exp
     shared_files.ensure_folder(path.parent)
     if content is not None:
         shared_files.write(path, content)
+    if codex_args.get("codex_path") == "bin/codex":
+        with pytest.raises(ValueError) as caught:
+            install_record_write(None if default_path else path, files=shared_files,
+                                 team="alpha", hooks_sha256="a" * 64, **codex_args)
+        assert str(path) in str(caught.value)
+        return
     assert install_record_write(None if default_path else path, files=shared_files,
                                 team="alpha", hooks_sha256="a" * 64, **codex_args) is None
     if codex_args:

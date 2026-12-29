@@ -17,9 +17,9 @@ def codex_seats(tmp_path, monkeypatch):
     config_dir = team.home / "codex-home"
     profiles = config_dir / "profiles"
     profiles.mkdir(parents=True)
-    profile = ('developer_instructions = "seat text"\n'
+    profile = ('model_reasoning_effort = "high"\ndeveloper_instructions = "seat text"\n'
                '[plugins."ccdan@dan-toy"]\nenabled = true\n')
-    digest = "6a53b747ab0939e12fe6032e21ae94991051daa574b87ef6b724df9b2cfb2437"
+    digest = "24c727b03712a6f9d5b3b856369f0fc6d593d0e50f3921f9f619f6d4c4f8ac31"
     for seat in ("orc", "alpha"):
         (profiles / f"dan-toy-{seat}-{digest}.toml").write_text(profile)
     policy = ('model_provider = "proxy"\n[model_providers.proxy]\n'
