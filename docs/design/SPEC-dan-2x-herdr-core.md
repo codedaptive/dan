@@ -1938,8 +1938,10 @@ ADR 2083. Shared wording with Dan 1.x (Orc-Dan #65779).
    defaults to Claude.
 6. **Unavailable.** A missing, non-executable or failing CLI is reported with its reason and starts nothing; there
    is no fallback to another harness (rule 4b). Shared's native CLI probe runs the configured executable's `--version`
-   with a 30-second timeout: a zero exit reports available, while a failed start or nonzero exit returns the driver
-   name and a reason. This probe alone does not start a seat.
+   with the caller's deadline, 30 seconds when the caller gives none: a zero exit reports available, while a failed
+   start, a nonzero exit or the deadline passing returns the driver name and a reason. This probe alone does not start
+   a seat. The `claude -p` child launcher (item 7) takes its caller's deadline and passes it to the probe; hooks'
+   Codex hook, which itself times out at 10 seconds, passes 8.
 7. **Owners** (Orc #20002, #20042): shared (install record, route table and `validate_launch`); hooks (walls and
    shims); loop (the 2.x launch line and script, `lib/dan/team/team_launch_line.py` and `team_write_launch_script.py`,
    the Screen readers in `lib/dan/screen`, `program.py`, resume, mail and holds); runtime (the v1 side: `cmd_launch`,
@@ -1953,5 +1955,18 @@ ADR 2083. Shared wording with Dan 1.x (Orc-Dan #65779).
    and the Codex demo does not wait on it; until it lands a Codex seat starts no Claude child, and a Codex seat's need for one is reported as rule 4b says.
    Grok's `--allow`/`--deny` are not passed until a capture shows grok honours them; item 3's shims and the
    changed-paths check hold the walls meanwhile.
+   - **Interface promise, `compose_team`** (`lib/dan/team/team_compose.py`, loop): `compose_team(session, legacy, *,
+     files, clock, proc, env, home, log, seats_factory, probe_factory) -> Team` builds the Team for the bound v1 team
+     `legacy` from the collaborators the program passes (house rule 3). It reads the install record through
+     `install_record`; an unreadable record is kept in `TeamSettings` as its error, for the launch that needs it to
+     report, and never raises here. It sets `team.proc`, `team.probe_factory` and `team.post` (the session's `post`
+     bound to `legacy`), which `launch_claude_child` reads.
+   - **Interface promise, `launch_claude_child`** (`lib/dan/team/team_claude_child.py`, loop): `launch_claude_child(team,
+     parent_seat, model, prompt, cwd) -> ClaudeChildLaunch(started, child_id, report_file, reason)`. It refuses (answers
+     `started=False` with the reason, never raises) a parent that is not a Codex seat of the team, or a launch
+     `check_launch` or `validate_launch` refuses. It probes `claude` (item 6); an unavailable `claude` or a spawn that
+     fails is logged, posted to the orchestrator as one NOTE and answered with the reason (rule 4b). Otherwise it spawns
+     `claude -p --model <model> -- <prompt>` detached in `cwd` and returns at once with a new child id and the report
+     file `<team dir>/claude-children/<id>.report`, which the child's output is written to.
 8. **Verified:** only the CLIs' help text (2026-12-29). Nothing here has run under Dan.
 

@@ -81,3 +81,14 @@ The trigger for the `claude -p` child: the Codex CLI starts children itself, and
 sees the start. The guard hands a Claude-model start under a Codex seat to loop's launcher and blocks the native
 start with a message naming the child and its report file (or the refusal reason). Item 7 now says harness `claude`
 (item 1's value); amendment 9's `claude_code` was the install switch name, not the harness value.
+
+## Amendment 13 (2026-12-29, Designer-Dan2x, Coord-loop #20795)
+
+§17.9 item 6: the native probe takes the caller's deadline (30 s by default). The `claude -p` launcher passes its
+caller's deadline through, and the Codex hook passes 8 s, since the hook itself times out at 10 s and a 30 s probe
+could never report inside it.
+
+## Amendment 14 (2026-12-29, Designer-Dan2x, Orc #20958, loop zzxuzwvr#3)
+
+§17.9 item 7 states the interface promises of loop's `compose_team` and `launch_claude_child`, as built in
+`lib/dan/team/team_compose.py` and `team_claude_child.py`.

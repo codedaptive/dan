@@ -35,9 +35,10 @@ what the trial proves. The inventory it builds on is land's report at 045a36c79 
    feature answers include children and readiness, and cleanup queries return pending cleanup records. This adapter
    availability does not itself switch land's feature records from the local route (§3.1 and SPEC v5.5 §17A).
 2. **The real implementation** is `dan.adapters.ccwko.Ccwko`. It runs `ccwko evaluate --transition --parent
-   --revision --scope --policy <file> --results <file> --json`, adding `--order` and `--store` only when the caller
+   --revision [--revision-of NAME=REV...] --scope --policy <file> --results <file> --json`, `--revision` the default
+   revision and one repeated `--revision-of` per name in `revisions` (a name it omits takes `--revision`), adding `--order` and `--store` only when the caller
    gives them (so without them no store is opened), and parses the answer. `record_result` runs `ccwko result` for
-   the order with the result's fields, repeated `--evidence` arguments and optional `--supersedes`, adding `--store`
+   the order with `--revision` and the result's other fields, repeated `--evidence` arguments and optional `--supersedes`, adding `--store`
    when supplied; success returns `None`. Shared's adapter supports both methods as of
    `lwymnmyznknrsmmwytquvvrrwzklmwov`; land's switch remains §3.1's separate work.
    - Unknown orders and a missing store raise `PolicyFault` with outcome `exit 4` and `exit 5`; a refused result
@@ -179,8 +180,11 @@ For each group, in this order:
    - The switch is made only after the shadow rows for the group show no differences on the trial (§5) and on at
      least one real landing and publish. That landing is §5 item 6's isolated landing exercise until the team's live
      landing tool is 2.x (ADR 2067); live deployment is a separate step.
-3. **Retire Wuji's part.** This happens once all three groups are switched, and only after Wuji ships its build
-   without evidence.
+3. **Retire Wuji's part.** ccwkolib evaluates the policy once and Dan enforces it; Wuji does version control only
+   (creator #21003, under Bob's approved shared promotion policy). On the new client path, a group's duplicate Wuji
+   land or publish requirement and its redundant evidence writes are removed together once the isolated checks show
+   equal required decisions for that group. Required approvals and hotfix behaviour stay. The live Make path, the
+   repos and the installed Wuji are untouched until the coordinated client cutover.
    - Remove `evidence add` (L8), the `--require-*` init flags (S7, O1) and `EVIDENCE_MISSING` (O6).
    - Remove FakeWuji's `_require` and `add_evidence` (F1), and `test_publication`'s evidence step (F3).
    - Nothing installs the new Wuji while any Dan 2.x code still calls `evidence add`. `codeteam-land` is part of

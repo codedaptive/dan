@@ -97,3 +97,16 @@ Closes amendment 8's "not yet joined": shared's wuji-evidence-ccwko lands in lwy
 optional `order`/`store` on `evaluate` and `Evaluation.state`, as §1 item 1 promised. §1 item 2 now states the real
 adapter's `--order`/`--store` forwarding, `ccwko result`, the exit 4/5 faults and the fake's rule. Recording through
 ccwko stays switched site by site (§3.1, amendment 9).
+
+## Amendment 11 (2026-12-29, Designer-Dan2x, creator #20879)
+
+ccwkolib d770413 and the installed 5048ea8 (`flag_kind.rs`) agree: `ccwko evaluate` takes `--revision` and
+repeated `--revision-of NAME=REV`, and `ccwko result` takes `--revision`. SPEC-promotion-client §1 item 2 names
+them. (Corrected after Kong's finding on xkyzsptr: the first wording dropped `--revision` from evaluate.)
+
+## Amendment 12 (2026-12-29, Designer-Dan2x, creator #21003, question wuji-gate-drop)
+
+§4 step 3: ccwko's policy is the one land and publish gate on the new client path. Wuji's `--require-*` init flags
+and evidence writes are removed per group once the isolated checks show equal decisions, not after a new Wuji
+build. Approvals and hotfix behaviour are kept; the live Make path and installed Wuji are untouched until the
+coordinated cutover. Why: one policy evaluation, no duplicate gate (Bob's approved shared promotion policy).
