@@ -19,7 +19,10 @@ def _inline_settings(value, routing):
         raise ModelRefused(str(e), model=e.model, source=f"--settings ({e.source})") from None
 
 
-def _check_other_flag(harness, flag):
+def _check_other_flag(harness, word, parent):
+    if word == "-p" and (parent, harness) == ("codex", "claude"):
+        return
+    flag = word.partition("=")[0]
     if flag in ("--agents", "--model-override", "--model-provider", "--fallback", "--review-model"):
         raise ModelRefused("unresolved override", model=None, source=flag)
     if harness == "codex" and flag in (*CODEX_OVERRIDES, "--profile", "-p"):
@@ -28,7 +31,29 @@ def _check_other_flag(harness, flag):
         raise ModelRefused("ambiguous launch flag", model=None, source=flag)
 
 
-def _options(harness, argv, snapshot):
+def _check_bypass(harness, argv):
+    if harness not in ("agy", "grok"):
+        return
+    previous = None
+    for word in argv:
+        if word == "--":
+            return
+        flag, _, value = word.partition("=")
+        mode = value if flag == "--permission-mode" else word if previous == "--permission-mode" else None
+        if flag in ("--dangerously-skip-permissions", "--always-approve"):
+            raise ModelRefused("bypass flag refused", model=None, source=flag)
+        if mode == "bypassPermissions":
+            raise ModelRefused("bypass flag refused", model=None, source="--permission-mode")
+        previous = word
+
+
+def _check_print(harness, argv, parent):
+    end = argv.index("--") if "--" in argv else len(argv)
+    if (parent, harness) == ("codex", "claude") and not {"-p", "--print"} & set(argv[:end]):
+        raise ModelRefused("a Claude child of a Codex seat runs as claude -p", model=None, source="-p")
+
+
+def _options(harness, argv, snapshot, parent):
     words = iter(argv)
     for word in words:
         if word == "--":
@@ -39,28 +64,32 @@ def _options(harness, argv, snapshot):
         elif word == "-p" and snapshot and next(words, None) == snapshot:
             snapshot = None
         else:
-            _check_other_flag(harness, flag)
+            _check_other_flag(harness, word, parent)
 
 
 def validate_launch(harness: str, argv: list[str] | tuple[str, ...], env: dict, *,
                     role: str | None = None, parent: str | None = None, routing: dict | None = None,
-                    snapshot: str | None = None) -> None:
+                    snapshot: str | None = None, grok_models: list[str] | tuple[str, ...] = ()) -> None:
     def check_flag(flag, model, fallback=None):
         try:
-            route(harness, model, fallback=fallback, role=role, parent=parent, routing=routing)
+            route(harness, model, fallback=fallback, role=role, parent=parent, routing=routing,
+                  grok_models=grok_models)
         except ModelRefused as e:
             raise e.with_source(flag) from None
 
-    if harness not in ("claude", "codex"):
-        raise ValueError("use the dedicated agy launcher")
-    selected, fallback, inline = _launch_models(_options(harness, argv, snapshot if harness == "codex" else None), check_flag)
-    if selected is not None and fallback is not None and routing and "fallback_families" in routing:
+    if harness not in ("claude", "codex", "agy", "grok"):
+        raise ValueError("unrecognized harness")
+    _check_bypass(harness, argv)
+    options = _options(harness, argv, snapshot if harness == "codex" else None, parent)
+    selected, fallback, inline = _launch_models(options, check_flag)
+    if None not in (selected, fallback) and (harness == "agy" or "fallback_families" in (routing or {})):
         check_flag("--fallback-model", selected, fallback=fallback)
     validate_settings(env, routing=routing)
     for value in inline:
         _inline_settings(value, routing)
     if selected is None:
         raise ModelRefused("one explicit model required", model=None, source="--model")
+    _check_print(harness, argv, parent)
 
 
 def _launch_models(options, check_flag):

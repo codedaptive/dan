@@ -3,9 +3,25 @@ from .model_family import model_family
 from .model_refused import ModelRefused
 
 
-def _family(harness, model):
+def _family(harness, model, grok_models):
     name = model_family(model)
-    return name if name is not None and harness in MODEL_FAMILIES[name]["harnesses"] else None
+    if name is None:
+        return "grok" if harness == "grok" and model in grok_models else None
+    return name if harness in MODEL_FAMILIES[name]["harnesses"] else None
+
+
+def _check_installed(grok_models):
+    if not isinstance(grok_models, (list, tuple)) or not all(
+            isinstance(name, str) and name.strip() for name in grok_models):
+        raise ValueError("[grok] models: expected a list of model strings")
+
+
+def _check_child(harness, parent, models):
+    if parent is None or parent == harness:
+        return
+    if (parent, harness) != ("codex", "claude") or any(
+            model is not None and model_family(model) != "claude" for model in models):
+        raise ValueError("cross-harness child")
 
 
 def _check_inputs(harness, model, routing):
@@ -19,8 +35,8 @@ def _check_inputs(harness, model, routing):
                 raise ValueError(f"[routing] {key}: unknown family {name!r}")
 
 
-def _check_primary(harness, model, agy_role, routing):
-    family = _family(harness, model)
+def _check_primary(harness, model, agy_role, routing, grok_models):
+    family = _family(harness, model, grok_models)
     allowed = {name for name in routing.get("families", MODEL_FAMILIES)
                if harness in MODEL_FAMILIES[name]["harnesses"]}
     if family not in allowed:
@@ -39,8 +55,8 @@ def _check_primary(harness, model, agy_role, routing):
                            model=model, source="primary")
 
 
-def _check_fallback(harness, fallback, routing):
-    family = _family(harness, fallback)
+def _check_fallback(harness, fallback, routing, grok_models):
+    family = _family(harness, fallback, grok_models)
     if family is None:
         raise ModelRefused("invalid fallback", model=fallback, source="fallback")
     key = "fallback_families" if "fallback_families" in routing else "families"
@@ -49,16 +65,17 @@ def _check_fallback(harness, fallback, routing):
 
 
 def route(harness: str, model: object, *, role: str | None = None, fallback: object = None,
-          parent: str | None = None, routing: dict | None = None) -> None:
+          parent: str | None = None, routing: dict | None = None,
+          grok_models: list[str] | tuple[str, ...] = ()) -> None:
     routing = routing or {}
     _check_inputs(harness, model, routing)
-    if parent is not None and parent != harness:
-        raise ValueError("cross-harness child")
+    _check_installed(grok_models)
+    _check_child(harness, parent, (model, fallback))
     agy_role = role in routing.get("agy_roles", ())
     if agy_role and harness != "agy":
         raise ModelRefused("this role requires agy ([routing] agy_roles)", model=model, source="primary")
     if harness == "agy" and fallback is not None:
         raise ValueError("agy cannot fall back")
-    _check_primary(harness, model, agy_role, routing)
+    _check_primary(harness, model, agy_role, routing, grok_models)
     if fallback is not None:
-        _check_fallback(harness, fallback, routing)
+        _check_fallback(harness, fallback, routing, grok_models)

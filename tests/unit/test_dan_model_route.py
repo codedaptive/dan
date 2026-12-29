@@ -83,7 +83,7 @@ GPT_ERROR = "only an explicit approved GPT model is allowed"
     ],
 )
 def test_route(harness, model, options, reason, fields):
-    with nullcontext() if reason is None else pytest.raises(ValueError, match=re.escape(reason)) as caught:
+    with nullcontext() if reason is None else pytest.raises(ValueError, match=re.escape(reason) if reason else None) as caught:
         assert route(harness, model, **options) is None
     if fields is not None:
         assert isinstance(caught.value, ModelRefused)

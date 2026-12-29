@@ -14,5 +14,5 @@ MODEL_FAMILIES = {
         "harnesses": ("claude",),
         "pattern": r"(?:claude-[a-z0-9.-]+|opus|sonnet|haiku|fable)" + _CONTEXT,
     },
-    "grok": {"harnesses": (), "pattern": None},
+    "grok": {"harnesses": ("grok",), "pattern": None},
 }
