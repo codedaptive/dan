@@ -29,15 +29,10 @@ class _OrderIdentity:
 
 @dataclass(frozen=True)
 class _FeatureView:
-    registered: bool
-
-    @property
-    def children(self):
-        children = (SimpleNamespace(id="old", attempt_of=None), SimpleNamespace(id="previous", attempt_of="old"))
-        return children + ((SimpleNamespace(id="saved-successor", attempt_of="previous"),) if self.registered else ())
+    children: tuple[SimpleNamespace, ...]
 
     def current_attempt(self, child):
-        if self.registered:
+        if any(item.id == "saved-successor" for item in self.children):
             return {"old": "saved-successor", "previous": "saved-successor"}.get(child, child)
         return {"old": "previous"}.get(child, child)
 
@@ -274,7 +269,10 @@ def test_cmd_wo_cut_attempt_policy_identity(attempt_case, feature_setup, capsys,
         current["children"][1]["attempt_of"] = "old"
         current["corrected"] = True
         team.save_record(feature_file, features)
-        ports.feature_policy.feature = Mock(side_effect=lambda parent, *, store: _FeatureView("saved-successor" in orders))
+        children = (SimpleNamespace(id="old", attempt_of=None), SimpleNamespace(id="previous", attempt_of="old"))
+        candidate = (SimpleNamespace(id="saved-successor", attempt_of="previous"),)
+        ports.feature_policy.feature = Mock(side_effect=lambda parent, *, store: _FeatureView(
+            children + (candidate if "saved-successor" in orders else ())))
 
     def register(order, *, store, group, goal, done_when, at, actor, parent=None, depends_on=(), attempt_of=None, **kwargs):
         if order in orders:
