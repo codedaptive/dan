@@ -3,6 +3,8 @@ import json
 import sys
 from pathlib import Path
 
+from dan.timefmt.floor_tenths import floor_tenths
+
 
 def _read_record(path: str | Path | None, *, ports) -> dict:
     """The record at path as parsed JSON; {} when path is None (a slot job, or a fallback job whose settle failed) or
@@ -37,8 +39,8 @@ def print_done(q, job, *, ports):
     if not job.get("answered") and all(isinstance(t, (int, float)) for t in times):
         submitted, started, finished = times
         built = ports.rules.build_part(_read_record(job["record"], ports=ports))
-        print(f"zone-tool: queued {max(0, started - submitted):.0f} s, ran {max(0, finished - started):.0f} s "
-              f"(job {job['ticket']}{built})")
+        print(f"zone-tool: queued {int(floor_tenths(max(0, started - submitted)))} s, "
+              f"ran {int(floor_tenths(max(0, finished - started)))} s (job {job['ticket']}{built})")
     code, path = job.get("exit"), job["record"]
     verdict = job.get("result") or ("BROKEN" if job.get("state") == "broken" else "PASS" if code == 0 else "FAIL")
     why = f", {job['exit_reason']}" if job.get("exit_reason") is not None else ""

@@ -30,6 +30,7 @@ from pathlib import Path
 from dan.failures.words import failure_words
 from dan.model.errors import ProcessError
 from dan.model.files import record_text
+from dan.timefmt.floor_tenths import floor_tenths
 
 # run_planned's exit when no pytest leg ran a test and some ran none only because a filter deselected them all;
 # zone-tool already uses 2, 3, 4, 5 and 7 for its own outcomes.
@@ -123,18 +124,16 @@ def _finish(ok: int, failed: list[str], no_runs: list[tuple[str, int, float]], p
 
 def run_planned(runs: list[tuple], pytest: list[str], py: str, root: Path, env: dict[str, str],
                 target: str, *, ports) -> int:
-    """Run the planned legs in planned order: one pytest process per folder's files (a file whose
-    basename its folder's batch already holds runs alone), every other run one each. Prints one ok or FAIL line for
-    each leg that counts with the leg's wall seconds, then the totals of legs ok and failed. A pytest leg that ran no
-    test prints neither; when no pytest leg ran a test, each whose tests a filter deselected to none prints a "ran no
-    test" FAIL line after the legs and joins the failed list. Returns 1 if any leg failed for another reason, else
-    NO_RUN if no pytest leg ran a test and some leg is such a no-run, else 0 (also when nothing counted, after "no
-    tests")."""
+    """Run the planned legs in planned order and print each counted leg's result and wall seconds, rounded down to
+    tenths, then the totals; the module docstring gives the leg and no-run rules. Returns 1 if any leg failed for a
+    reason other than running no test, else NO_RUN if no pytest leg ran a test and a filter deselected every test of
+    some leg, else 0."""
     ok, failed, no_runs, pytest_ran = 0, [], [], False
     for kind, paths, *targets in _legs(runs):
         cmd = _command(kind, paths, pytest, py, ports.root, *targets)
         print(f"test-one: run {shlex.join(cmd)}", flush=True)
         rc, lines, seconds = _run_leg(kind, cmd, root, env, ports=ports)
+        seconds = floor_tenths(seconds)
         if kind == "py" and not ports.rules.lane_leg_ran(rc, lines):
             if ports.rules.lane_leg_no_run(rc, lines):
                 no_runs.append((" ".join(dict.fromkeys(path.split("::")[0] for path in paths)), rc, seconds))

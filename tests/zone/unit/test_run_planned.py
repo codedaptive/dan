@@ -121,5 +121,5 @@ def test_leg_seconds_on_success_and_failure(runs, monkeypatch, capsys):
     assert module.run_planned([("sh", "tests/a.sh"), ("sh", "tests/b.sh")], PYTEST, "py3", Path("/r"), ENV, "t", ports=runs.ports) == 1
     out = capsys.readouterr().out.splitlines()
     assert "ok   tests/a.sh (1.2 s)" in out
-    assert "FAIL tests/b.sh (exit 3, 2.4 s)" in out
+    assert "FAIL tests/b.sh (exit 3, 2.3 s)" in out
     assert out[-1] == "test-one: 1 legs ok, 1 failed: tests/b.sh"
