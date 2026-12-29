@@ -4,6 +4,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dan.fakes.promotion_cases import promotion_cases
 from dan.model.feature import Feature
 from dan.model.files import FilePath
+from dan.model.order_identity import OrderIdentity
 from dan.model.pending_cleanup import PendingCleanup
 from dan.model.policy_fault import PolicyFault
 from dan.model.policy_result import PolicyResult
@@ -45,6 +46,9 @@ class FakePolicy:
         for fixture in fixtures:
             for case in promotion_cases(fixture, lifecycle=True):
                 self._calls.setdefault(_call_key(case["call"]), []).append(case["expected"])
+            for step, expected in zip(fixture["request"], fixture["expected"]):
+                if step["operation"] == "order":
+                    self._calls.setdefault(_call_key(step), []).append(expected)
 
     def evaluate(self, transition: str, parent: str, revision: str, scope: str,
                  policy: Mapping, results: Sequence[Mapping], *,
@@ -73,6 +77,10 @@ class FakePolicy:
             evidence: Sequence[str] = ()) -> dict:
         return self._replay("cut", id=child, parent=parent, group=group, goal=goal, done_when=done_when,
                             depends_on=depends_on, at=at, actor=actor, evidence=evidence)["record"]
+
+    def order(self, order: str, *, store: FilePath) -> OrderIdentity | None:
+        record = self._replay("order", id=order)["record"]
+        return None if record is None else OrderIdentity.from_answer(record)
 
     def feature(self, parent: str, *, store: FilePath) -> Feature:
         return Feature.from_answer(self._replay("feature", parent=parent)["answer"])

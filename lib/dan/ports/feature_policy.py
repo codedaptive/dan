@@ -3,6 +3,7 @@ from typing import Protocol
 
 from dan.model.feature import Feature
 from dan.model.files import FilePath
+from dan.model.order_identity import OrderIdentity
 from dan.model.pending_cleanup import PendingCleanup
 
 
@@ -10,6 +11,8 @@ class FeaturePolicy(Protocol):
     def cut(self, child: str, *, store: FilePath, group: str, goal: str, done_when: str, at: str, actor: str,
             parent: str | None = None, depends_on: Sequence[str] = (),
             evidence: Sequence[str] = ()) -> Mapping: ...
+
+    def order(self, order: str, *, store: FilePath) -> OrderIdentity | None: ...
 
     def feature(self, parent: str, *, store: FilePath) -> Feature: ...
 
