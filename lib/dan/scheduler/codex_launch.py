@@ -16,6 +16,7 @@ from .codex_thread_id import codex_thread_id
 from .codex_version import codex_version
 from .prepare_point import launch_context
 from .refuse_codex_launch import refuse_codex_launch
+from .verified_codex_repo_root import verified_codex_repo_root
 
 if TYPE_CHECKING:
     from .runtime import Runtime
@@ -59,7 +60,9 @@ def codex_launch(rt: Runtime, s: Session, rec: dict) -> dict | None:
             manifest_stem(str(rt.team.manifest)), s.key, rt.files.read_text(target.role), environ=env, codex=codex,
             folder=str(target.cwd), selection=selection, policy=rt.team.read_codex_policy(),
             hooks_file=rt.files.read_bytes(root / "hooks" / "hooks.json"),
-            trusted_hooks_sha256=record["codex_hooks_sha256"], team_root=str(rt.team.data.root))
+            trusted_hooks_sha256=record["codex_hooks_sha256"], team_root=str(rt.team.data.root),
+            approved_repo_root=verified_codex_repo_root(
+                rt.ports.session_git, rt.team.expand(rt.team.data.manifest["repo"]), str(target.cwd)))
     except CodexLaunchRefused as exc:
         return refuse_codex_launch(rt, s, rec, exc.reason)
     except OSError as exc:
