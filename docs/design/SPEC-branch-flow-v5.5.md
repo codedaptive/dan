@@ -3033,6 +3033,13 @@ Bob's multi-harness work order (creator #42044), §31 steps 6 to 10. Checked aga
          key under `[hooks]`, or a replacement that would change other settings. The hash writer creates the install
          record and its parent if needed and preserves the record's other parsed keys. These functions implement the
          copy and record operations; their existence does not mean the installer or approval workflow is wired.
+         After a person approves the hooks, the explicit command
+         `CODEX_HOME=<team-codex-home> ccdan codex-trust-copy <manifest> <approval-profile> [--install-path <path>]`
+         reads that approval profile and invokes the copy and record operations for the team named by the manifest.
+         `CODEX_HOME` must be set; it selects the team's configuration and installed plugin. The install record defaults
+         to `~/.codeteam/install.toml`, or uses `--install-path` when supplied. A missing `hooks.state` table, no
+         matching team approval, or a non-table matching approval is refused before either file is written. The command
+         does not grant trust, generate a profile or launch a seat.
        - **A prompt in a seat's pane anyway** is never answered by loop. Loop writes one fault line, `codex-trust-prompt`,
          and the seat waits for the approval step.
      - **One explicit model.** The argv carries `-m` exactly once, with the resolver's approved model, and no `-c`,
