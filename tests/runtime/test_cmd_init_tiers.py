@@ -3,6 +3,8 @@
 from types import SimpleNamespace
 
 import pytest
+from dan.hooks.zone_guard.code_package_folder import PACKAGE_MARKERS, code_package_folder
+from dan.model.handoff_path import OLD_HANDOFF_PATH
 from dan.model.process import Result
 from dan.runtime.init import create
 
@@ -88,6 +90,49 @@ def test_cmd_init_detaches_landing_base(runtime_session, tmp_path, monkeypatch,
         with pytest.raises(ReachedDocs):
             create.cmd_init(runtime_session, team, args)
     assert [args for args in calls if args and args[0] == "switch"] == expected
+
+
+def test_cmd_init_supplies_handoff_readable(runtime_session, shared_files, tmp_path):
+    root = tmp_path / "team-root"
+    manifest = tmp_path / "team.toml"
+    shared_files.write_text(manifest, f'''
+product = "example"
+repo = "{root / "design" / "repo-main"}"
+repo_name = "repo"
+worktree_root = "{root}"
+base = "main"
+mode = "lab"
+model = "claude-opus-5-5"
+''')
+    team = runtime_session.Team(manifest)
+    ports = runtime_session.ports
+    ports.package_rules = (PACKAGE_MARKERS, code_package_folder)
+    ports.expand = runtime_session.expand
+    ports.env["CODETEAM_GH"] = "gh"
+    ports.proc.programs["git"] = lambda request: (0, Result(0, b"main\n"))
+    ports.proc.programs["gh"] = lambda request: (0, Result(0, b""))
+    ports.proc.programs[ports.python] = lambda request: (0, Result(0, b""))
+    shared_files.ensure_folder(team.home / "claude")
+    shared_files.write_text(team.home / "MISSION.md", "A mission\n")
+    shared_files.write_text(team.sessions_file, "{}")
+    generator = ports.expand("~") / "dev_docs/simple-machines-docs/shared/agent_catalog/v4/generate.py"
+    shared_files.ensure_folder(generator.parent)
+    shared_files.write_text(generator, "")
+    shared_files.ensure_folder(team.scratchpad("orc"))
+    handoff = team.session_dir("orc") / OLD_HANDOFF_PATH
+    shared_files.ensure_folder(handoff.parent)
+    shared_files.write_text(handoff, "Orchestrator handoff\n")
+    calls = []
+
+    def handoff_readable(manifest_path, seat):
+        calls.append((manifest_path, seat))
+        return "denied"
+
+    runtime_session.handoff_readable = handoff_readable
+    args = SimpleNamespace(all_lanes=False, lanes="", dry_run=False)
+    with pytest.raises(SystemExit, match="handoff not readable: orc: denied"):
+        create.cmd_init(runtime_session, team, args)
+    assert (team.manifest, "orc") in calls
 
 
 def test_ensure_worktree_refuses_landing_integration_before_git(runtime_session, tmp_path):

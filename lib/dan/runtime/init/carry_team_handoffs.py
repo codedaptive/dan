@@ -5,7 +5,7 @@ from dan.runtime.output import Output
 from dan.timefmt.stamp import Stamp, stamp
 
 
-def carry_team_handoffs(session: Session, t, lanes) -> None:
+def carry_team_handoffs(session: Session, t, lanes, handoff_readable) -> None:
     carry_handoffs(
         session.ports.files,
         lambda: session.ports.open_team(t.manifest).memory,
@@ -13,5 +13,5 @@ def carry_team_handoffs(session: Session, t, lanes) -> None:
         stamp(session.ports.clock.now(), Stamp.UTC),
         lambda line: Output.say_line(session, line),
         lambda line: Output.warn(session, line),
-        lambda seat: session.ports.handoff_readable(t.manifest, seat),
+        lambda seat: handoff_readable(t.manifest, seat),
     )
