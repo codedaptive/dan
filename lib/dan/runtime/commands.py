@@ -13,6 +13,7 @@ from dan.runtime.api_resume.resume import cmd_compact_now
 from dan.runtime.api_resume.settings import CRON_JOBS
 from dan.runtime.api_resume.sweep import cmd_sweep, cmd_sweep_branches
 from dan.runtime.api_resume.wake import cmd_wake, run_elsewhere
+from dan.runtime.codex_trust_copy_command import codex_trust_copy_command
 from dan.runtime.doors.cmd_decide import cmd_decide
 from dan.runtime.doors.cmd_install_tool import cmd_install_tool
 from dan.runtime.doors.cmd_milestone import cmd_milestone
@@ -63,6 +64,8 @@ class Commands(Resources):
                     self.ports.stdout(),
                 )
             )
+        if a.cmd == "codex-trust-copy":
+            sys.exit(codex_trust_copy_command(self, a))
         t = self.Team(a.manifest)
         if a.cmd in CRON_JOBS:
             self.ports.env.update(manifest_env(t.manifest))

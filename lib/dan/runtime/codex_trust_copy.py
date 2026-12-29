@@ -26,9 +26,13 @@ def _installed_hooks(files: Files, folder: Path) -> bytes:
 
 
 def _approved_tables(profile: Mapping, team: str) -> dict:
-    state = profile.get("hooks", {}).get("state", {})
-    copied = {key: value for key, value in state.items()
-              if key.startswith(f"ccdan@dan-{team}:") and isinstance(value, dict)}
+    hooks = profile.get("hooks")
+    state = hooks.get("state") if isinstance(hooks, dict) else None
+    if not isinstance(state, dict):
+        raise ValueError("approval profile has no hooks.state table")
+    copied = {key: value for key, value in state.items() if key.startswith(f"ccdan@dan-{team}:")}
+    if not copied or not all(isinstance(value, dict) for value in copied.values()):
+        raise ValueError(f"approval profile has no valid hook approval for ccdan@dan-{team}")
     tables = {"hooks": {"state": copied}}
     if isinstance(profile.get("tui"), dict):
         tables["tui"] = profile["tui"]

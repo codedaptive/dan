@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import argparse
 
+from dan.team.install import DEFAULT_PATH
+
 
 def commands_parser(usage: str | None) -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
@@ -37,6 +39,16 @@ def commands_parser(usage: str | None) -> argparse.ArgumentParser:
     sp.add_argument("--resume", action="store_true", help="resume the old history instead of starting fresh")
     p("status")
     p("trust")
+    sp = p(
+        "codex-trust-copy",
+        manifest_help="the team's manifest file",
+        description=(
+            "After the one hook approval, copy this team's Codex hook trust and [tui] from the approval profile "
+            "into $CODEX_HOME/config.toml, and record the installed hooks file's hash."
+        ),
+    )
+    sp.add_argument("approval_profile", help="the Codex profile file that holds the approval")
+    sp.add_argument("--install-path", help=f"install record that takes the hash (default: {DEFAULT_PATH})")
     p("link-guides")
     p("roles")
     p("sync-lanes")
