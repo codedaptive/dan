@@ -2,9 +2,9 @@
 import re
 from dataclasses import dataclass, field
 
-from dan.manifest.mirror_on import mirror_on as manifest_mirror_on
 from dan.model.branch_groups import BACKUP_PREFIX, branch_groups
 from dan.model.heads_name import heads_name
+from dan.model.mirror_enabled import mirror_enabled
 from dan.model.without_credentials import without_credentials
 
 LeadState = tuple[str, str, str, str]  # agent id, kind, detail, timestamp
@@ -44,7 +44,7 @@ def branch_lines(leftovers: BranchLeftovers, *, heads_remote: str | None, mirror
         lines.append(f"BRANCHES: {where} outside the rule, {len(unmirrored)} not mirrored "
                      "(codeteam branch-audit lists them): " + ", ".join(rest[:6]))
     if mirror_on is None:
-        mirror_on = manifest_mirror_on({"mirror_remote": mirror_remote})
+        mirror_on = mirror_enabled(mirror_remote)
     location = f" on {without_credentials(mirror_remote or 'the backup mirror')}" if mirror_on else ""
     if backup and mirror_on:
         lines.append(f"BRANCHES: {len(backup)}{location} "

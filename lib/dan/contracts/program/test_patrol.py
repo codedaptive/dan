@@ -1,3 +1,4 @@
+# codechi:test zit
 """The session library and the in-memory ledger observe equivalent lane and process changes."""
 from pathlib import Path
 from types import SimpleNamespace
@@ -8,7 +9,7 @@ from dan.adapters.patrol import SessionLedger
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
 from dan.fakes.patrol import FakeLedger
-from dan.model.patrol import BACKUP_PREFIX, LaneStates
+from dan.model.patrol import BACKUP_PREFIX, BranchLeftovers, LaneStates
 from dan.ports.session import SweepState
 
 
@@ -134,3 +135,30 @@ def test_new_round_clears_git_read_fault():
     SessionLedger(Runtime()).begin_round()
     assert state.git_read_fault is None
     assert state.cwds is None
+
+
+@pytest.mark.parametrize(
+    "kind, held",
+    [
+        pytest.param("session-eight", [], id="session-eight-elements"),
+        pytest.param("session-nine", ["refs/backup/wo/a"], id="session-nine-elements"),
+        pytest.param("memory-default", [], id="memory-default"),
+        pytest.param("memory-held", ["refs/backup/wo/a"], id="memory-held"),
+    ],
+)
+def test_branch_leftovers_held(kind, held):
+    if kind.startswith("session"):
+        result = (["local"], ["remote"], ["unmirrored"], 1, 2, 3, [], [])
+        if kind == "session-nine":
+            result += (["refs/backup/wo/a"],)
+        ledger = SessionLedger(SimpleNamespace(branch_leftovers=lambda team, snapshot: result))
+    else:
+        ledger = FakeLedger(FakeFiles(clock=FakeClock()))
+        ledger.local = ["local"]
+        ledger.remote = ["remote"]
+        ledger.unmirrored = ["unmirrored"]
+        if kind == "memory-held":
+            ledger.held_branches = ["refs/backup/wo/a"]
+    assert ledger.branch_leftovers("team", "snapshot") == BranchLeftovers(
+        ["local"], ["remote"], ["unmirrored"], held
+    )
