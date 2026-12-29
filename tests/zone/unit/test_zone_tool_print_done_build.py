@@ -35,7 +35,7 @@ def print_job(tmp_path, zone_ports):
 
 
 @pytest.mark.parametrize("record,answered,build", [
-    (12.6, False, "13"),
+    (12.6, False, "12"),
     (0, False, "0"),
     ("missing", False, None),
     ("unreadable", False, None),
@@ -43,7 +43,7 @@ def print_job(tmp_path, zone_ports):
     ("no_field", False, None),
     ("nonnumeric", False, None),
     (12.6, True, None),
-], ids=["rounded", "zero", "missing", "unreadable", "invalid-json", "no-field", "nonnumeric", "answered"])
+], ids=["floored", "zero", "missing", "unreadable", "invalid-json", "no-field", "nonnumeric", "answered"])
 def test_print_done(record, answered, build, print_job, zone_ports, tmp_path, capsys):
     job = print_job(record, answered)
     print_done(tmp_path, job, ports=zone_ports)
@@ -51,6 +51,6 @@ def test_print_done(record, answered, build, print_job, zone_ports, tmp_path, ca
         expected = [f"zone-test: PASS (exit 0); answered from record {job['record']}"]
     else:
         part = "" if build is None else f", build {build} s"
-        expected = [f"zone-tool: queued 300 s, ran 2 s (job job-1{part})",
+        expected = [f"zone-tool: queued 300 s, ran 1 s (job job-1{part})",
                     f"zone-test: PASS (exit 0); record {job['record']}"]
     assert capsys.readouterr().out.splitlines() == expected

@@ -41,7 +41,7 @@ def write_run_record(root: Path, key: str, ident: dict, started: tuple[datetime,
         "reason": reason,
         "exit": rc,
         "time": start.isoformat(timespec="seconds"),
-        "seconds": round((local_time(ports.clock) - start).total_seconds()),
+        "seconds": (local_time(ports.clock) - start).total_seconds(),
     } | clock.record(ports.clock.monotonic() - t0)
     if kinds := ports.rules.kinds_mode(ports.env):
         record["kinds"] = kinds
