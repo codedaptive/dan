@@ -2,11 +2,12 @@ from dataclasses import replace
 
 import pytest
 
-from dan.contracts.program.test_rejection_history import rejection_history
 from dan.model.correction_result import CorrectionResult
 from dan.model.errors import RejectionHistoryError
 from dan.model.order_intent import OrderIntent
 from dan.model.rejection import Rejection
+
+pytest_plugins = ["dan.contracts.program.test_rejection_history"]
 
 
 @pytest.mark.parametrize("case", ["identical", "changed-evidence", "changed-submission", "changed-intent", "new-revision"])
