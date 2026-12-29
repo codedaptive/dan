@@ -1,13 +1,18 @@
 """Translate the bound v1 runtime into typed seat and launch data."""
 import os
+import re
+from collections.abc import Mapping, Sequence
 from functools import partial
 from pathlib import Path
 
+from dan.manifest.check_codex_launch import check_codex_launch
+from dan.model.codex_launch_refused import CodexLaunchRefused
+from dan.model.errors import FileError
 from dan.model.team import LanePaths, LaunchConfig, LaunchTarget, SeatData, TeamJson, Zone
 
 
 class LegacySeats:
-    def __init__(self, v1, team):
+    def __init__(self, v1, team, *, install_record: Mapping | None = None, hooks_sha256: str | None = None):
         self._v1 = v1
         self.session = team
         self.data = SeatData(team.m, team.root, team.home, team.lane_dir(""), tuple(team.staff()),
@@ -16,6 +21,47 @@ class LegacySeats:
         self.inbox = team.inbox
         self.team_json = partial(v1.load_team, team)
         self.render_roles = partial(v1.render_roles, team)
+        self._codex_home = team.home / "codex-home"
+        self._hooks_sha256 = hooks_sha256
+        self.codex_bin = (install_record or {}).get("codex_path")
+        self.team_config = str(self._codex_home / "config.toml")
+        self.policy = v1.ports.files.expanduser("~/.codeteam/codex-launch-policy.toml")
+
+    def snapshot(self, seat: str) -> str:
+        folder = self._codex_home / "profiles"
+        name = re.compile(re.escape(f"dan-{self.session.product}-{seat}-") + r"[0-9a-f]{64}\.toml")
+        found = [path for path in self._v1.ports.files.glob(folder, "*.toml") if name.fullmatch(path.name)]
+        if len(found) != 1:
+            raise CodexLaunchRefused(seat, "profile-ambiguous" if found else "profile-missing",
+                                     f"{len(found)} profile snapshots for the seat in {folder}")
+        return str(found[0])
+
+    def check_codex_launch(self, display: str, argv: Sequence[str], env: Mapping[str, str], *, snapshot: str,
+                           policy: str, team_config: str, seat: str, effort: str | None) -> None:
+        read = partial(self._read_codex, seat)
+        check_codex_launch(self.session.product, seat, read(snapshot, "profile-missing"),
+                           read(team_config, "config-missing"), argv, policy=read(policy, "policy-missing"),
+                           environ=self._v1.ports.env,
+                           hooks_file=read(self._codex_hooks(seat), "codex-trust-stale", "; run the approval step"),
+                           trusted_hooks_sha256=self._hooks_sha256, team_root=str(self.session.root), effort=effort)
+        if ("-p", snapshot) not in zip(argv, argv[1:]):
+            raise CodexLaunchRefused(seat, "profile-flag", f"-p does not name the checked snapshot {snapshot}")
+
+    def _read_codex(self, seat: str, path: str | Path, reason: str, remedy: str = "") -> bytes:
+        try:
+            return self._v1.ports.files.read_bytes(path)
+        except FileError as error:
+            raise CodexLaunchRefused(seat, reason, f"{error}{remedy}") from error
+
+    def _codex_hooks(self, seat: str) -> Path:
+        plugin = f"ccdan@dan-{self.session.product}"
+        versions = [path for path in self._v1.ports.files.glob(self._codex_home / "plugins", f"**/{plugin}/*")
+                    if re.fullmatch(r"\d+(\.\d+)*", path.name)]
+        if not versions:
+            raise CodexLaunchRefused(seat, "codex-trust-stale",
+                                     f"no installed {plugin} version; run the approval step")
+        latest = max(versions, key=lambda path: [int(part) for part in path.name.split(".")])
+        return latest / "hooks" / "hooks.json"
 
     def launch_target(self, team: TeamJson, key: str, resume_sid: str | None = None) -> LaunchTarget:
         t, v1 = self.session, self._v1
