@@ -22,8 +22,9 @@ what the trial proves. The inventory it builds on is land's report at 045a36c79 
    Evaluation`, and `record_result(order, result, *, store=None)`, which records one `PolicyResult` in a ccwko order
    or raises `PolicyFault`. `revisions` maps a requirement name to the revision it compares (`--revision-of`, ADR 2059
    amendment 2); a name it omits uses `revision`. `order` and `store` are forwarded as `--order` and `--store`.
-   - **Which order** is §3.1's. Until land's order route is switched (§3.1), land passes no `order` or `store`, and
-     `evaluate` reads the JSONL file of §3 through `--results`.
+   - **Which order** is §3.1's. The land and publish shadow evaluations pass each covered order when one is found;
+     with none they evaluate without an order. They still supply the JSONL results through `--results`, and today's
+     checks remain the deciders. Land does not pass an explicit `store` at these sites.
    - `Evaluation` is a plain record with `eligible` (bool), `requirements`, `missing`, `failed`, `stale` (lists of
      policy item text) and `reasons` (each alternative's own status).
      `state` is the order's state when ccwko answers one (an `order` was given), else `None`.
@@ -137,6 +138,10 @@ with `held` or `stale`, or a `PolicyFault`.
 - **The switch.** Land adds `record_result` beside the JSONL append, one call site at a time as §4 switches
   `evaluate`; once a site's orders answer the same as its JSONL rows in the shadow run, that site evaluates with
   `order` and the JSONL rows for it stop, in the same order (no shim). The JSONL file retires when no site writes it.
+  In the landed shadow, approval and publication evidence with a corresponding result row is also recorded for each
+  covered order; land and publish evaluate each covered order and compare the aggregate answer with today's decision.
+  Recording faults go to `policy-shadow.jsonl` and do not decide the transition. Wuji evidence writes and JSONL rows
+  remain in place; this is not the switch.
 - **Gaps, not built until settled:** a docs-seat squash (J8) carries no work order; a hotfix has no work order and no
   recorder (§6); a squash with no `Wuji-Request` trailer. Each keeps the JSONL route until the spec names its order.
 
