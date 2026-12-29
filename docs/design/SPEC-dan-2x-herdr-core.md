@@ -1685,3 +1685,104 @@ Each piece below is ordered on its own. 16.1 comes first; 16.2 and 16.3 then run
 - **Who.** Orc runs it on a team Bob names, once criteria 1 and 2 of §6 hold; candidate qualification (criterion 4) follows it. It records the result in §2 and
   reports readiness against the four criteria. A failed trial is a finding for the lane that owns the failing piece,
   and the trial runs again once the fix lands.
+
+## 17. Native Codex seats on hc (step 7)
+
+Bob approved native Codex as a primary harness and a prerequisite for 2.x replacing 1.x (creator #18852, work order
+`team-dan2x/creator/dan2x-native-codex.md`; ADR 2081). The contract is Dan 1.x's SPEC v5.5 §33 (ADRs 0197 with its
+amendments, 0240, 0244, 0245), carried onto 2.x's seat start, run record and readers. Where this section and §33
+differ, this section governs 2.x. GPT models reached through Claude Code do not meet it. Director-Dan2x owns delivery,
+Designer-Dan2x this contract with Dan 1.2.x, Orc-Dan2x execution and the first demonstration. A Claude team is
+unchanged by anything here.
+
+### 17.1 Team and seat selection
+
+- A seat runs on Codex when its manifest entry says `harness = "codex"`; a team-level `harness = "codex"` sets every
+  seat of a team that names none. The default is `claude`. A Codex-only team names it at the team level.
+- `install.toml`'s `[harness] codex = true` is required before any Codex seat starts; otherwise init refuses, naming
+  the seat.
+
+### 17.2 Launch, model and effort
+
+- **The launch line** is §33 step 1's, written into the seat's launch script by `Team.write_launch_script` in place of
+  the Claude line: the Codex binary from the install record (never an alias or wrapper),
+  `-C <seat folder> -p <checked profile snapshot> -m <model> -s danger-full-access -a never`, with the team's own
+  `CODEX_HOME` exported. The script is started under hc exactly as a Claude seat's is.
+- **The profile and policy** follow §33 step 1: the host policy `~/.codeteam/codex-launch-policy.toml`, the team's
+  `config.toml` allowlist, the hashed read-only profile snapshot re-checked just before start, never a direct login or
+  another provider. The policy file has the team config's shape, `model_provider` plus one
+  `[model_providers.<name>]` table, and the launch check compares the two key for key (1.2 pilot, shared #64959).
+  The team `config.toml` allowlist also admits the `[marketplaces.dan-<team>]` table that
+  `codex plugin marketplace add` writes, and the `features` and `agents` keys Codex writes (1.2 pilot G8).
+- **A refused launch starts nothing** and never falls back to Claude.
+- **`validate_launch`** accepts `-p` for Codex only when it names that checked snapshot; every other `-p`, `-c` or
+  `--config` stays refused.
+- **Effort.** The seat profile's allowlist gains one key, `model_reasoning_effort`, whose value is the resolver's
+  effort for the seat (SPEC-model-routing). This closes §33's open gap (the allowlist refused an effort key); the same
+  change is proposed to Dan 1.2.x.
+- **Role text** goes in the profile's `developer_instructions`; crew agents are TOML files in the team's
+  `$CODEX_HOME/agents/` (§33 step 2).
+
+### 17.3 Mail, resume and handoffs
+
+- **Delivery** is §33 step 7's: `codex queue --thread <thread id> --message <text>`, which also wakes an idle thread.
+  Typing into the pane through hc is the fallback, and each fallback writes a fault line. The mail store, holds and
+  the delivery record (§13.4, §13.7) are unchanged; the delivery record names the path used.
+- **The first prompt** is the same text a Claude seat gets, passed as Codex's initial prompt, but it carries no mail:
+  a Codex seat's mail waits in the queue until its `.thread.json` is written, then goes by `codex queue` (1.2 pilot,
+  loop #64958; G4). §13.4's first-prompt rule (ADR 2077) therefore does not apply to a Codex start.
+- **Resume** is `codex resume <thread id>` with the same flags, the thread taken from the seat's `.thread.json`
+  record (ADR 0244). A seat with no thread record starts fresh.
+- **Handoffs** use the same verb and store (§10.8.3); the first prompt names `handoff --read` as for Claude.
+
+### 17.4 Reading turns and status
+
+- **Status** comes from hc (`app: codex`, its states and blocked kinds), as for Claude.
+- **Turns** are read with `read_codex_turn` from the rollout the thread record points to, wherever 2.x reads a
+  Claude transcript: the first-prompt answer, the context check, the handoff check, cost and quota (§33 steps 9-10).
+- **Approval prompts** are Codex's pane views, read by Screen readers for Codex (§33 step 7's patterns). Dan decides
+  and presses keys as for Claude.
+
+### 17.5 Hooks, walls and MCP
+
+- Hooks ship in the team plugin `ccdan@dan-<team>` through `codex-hook.py` and `share/claude-hooks/codex-map.json`
+  (ADR 0244). The zone guard runs through that map. Writes Codex hooks cannot see (`write_stdin`, `shell_command`)
+  are caught at the changed-paths check before a join.
+- MCP servers (ccting, mootx01) are added to the team's `CODEX_HOME` (§33 step 6).
+
+### 17.6 Trust
+
+- Init runs §33 step 11's approval once per team: it copies the hook trust into the team's `config.toml`, records
+  `hooks_sha256` in `install.toml`, and approves the team's project paths alongside the launch folders and team root
+  (§15.10, F4). Normal trust decisions stay; the trust-bypass flag is never used. A trust prompt at launch is a
+  refusal to fix, not a key to press.
+
+### 17.7 Demonstration and trial
+
+1. **First demonstration** (Orc): one local Codex seat on an isolated team folder outside every live seat's tree,
+   launched by Dan, receives one real request through Dan mail and replies through Dan. Recorded: the role, the
+   revision, the request and reply ids, the native Codex process (its pid and command line), and every manual step.
+   The evidence is shared with Dan 1.2.x.
+2. **Then** §16.7's 30-minute trial on an isolated Codex-only team, before replacement: startup, imported handoffs,
+   the Herdr view, real work through review, Make tests, zone publication and cleanup, landing, restart with mail
+   continuity, shutdown and halt. The resulting candidate is qualified separately.
+- No cloud agents, no production migration, no live switch. Cross-vendor helpers stay deferred.
+
+### 17.8 What is verified, and how the walls hold
+
+- **Verified locally:** hc reports Codex's status (§2: codex 0.163 under `--no-daemon`, idle and working seen
+  2026-12-17); codex-cli 0.179.0 is installed; the rollout and turn readers are built in 1.x (ADR 0245). Nothing else
+  here has run on 2.x. No native Codex mail has yet gone through Dan on either version.
+- **From Dan 1.2's pilot, not yet run on 2.x** (Orc-Dan #18858 at 09eff2c8eb; Designer-Dan #18854): the launcher
+  writes only a Claude script (G1); nothing reads the host policy (G2); first-prompt mail would be lost (G4); resume
+  needs the Codex thread id (G5); the install record is host-wide, so `[harness] codex` is per host, not per team
+  (G7); the allowlist lacked the marketplace, features and agents entries (G8).
+- **How hooks, path restrictions and approvals stay enforced:**
+  - **Hooks:** the team plugin carries Dan's hooks through `codex-map.json`; trust is approved once by a person in
+    init's approval run and pinned by `hooks_sha256`. A changed hooks file refuses the launch. The bypass flag is never
+    used.
+  - **Paths:** the zone guard runs as a PreToolUse hook through the map. What Codex hooks cannot see (`write_stdin`,
+    `shell_command` writes) is caught by the PATH shims and by the changed-paths check before a join, so a write
+    outside the walls never lands.
+  - **Approvals:** `-a never` hands every tool decision to Dan's hooks; Codex's own approval prompts that still appear
+    (trust, login) are read by the Screen readers and are refusals to fix, never keys to press automatically.
