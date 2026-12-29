@@ -13,15 +13,17 @@ from dan.team.team import Team
 def test_write_launch_script_codex(tmp_path, team_inputs, case):
     team = Team(*team_inputs(
         tmp_path, env={"HOME": str(tmp_path)},
-        manifest={"harness": "codex", "codex_model": "gpt-5.4"},
+        manifest={"harness": "codex", "codex_model": "gpt-5.4", "effort": "high"},
         assistants={"writer": {"harness": "claude"}},
+        record={"exists": True, "harness": {"codex": True, "claude_code": True}},
     ))
     files = team.ports.files
     seats = team.ports.seats
     seats.codex_bin = str(tmp_path / "installed" / "codex")
-    seats.snapshot = str(tmp_path / "checked-profile.toml")
-    seats.policy = tmp_path / "host-policy.toml"
-    seats.team_config = tmp_path / "team-config.toml"
+    snapshot = str(tmp_path / "checked-profile.toml")
+    seats.snapshot = Mock(return_value=snapshot)
+    seats.policy = str(tmp_path / "host-policy.toml")
+    seats.team_config = str(tmp_path / "team-config.toml")
     refusal = ModelRefused("launch refused", model="gpt-5.4", source="profile")
     seats.check_codex_launch = Mock(side_effect=refusal if case == "refused" else None)
     key = "writer" if case == "claude-override" else "orc"
@@ -51,11 +53,13 @@ def test_write_launch_script_codex(tmp_path, team_inputs, case):
 
     seats.check_codex_launch.assert_called_once()
     assert seats.check_codex_launch.call_args.kwargs == {
-        "snapshot": seats.snapshot, "policy": seats.policy, "team_config": seats.team_config
+        "snapshot": snapshot, "policy": seats.policy, "team_config": seats.team_config,
+        "seat": "orc", "effort": "high",
     }
+    seats.snapshot.assert_called_once_with("orc")
     assert argv[1] == seats.codex_bin
     assert "--no-daemon" in argv
-    for flag, value in [("-C", str(tmp_path / "repo")), ("-p", seats.snapshot), ("-m", "gpt-5.4"),
+    for flag, value in [("-C", str(tmp_path / "repo")), ("-p", snapshot), ("-m", "gpt-5.4"),
                         ("-s", "danger-full-access"), ("-a", "never")]:
         assert argv[argv.index(flag) + 1] == value
     if case == "resume":

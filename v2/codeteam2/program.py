@@ -48,12 +48,13 @@ def open_team(manifest, *, session=None):
     files, clock = machine.files, machine.clock
     path = str(Path(manifest).expanduser().resolve())
     legacy = loop_manifest(session)(path)
-    ports = TeamPorts(files, clock, LegacySeats(session, legacy), Path.home() / ".claude/tasks", _warn,
-                      os.environ)
     try:
-        record = install_record(files=files)
+        record = install_record(files=files, team=legacy.product)
     except Exception as error:
         record = error.with_traceback(None)
+    known = {} if isinstance(record, Exception) else record
+    seats = LegacySeats(session, legacy, install_record=known, hooks_sha256=known.get("hooks_sha256"))
+    ports = TeamPorts(files, clock, seats, Path.home() / ".claude/tasks", _warn, os.environ)
     config = Path(os.environ.get("CODETEAM_CLAUDE_JSON", Path.home() / ".claude.json")).expanduser()
     team = Team(path, TeamSettings(os.environ.get("CT_LANE_CAP", "16"), config, record), ports)
     team.mirror = Mirror(legacy.repo, legacy.m, legacy.prefix, legacy.exchange, legacy.integration,

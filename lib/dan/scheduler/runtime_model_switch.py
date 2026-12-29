@@ -3,6 +3,7 @@ from dan.model.team import Session
 
 from .finished_turn import finished_turn
 from .model_refusal import model_refusal
+from .turn_source import TurnSource
 
 
 def _new_turn(switch: dict, epoch: float | None) -> bool:
@@ -13,6 +14,8 @@ def _new_turn(switch: dict, epoch: float | None) -> bool:
 
 def model_switch(self, s: Session, st: dict, status: str) -> None:
     rec = st.setdefault(s.key, {})
+    if TurnSource.disabled(self, s, rec):
+        return
     switch = rec.get("model_switch") or {}
     path = self.transcript(rec)
     turn = finished_turn(self.files, path) if path else None

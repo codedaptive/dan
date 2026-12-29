@@ -1,4 +1,6 @@
 """Queue an immediate compaction or a scripted idle refresh."""
+from pathlib import Path
+
 from dan.model.mail import RUNTIME
 
 from .constants import COMPACT_COMMAND, RESUME_LINE
@@ -9,9 +11,32 @@ def _commands(store, s, cmds):
     return [store.add("runtime", "codeteam", RUNTIME, s.display, s.key, c) for c in cmds]
 
 
-def queue_compaction(store, s, now):
+def _command_file(files, name, cwd):
+    roots = (cwd / ".claude", Path(files.expanduser("~", strict=True)) / ".claude")
+    return next(path for root in roots
+                for path in (root / "commands" / f"{name}.md", root / "skills" / name / "SKILL.md")
+                if files.exists(path))
+
+
+def _codex_commands(rt, s, cmds):
+    mids = []
+    for cmd in cmds:
+        name, _, args = cmd.partition(" ")
+        if name == "/compact":
+            mids += _commands(rt.store, s, (name, RESUME_LINE))
+        elif name not in ("/clear", "/recover-from-compact"):
+            body = f"Do the steps of {_command_file(rt.files, name[1:], s.cwd)}"
+            if args:
+                body += f" with arguments: {args}"
+            mids.append(rt.store.add("general", "codeteam", "NOTE", s.display, s.key, body))
+    return mids
+
+
+def queue_compaction(store, s, now, harness=None):
     """Track both commands through the end of the resume turn. Neither needs a slash-command file."""
-    return {"refresh_mids": _commands(store, s, (COMPACT_COMMAND, RESUME_LINE)), "refreshed_at": now}
+    codex = (harness or getattr(s, "harness", None)) == "codex"
+    compact = "/compact" if codex else COMPACT_COMMAND
+    return {"refresh_mids": _commands(store, s, (compact, RESUME_LINE)), "refreshed_at": now}
 
 
 def queue_refresh(rt, s, st, cmds, now, ctx, why, *, track=False) -> bool:
@@ -30,7 +55,7 @@ def queue_refresh(rt, s, st, cmds, now, ctx, why, *, track=False) -> bool:
             rec["refresh_missing"] = missing
             rt.log(f"{s.display}: refresh not queued; missing command(s): " + ", ".join(f"/{n}" for n in missing))
         return False
-    mids = _commands(rt.store, s, cmds)
+    mids = _codex_commands(rt, s, cmds) if rec.get("harness") == "codex" else _commands(rt.store, s, cmds)
     rec.update({"refreshed_at": now, "refresh_ctx": ctx})
     if track:
         rec["refresh_mids"] = mids

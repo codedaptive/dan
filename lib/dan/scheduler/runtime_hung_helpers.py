@@ -6,6 +6,7 @@ from dan.timefmt.stamp import Stamp, stamp
 
 from ._dead_helpers import _dead_helpers
 from .model_turn_at import model_turn_at
+from .turn_source import TurnSource
 from .waiting_helpers import waiting_helpers
 
 # §4.5 names a dead helper within 5 minutes; the dead pass reads the helpers' records at most this often. The first
@@ -23,6 +24,8 @@ def hung_helpers(self, s: Session, st: dict, status: str) -> None:
     once a minute (rec["helpers_checked_at"]), the helpers whose records show them dead (helper_state) go in ONE NOTE
     of their own (_note_dead)."""
     rec = st.setdefault(s.key, {})
+    if TurnSource.disabled(self, s, rec):
+        return
     path = self.transcript(rec)
     if not path:
         return

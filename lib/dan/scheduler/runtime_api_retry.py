@@ -10,6 +10,7 @@ from .model_family import model_family
 from .model_turn_at import model_turn_at
 from .pending_request import pending_request
 from .recorded_address import recorded_address
+from .turn_source import TurnSource
 
 API_RETRY_S = 300
 RESUME = ("codeteam: Claude Code was waiting out an API retry since {since} ({line}); the API answers again, so "
@@ -28,6 +29,8 @@ def api_retry(self, s: Session, st: dict, status: str) -> None:
     keeps the episode open with nothing typed. The session absent, or its run ended, ends it too, with nothing typed.
     Every sighting, interrupt, line and NOTE is logged (§5)."""
     rec = st.setdefault(s.key, {})
+    if TurnSource.disabled(self, s, rec):
+        return
     ep = rec.get("api_retry")
     if status == "absent":
         _end(self, s, rec, ep, "the session is absent")

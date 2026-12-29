@@ -23,6 +23,7 @@ from .start_or_hold import start_or_hold
 from .tabs_in_use import tabs_in_use
 from .timed_wake_sent import timed_wake_sent
 from .transcript_scan import _transcript_scan
+from .turn_source import TurnSource
 
 
 def tick(self):
@@ -209,7 +210,8 @@ def tick(self):
         except Exception as e:
             self.log(f"{idle}: {type(e).__name__}: {e}")
         actions = AgentCheck(self.team, self.store, self.herdr, self.transcript, self.stop, self.log, self._waits)
-        check_agents(self.files, self.ports.resume_turn(), actions, sessions, status, st, now, held)
+        claude = {k: s for k, s in sessions.items() if not TurnSource.disabled(self, s, st.get(k, {}))}
+        check_agents(self.files, self.ports.resume_turn(), actions, claude, status, st, now, held)
     self.patrol(status, st, now)
     self.timed_wake(st, now)
     self.disk_watch(st, now)

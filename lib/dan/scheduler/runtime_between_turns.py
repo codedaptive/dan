@@ -1,10 +1,9 @@
 """Runtime.between_turns: whether a session's transcript says its own turn has ended."""
-from dan.team.read_tail import read_tail
 from dan.timefmt.epoch import epoch
 from dan.transcripts.state import record_state
 from dan.transcripts.tail import decoded
 
-from .last_mids import last_mids
+from .turn_source import TurnSource
 
 
 def between_turns(self, k, rec, now):
@@ -19,13 +18,11 @@ def between_turns(self, k, rec, now):
     p = self.transcript(rec)
     if not p:
         return False
-    # Every working seat is checked, even without mail. Stop at the first verdict instead of
-    # scanning the whole tail for a prompt that only an awaiting seat needs.
-    lines = read_tail(self.files, p, 400_000) or []
-    state, stamp = next(((verdict, r.get("timestamp")) for r in decoded(reversed(lines))
-                         if (verdict := record_state(r))), (None, None))
-    ended = state == "ended"
-    if rec.get("refresh_mids") and any(mid in rec["refresh_mids"] for mid in last_mids(rec)):
+    if isinstance(p, TurnSource):
+        self.prompt_ran(rec, p)
+        return p.between_turns(self.files)
+    ended, stamp = _claude_verdict(TurnSource.lines(self.files, p) or [])
+    if TurnSource.tracked_refresh(rec):
         if ended and (epoch(stamp) or 0) > rec["delivered_at"]:
             rec["awaiting_turn"] = False
             return True
@@ -33,3 +30,10 @@ def between_turns(self, k, rec, now):
             return False
     self.prompt_ran(rec, p)
     return ended
+
+
+def _claude_verdict(lines):
+    for record in decoded(reversed(lines)):
+        if verdict := record_state(record):
+            return verdict == "ended", record.get("timestamp")
+    return False, None

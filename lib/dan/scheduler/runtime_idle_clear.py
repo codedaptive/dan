@@ -14,6 +14,7 @@ from .missing_commands import missing_commands
 from .prepare_point import launch_context, prepare_point
 from .queue_refresh import queue_refresh
 from .transcript_usage import transcript_usage
+from .turn_source import TurnSource
 
 CLEAR_MIN_TOKENS = 50_000
 _CLEAR_COMMANDS = ("/refocus", "/start-clean", "/clear", "/seat-resume")
@@ -32,6 +33,8 @@ def idle_clear(self, status, pending, st, now, held, sessions):
     acted = []
     for k, s in sessions.items():
         rec = st.get(k, {})
+        if TurnSource.disabled(self, s, rec):
+            continue
         if status.get(k) not in AT_INPUT or k in held or self.store.pending(k, held=True):
             continue
         p = self.transcript(rec)
