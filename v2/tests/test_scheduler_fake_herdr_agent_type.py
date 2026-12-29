@@ -1,6 +1,8 @@
 import pytest
 
+from dan.fakes.clock import FakeClock
 from dan.model.errors import HerdrError
+from dan.scheduler.codex_pane_transport import CodexPaneTransport
 from dan.testing.scheduler_panes import FakeHerdr
 
 
@@ -17,13 +19,27 @@ def test_fake_herdr_agent_type(target, text, refuse, expected_typed, expected_sc
     herdr = FakeHerdr({"writer": "idle"})
     herdr.refuse = refuse
     if expected_code is None:
-        assert herdr.agent_type(target, text) is None
+        assert herdr.agent_type(target, text) == "p-writer"
     else:
         with pytest.raises(HerdrError) as failure:
             herdr.agent_type(target, text)
         assert failure.value.code == expected_code
     assert herdr.typed == expected_typed
     assert herdr.agent_screen(target) == expected_screen
+
+
+@pytest.mark.parametrize("agent,text,pane", [
+    pytest.param("writer", "hello", "p-writer", id="enter-on-typed-pane"),
+])
+def test_codex_pane_transport_deliver(agent, text, pane):
+    herdr = FakeHerdr({agent: "idle"})
+    clock = FakeClock()
+    before_enter = []
+    clock.call_later(0.5, lambda: before_enter.append((list(herdr.typed), list(herdr.keys))))
+    CodexPaneTransport(herdr, clock).deliver(agent, text)
+    assert before_enter == [([("writer", "hello")], [])]
+    assert herdr.keys == [(pane, "enter")]
+    assert clock.monotonic() == 1
 
 
 def test_fake_herdr_agent_type_one_line():

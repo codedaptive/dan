@@ -102,7 +102,7 @@ def test_deliver_codex_types_first_mail_then_queues(scenario, tmp_path, sid, rid
     first_text = team.state["a"]["sent_text"]
     assert "Please check the first record" in first_text
     assert "Please check the second record" not in first_text
-    assert herdr.prompts == [] and herdr.typed == [("a", first_text)] and herdr.keys == [("a", "enter")]
+    assert herdr.prompts == [] and herdr.typed == [("a", first_text)] and herdr.keys == [("p-a", "enter")]
     assert herdr.key_times[0] - herdr.typing_times[0] >= 1
     assert team.state["a"]["last_mids"] == [first]
     assert calls == []
@@ -112,7 +112,7 @@ def test_deliver_codex_types_first_mail_then_queues(scenario, tmp_path, sid, rid
     remaining = (second, ride) if ride else (second,)
     rt.deliver(team.session("a"), remaining, team.state)
     assert [store.get(mid)["state"] for mid in remaining] == ["queued"] * len(remaining)
-    assert herdr.typed == [("a", first_text)] and herdr.keys == [("a", "enter")]
+    assert herdr.typed == [("a", first_text)] and herdr.keys == [("p-a", "enter")]
     assert calls == []
 
     rt.files.ensure_folder(swt.parent / "ledger")
@@ -127,7 +127,7 @@ def test_deliver_codex_types_first_mail_then_queues(scenario, tmp_path, sid, rid
     assert calls == [[CODEX, "queue", "--thread", "hook-thread", "--message", second_text]]
     assert [store.get(mid)["state"] for mid in (first, second)] == ["delivered", "delivered"]
     assert store.get(first)["attempts"] == 1
-    assert herdr.prompts == [] and herdr.typed == [("a", first_text)] and herdr.keys == [("a", "enter")]
+    assert herdr.prompts == [] and herdr.typed == [("a", first_text)] and herdr.keys == [("p-a", "enter")]
 
 
 def test_deliver_codex_first_pane_refusal_holds_batch(scenario):
@@ -155,7 +155,7 @@ def test_deliver_codex_first_mail_after_command(scenario, command):
     rt.deliver(team.session("a"), first, team.state)
     assert store.get(first)["state"] == "delivered"
     assert "First real mail" in herdr.typed[1][1]
-    assert herdr.keys == [("a", "enter"), ("a", "enter")]
+    assert herdr.keys == [("p-a", "enter"), ("p-a", "enter")]
     assert not rt.ports.proc.processes
 
 
@@ -174,7 +174,7 @@ def test_tick_codex_first_mail_no_turn_holds(scenario):
     assert len(notes) == 1 and f"#{first}" in notes[0]["body"]
     rt.tick()
     assert store.get(first)["state"] == "held"
-    assert len(herdr.typed) == 1 and herdr.keys == [("a", "enter")]
+    assert len(herdr.typed) == 1 and herdr.keys == [("p-a", "enter")]
     assert len([row for row in store.recent() if row["kind"] == "NOTE" and row["target"] == "orc"]) == 1
 
 
@@ -207,7 +207,7 @@ def test_deliver_codex_fallback(scenario, tmp_path, failure):
     assert len(calls) == (1 if failure == "queue" else 0)
     assert herdr.prompts == []
     assert herdr.typed == [("a", team.state["a"]["sent_text"])]
-    assert herdr.keys == [("a", "enter")]
+    assert herdr.keys == [("p-a", "enter")]
     assert herdr.key_times[0] - herdr.typing_times[0] >= 1
     assert store.get(mid)["state"] == "delivered"
     path = fault_log_path(rt.ports.child_env()["HOME"])

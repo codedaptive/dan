@@ -76,7 +76,7 @@ def test_deliver_compaction(compact_scenario, harness, body, typed, version, loc
     elif typed is not None:
         assert herdr.prompts == []
         assert herdr.typed == [("a", typed)]
-        assert herdr.keys == [("a", "enter")]
+        assert herdr.keys == [("p-a", "enter")]
         assert herdr.key_times[0] - herdr.typing_times[0] >= 1
         assert calls == []
     else:
@@ -116,7 +116,7 @@ def test_queue_compaction_delivery(compact_scenario):
     assert len(mids) == 2
     rt.deliver(team.session("a"), mids[0], team.state)
     assert herdr.typed == [("a", "/compact")]
-    assert herdr.keys == [("a", "enter")]
+    assert herdr.keys == [("p-a", "enter")]
     assert calls == []
     assert store.get(mids[0])["state"] == "delivered"
     herdr.screen = SCREEN_EMPTY

@@ -227,11 +227,13 @@ class TerminalPanes:
     def agent_prompt(self, target, text, wait=False):
         self._call("agent", "prompt", target, text, *(["--wait"] if wait else []))
 
-    def agent_send_keys(self, target, *keys):
-        self._call("agent", "send-keys", target, *keys)
+    def agent_send_keys(self, target, *keys, by_pane=False):
+        self._call("pane" if by_pane else "agent", "send-keys", target, *keys)
 
     def agent_type(self, target, text):
-        self._call("pane", "send-text", self.agent_get(target)["pane_id"], text)
+        pane = self.agent_get(target)["pane_id"]
+        self._call("pane", "send-text", pane, text)
+        return pane
 
     def agent_read(self, target, lines=60):
         return self._call("agent", "read", target, "--source", "recent-unwrapped", "--lines", lines, raw=True)

@@ -32,7 +32,7 @@ class FakeHerdr(FakePanes):
         if self.fail_after_1 == call and any(k == "1" for _, k in self.keys):
             raise HerdrError("pane gone")
 
-    def agent_send_keys(self, target, *keys):
+    def agent_send_keys(self, target, *keys, by_pane=False):
         for k in keys:
             if k == "enter":
                 self._fails("enter")
@@ -78,10 +78,12 @@ class FakeHerdr(FakePanes):
     def agent_type(self, target, text):
         if self.refuse:
             raise HerdrError(self.refuse)
-        if not any(target in (row["name"], row["pane_id"]) for row in self._agent_rows()):
+        pane = next((row["pane_id"] for row in self._agent_rows() if target in (row["name"], row["pane_id"])), None)
+        if pane is None:
             raise HerdrError("agent_not_found")
         self.typed.append((target, text))
         self.screen = (self.screen or "") + text
+        return pane
 
     def pane_metadata(self, *a, **k):
         # Every sidebar update, as (args, kwargs): tests read the tokens sent for a pane.

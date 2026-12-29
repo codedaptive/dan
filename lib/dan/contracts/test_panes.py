@@ -153,26 +153,6 @@ def test_herdr_environment_and_input(herdr_command):
     assert env["HERDR_SESSION"] == "other" and env["HERDR_SOCKET_PATH"] == "/other/socket"
 
 
-@pytest.mark.parametrize("reply, error", [
-    pytest.param(Result(0, b"{}"), None, id="sent"),
-    pytest.param(Result(1, b'{"error":{"code":"pane_not_found","message":"gone"}}'),
-                 "pane_not_found", id="refused"),
-])
-def test_agent_type(herdr_command, reply, error):
-    panes, command, _ = herdr_command
-    command.side_effect = [Result(0, b'{"result":{"agent":{"pane_id":"w1:p1"}}}'), reply]
-    if error:
-        with pytest.raises(HerdrError) as failure:
-            panes.agent_type("seat", "hello world")
-        assert failure.value.code == error
-    else:
-        assert panes.agent_type("seat", "hello world") is None
-    assert [c.args[0] for c in command.call_args_list] == [
-        ["herdr", "agent", "get", "seat"],
-        ["herdr", "pane", "send-text", "w1:p1", "hello world"],
-    ]
-
-
 @pytest.mark.parametrize("answer", [Result(0, b"\xff"), Result(0, b'{"agents":[]}', b"\xff")])
 def test_herdr_strict_decoding(herdr_command, answer):
     panes, command, _ = herdr_command

@@ -36,7 +36,7 @@ def with_typing(panes, clock):
     panes.key_times = []
     send_keys = panes.agent_send_keys
 
-    def agent_type(target: str, text: str) -> None:
+    def agent_type(target: str, text: str) -> str:
         row = next(row for row in panes.agents() if target in (row["name"], row["pane_id"]))
         if panes.agent_get(row["pane_id"])["agent_status"] == "blocked":
             raise HerdrError("agent_blocked")
@@ -46,9 +46,10 @@ def with_typing(panes, clock):
             panes.screen += text
         else:
             panes.screens[row["pane_id"]] += text
+        return row["pane_id"]
 
-    def agent_send_keys(target: str, *keys: str) -> None:
-        send_keys(target, *keys)
+    def agent_send_keys(target: str, *keys: str, by_pane: bool = False) -> None:
+        send_keys(target, *keys, by_pane=by_pane)
         panes.key_times.extend(clock.monotonic() for _ in keys)
 
     panes.agent_type = agent_type

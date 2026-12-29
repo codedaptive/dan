@@ -179,19 +179,21 @@ class FakePanes:
         agent["completion_seq"] += int(wait)
         self._panes[agent["pane_id"]]["agent_status"] = agent["agent_status"]
 
-    def agent_send_keys(self, target, *keys):
-        pane = self._agent(target, True)["pane_id"]
+    def agent_send_keys(self, target, *keys, by_pane=False):
+        row = self._item(self._panes, target, "pane", True) if by_pane else self._agent(target, True)
+        pane = row["pane_id"]
         for key in keys:
             self.keys.append((target, key))
             if key == "backspace":
-                self.screens[pane] = self.screens[pane][:-1]
+                self.screens[pane] = self.screens.get(pane, "")[:-1]
             elif key == "enter" or len(key) == 1:
-                self.screens[pane] += "\n" if key == "enter" else key
+                self.screens[pane] = self.screens.get(pane, "") + ("\n" if key == "enter" else key)
 
     def agent_type(self, target, text):
         pane = self._agent(target, True)["pane_id"]
         self.typed.append((target, text))
         self.screens[pane] += text
+        return pane
 
     def agent_screen(self, target, lines=40):
         text = self.screens[self._agent(target)["pane_id"]]
