@@ -1840,7 +1840,8 @@ Dan 1.x's §33 step 11, written out for 2.x (runtime #18962). There is no instal
    - the hook-trust tables `[hooks.state."ccdan@dan-<team>:…"]` for this team's plugin;
    - `[tui]`, when present.
    It also writes, with a TOML parser, one `[projects."<path>"]` table holding only `trust_level = "trusted"` for each
-   path in the team's launch folders and nothing else. **The launch folders** are runtime's `launch_dirs`: the team
+   path in the team's launch folders and nothing else. On an existing config, init removes `[projects]` entries outside
+   that set, including separate seat-home entries, before writing the config. **The launch folders** are runtime's `launch_dirs`: the team
    root (the `--add-dir` folder, approved per folder like the rest and never by a global trust change; decision
    trial-trust-team-root, Orc #18276), the orc repo, and each assistant's and each lane's working folder. Every seat
    folder is one of these. The seat config check admits `[projects]` keys for exactly this set and refuses any other
