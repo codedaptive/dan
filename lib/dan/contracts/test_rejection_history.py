@@ -1,3 +1,4 @@
+# codechi:test zit
 from dataclasses import replace
 
 import pytest
@@ -121,7 +122,7 @@ def test_entry(rejection_history, tmp_path, state):
 @pytest.mark.parametrize(
     ("states", "successor", "match", "named", "two_roots"),
     [
-        ((), None, None, ("part-01",), False),
+        ((), None, None, ("part-01", "none recorded"), False),
         (("unauthorized",), None, None, ("sub-1",), False),
         (("consumed",), None, None, ("sub-1",), False),
         (("consumed",), "next-2", None, ("sub-1",), False),

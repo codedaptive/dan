@@ -86,7 +86,7 @@ def test_correction(promotion_policy, promotion_case):
         if "rule" in expected:
             with pytest.raises(PolicyFault) as error:
                 policy.correction(request)
-            assert error.value.outcome != "no-fixture"
+            assert error.value.outcome == expected["rule"]
         else:
             result = policy.correction(request)
             answer = expected["answer"]
@@ -214,8 +214,7 @@ def test_cut_admission(promotion_policy, promotion_case, tmp_path):
         args["attempt_of"] = step["attempt_of"]
     with pytest.raises(PolicyFault) as error:
         policy.cut(step["id"], **args)
-    if promotion_case["name"] == "admission-group-taken":
-        assert error.value.outcome == "group-taken"
+    assert error.value.outcome == promotion_case["expected"][0]["rule"]
 
 
 @pytest.mark.parametrize("promotion_case", ["edge-cut-new", "edge-closed-repeat", "edge-withdrawn-repeat",
