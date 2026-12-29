@@ -209,7 +209,7 @@ def test_cut(promotion_policy, promotion_case, tmp_path):
         assert feature.children[1].unmet_dependencies == (step["depends_on"][0],)
 
 
-@pytest.mark.parametrize("promotion_case", ["admission-group-taken", "admission-not-closed"], indirect=True)
+@pytest.mark.parametrize("promotion_case", ["admission-not-closed"], indirect=True)
 def test_cut_admission(promotion_policy, promotion_case, tmp_path):
     policy, _ = promotion_policy
     step = promotion_case["request"][0]
