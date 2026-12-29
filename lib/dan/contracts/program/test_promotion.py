@@ -11,6 +11,7 @@ from dan.adapters.ccwko import Ccwko
 from dan.adapters.files import LocalFiles
 from dan.adapters.proc import ProcAdapter
 from dan.contracts.program.promotion_support import ACTION_CASES, FEATURE_CASES, _feature_fixture
+from dan.contracts.program.seed_cut_replay import seed_cut_replay
 from dan.fakes.promotion import FakePolicy
 from dan.fakes.promotion_cases import promotion_cases
 from dan.paths.local_binary import local_binary
@@ -176,18 +177,7 @@ def promotion_policy(request, promotion_case, tmp_path):
     store = tmp_path / "store"
     if isinstance(case, dict) and case.get("cut_replay"):
         if request.param == "ccwko":
-            _require(binary, "show")
-            _require(binary, "cut")
-            seed_feature(policy, ("replay-probe", [], [], False), store, requires_feature=False)
-            probe = _command(binary, "show", "parent-replay-probe", "--store", str(store), "--json")
-            assert probe.returncode == 0, (probe.stdout, probe.stderr)
-            shown = json.loads(probe.stdout)
-            assert shown.get("ok") is True and isinstance(shown.get("record"), dict)
-            if not {"id", "group", "goal", "done_when"} <= shown["record"].keys():
-                pytest.skip("ccwko show lacks order identity fields")
-            if case["name"] == "replay-child":
-                seed_feature(policy, ("replay-child", [("cut", "producer", ())], [], False), store,
-                             requires_feature=False)
+            seed_cut_replay(binary, policy, case, store, _command, _require, seed_feature)
         return policy, None
     if isinstance(case, tuple):
         seed_feature(policy, case, store)
