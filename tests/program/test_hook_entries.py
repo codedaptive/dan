@@ -53,6 +53,7 @@ def test_session_passes_platform(tmp_path, monkeypatch, platform):
     assert ctx.platform == platform
     assert ctx.read_codex_turn is read_codex_turn
     assert ctx.record_disabled_feature == ctx.ports.record_disabled_feature
+    assert ctx.claude_child == ctx.ports.claude_child
 
 
 def test_worktree_entries(checkout):
