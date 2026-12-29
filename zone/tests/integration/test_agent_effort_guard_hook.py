@@ -11,10 +11,22 @@ from test_agent_effort_guard_support import (HOOK, LOG_SUFFIX, assert_kept_row, 
 @pytest.mark.parametrize("tool, agent, model, env, rule_text, fault_reason, log_blocked", [
     pytest.param("Agent", "port-coder-1", "fable", {}, None, None, False, id="claude-fable-allowed"),
     pytest.param("spawn_agent", "port-coder-1", "gpt-5.5", {}, None, None, False, id="codex-gpt-allowed"),
+    pytest.param("collaborationspawn_agent", "port-coder-1", "gpt-5.5", {}, None, None, False,
+                 id="collab-gpt-allowed"),
+    pytest.param("Agent", "port-coder-1", "sonnet", {}, None, None, False, id="claude-sonnet-allowed"),
+    pytest.param("Task", "port-coder-1", "opus", {}, None, None, False, id="claude-task-opus-allowed"),
+    pytest.param("spawn_agent", "port-coder-1", "claude-sonnet-4-6", {}, "claude-sonnet-4-6 cannot run on codex",
+                 "route: agent port-coder-1, model claude-sonnet-4-6, harness codex", False,
+                 id="codex-claude-sonnet-route"),
+    pytest.param("collaborationspawn_agent", "port-coder-1", "opus", {}, "opus cannot run on codex",
+                 "route: agent port-coder-1, model opus, harness codex", False, id="collab-opus-route"),
+    pytest.param("spawn_agent", "port-coder-1", "unknown-model", {}, "Default narrow excludes codex for unknown-model",
+                 "manifest-narrow: agent port-coder-1, model unknown-model, harness codex", False,
+                 id="codex-unknown-narrow"),
     pytest.param("Agent", "port-coder-1", "neon-1", {}, "neon-1 cannot run on claude_code",
                  "route: agent port-coder-1, model neon-1, harness claude_code", False, id="claude-neon-route"),
-    pytest.param("spawn_agent", "port-coder-1", "fable", {}, "Default narrow excludes codex for fable",
-                 "manifest-narrow: agent port-coder-1, model fable, harness codex", False, id="codex-fable-narrow"),
+    pytest.param("spawn_agent", "port-coder-1", "fable", {}, "fable cannot run on codex",
+                 "route: agent port-coder-1, model fable, harness codex", False, id="codex-fable-route"),
     pytest.param("Agent", "port-coder-1", None, {"CLAUDE_CODE_SUBAGENT_MODEL": "neon-1"},
                  "neon-1 cannot run on claude_code", "route: agent port-coder-1, model neon-1, harness claude_code",
                  False, id="claude-env-neon-route"),
@@ -25,8 +37,8 @@ from test_agent_effort_guard_support import (HOOK, LOG_SUFFIX, assert_kept_row, 
     pytest.param("Agent", "port-coder-1", "fable", {"CLAUDE_CODE_SUBAGENT_MODEL": "neon-1"},
                  "neon-1 cannot run on claude_code", "route: agent port-coder-1, model neon-1, harness claude_code",
                  False, id="claude-fable-env-neon-route"),
-    pytest.param("collaborationspawn_agent", "port-coder-1", "fable", {}, "Default narrow excludes codex for fable",
-                 "manifest-narrow: agent port-coder-1, model fable, harness codex", False, id="collab-fable-narrow"),
+    pytest.param("collaborationspawn_agent", "port-coder-1", "fable", {}, "fable cannot run on codex",
+                 "route: agent port-coder-1, model fable, harness codex", False, id="collab-fable-route"),
     pytest.param("Agent", "port-coder-1", "neon-1", {}, "neon-1 cannot run on claude_code",
                  "route: agent port-coder-1, model neon-1, harness claude_code", True,
                  id="claude-neon-route-log-unwritable"),
@@ -37,12 +49,13 @@ def test_harness_rules(tmp_path, tool, agent, model, env, rule_text, fault_reaso
     from dan.paths.fault_log import fault_log_path
 
     base = ({"subagent_type": agent, "description": "A task description", "prompt": "Do the task"}
-            if tool == "Agent" else
+            if tool in ("Agent", "Task") else
             {"agent_type": agent, "task_name": "A task description", "message": "Do the task"})
-    fields = {"effort" if tool == "Agent" else "reasoning_effort": "high"}
+    fields = {"effort" if tool in ("Agent", "Task") else "reasoning_effort": "high"}
     if model is not None:
         fields["model"] = model
-    data = {"session_id": "session-123", "tool_name": tool, "tool_input": {**base, **fields}}
+    data = {"session_id": "session-123", "hook_event_name": "PreToolUse", "tool_name": tool,
+            "tool_input": {**base, **fields}}
     fault_path = fault_log_path(tmp_path / "home")
 
     def prepare(ctx):

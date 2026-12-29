@@ -131,6 +131,29 @@ def test_codex_thread(tmp_path, hook_env, session_id):
         assert json.loads(record.read_text()) == {"harness": "codex", "thread_id": "thread-123", "source": "startup"}
 
 
+@pytest.mark.parametrize("script,args", [
+    pytest.param("codex-hook.py", ["codex-thread.py"], id="reconstructed-dispatcher"),
+    pytest.param("codex-thread.py", [], id="reconstructed-direct"),
+])
+def test_codex_thread_reconstructed_zone_session(tmp_path, hook_env, script, args):
+    worktree = tmp_path / "workcrews/alpha/swt"
+    worktree.mkdir(parents=True)
+    hook_env.pop("PYTHONPATH")
+    hook_env.update({env_name("CODETEAM_SESSION"): "alpha", env_name("CODETEAM_ZONE"): "alpha",
+                     env_name("CODETEAM_SWT"): str(worktree)})
+    payload = _payload("session-start")
+    payload.update({"session_id": "01a2c17f-db54-7d20-933b-32044af1ddd0", "cwd": str(worktree),
+                    "transcript_path": str(tmp_path / "rollout-2026-12-29T05-11-51-01a2c17f-db54-7d20-933b-32044af1ddd0.jsonl")})
+    result = _run(script, args, payload, hook_env, HOOKS)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == ""
+    assert result.stderr == ""
+    record = tmp_path / "workcrews/alpha/ledger/ctx-state.thread.json"
+    assert json.loads(record.read_text()) == {
+        "harness": "codex", "thread_id": "01a2c17f-db54-7d20-933b-32044af1ddd0", "source": "startup",
+    }
+
+
 def test_codex_map():
     mapping = json.loads((HOOKS / "codex-map.json").read_text())
     assert set(mapping) == {"codex", "entry", "entries", "not_mapped"}
