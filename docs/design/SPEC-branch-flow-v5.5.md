@@ -3241,9 +3241,12 @@ Bob's multi-harness work order (creator #42044), §31 steps 6 to 10. Checked aga
    - Loop delivers mail to a Codex seat with `codex queue --thread <thread id> --message <text>`, Codex's own
      interface, not keystrokes into the pane. A queue call that fails falls back to typing into the pane, as on
      Claude Code, and writes one §28 fault line.
-   - **No mail in the first prompt** (loop's launcher, 68e81fbb6; ADR 0292). Starting a Codex seat takes no queued
-     mail into its first prompt. The mail stays queued for delivery, which begins once the seat's thread record is
-     written.
+   - **The first mail is typed** (decision codex-first-turn, Orc-Dan #65447; ADR 0292 amendment 1). Codex makes no
+     thread before its first turn, so a fresh seat has no thread record to queue to. Starting the seat puts no mail
+     into the launch. Loop types the seat's oldest queued mail into its pane, by the typing path below (pane identity,
+     the 1 s pause), and marks that mail delivered once, so the queue never sends it again. Every later mail is queued
+     to the thread once the SessionStart hook has written the thread record. Loop never sends a prompt nobody wrote,
+     and never puts mail text in the launch argv.
    - **Queue reaches an idle seat too** (capture point 4). A queued message starts a turn on an idle thread at once,
      about 3 s later, marked `turn_trigger` `queue`. Sent during a turn, it runs as the next turn. So loop queues to
      every seat, idle or busy, and types into the pane only when the queue call fails.

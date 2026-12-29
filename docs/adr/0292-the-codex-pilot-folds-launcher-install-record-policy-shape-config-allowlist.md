@@ -35,3 +35,12 @@
 
 - **Seat effort.** codex-map.json says a Codex seat's effort comes from its profile, but step 1's profile allowlist admits no effort key. Adding `model_reasoning_effort` waits on Designer-Aimodel's agreement.
 - **The scheduler's CONDITIONS.md line.** It is loop's to write, in its zone's docs pass.
+
+## Amendment 1 (2026-12-29): the first mail is typed
+
+- **Who decided:** the designer, decision codex-first-turn (Orc-Dan #65447; loop's proposal).
+- **Why:** the pilot seat (pid 94522) started natively and waited forever. Step 7 held all mail until the thread record existed, but Codex makes no thread before its first turn.
+- **What changed (§33 step 7):** loop types a fresh seat's oldest queued mail into its pane, through the existing typing path, and marks it delivered once. Later mail is queued to the thread.
+- **Options not taken:**
+  - a fixed start prompt: text nobody sent, and a turn spent on it;
+  - the first mail as Codex's prompt argument: message text inside the checked launch argv, and lost on a resume.
