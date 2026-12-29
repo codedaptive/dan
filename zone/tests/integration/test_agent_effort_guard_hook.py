@@ -31,7 +31,7 @@ def assert_updated(result, expected):
 LOG_SUFFIX = Path("scratchpad/usage/agent-effort-guard.log")
 
 
-def run_hook(tmp_path, payload, *, hook=HOOK, codeteam_home=True, raw=False):
+def run_hook(tmp_path, payload, *, hook=HOOK, codeteam_home=True, raw=False, manifest=None, seat=None):
     from types import SimpleNamespace
     from dan.hooks.agent_effort_guard.main import main
     from dan.hooks.session import Session
@@ -40,7 +40,15 @@ def run_hook(tmp_path, payload, *, hook=HOOK, codeteam_home=True, raw=False):
     env = {"HOME": str(tmp_path / "home")}
     if codeteam_home:
         env["CODETEAM_HOME"] = str(tmp_path / "ct")
-    ctx = Session(**hook_inputs(env, payload if raw else json.dumps(payload), root=hook.parents[2]))
+    if seat is not None:
+        env["CODETEAM_SESSION"] = seat
+    if manifest is not None:
+        env["CODETEAM_MANIFEST"] = str(tmp_path / "team.toml")
+    inputs = hook_inputs(env, payload if raw else json.dumps(payload), root=hook.parents[2])
+    if manifest is not None and manifest != "missing":
+        inputs["ports"].files.ensure_folder(tmp_path)
+        inputs["ports"].files.write_text(tmp_path / "team.toml", manifest)
+    ctx = Session(**inputs)
     status = main(ctx.stdin, lambda: ctx)
     return SimpleNamespace(returncode=status, stdout=ctx.stdout.getvalue(),
                            stderr=ctx.stderr.getvalue(), files=ctx.ports.files)
@@ -77,12 +85,13 @@ def dropped_row(result, tmp_path):
     return read_rows(result, tmp_path / "ct" / LOG_SUFFIX)
 
 
-@pytest.mark.parametrize("tool,model", [
-    ("spawn_agent", "sonnet"),
-    ("collaborationspawn_agent", "opus"),
+@pytest.mark.parametrize("tool,model,manifest,seat", [
+    ("spawn_agent", "sonnet", None, None),
+    ("collaborationspawn_agent", "opus", 'harness = "codex"\n', "seat-key"),
 ])
-def test_codex_spawn_refuses_claude_aliases(tmp_path, tool, model):
-    result = run_hook(tmp_path, {"tool_name": tool, "tool_input": {"agent_type": "worker", "model": model}})
+def test_codex_spawn_refuses_claude_aliases(tmp_path, tool, model, manifest, seat):
+    result = run_hook(tmp_path, {"tool_name": tool, "tool_input": {"agent_type": "worker", "model": model}},
+                      manifest=manifest, seat=seat)
     assert result.returncode == 2
     assert model in result.stderr
     assert "codex" in result.stderr.lower()
@@ -182,3 +191,68 @@ def test_bad_json_is_silent(tmp_path):
     assert result.stdout == ""
     assert not read_rows(result, tmp_path / "ct" / LOG_SUFFIX)
     assert not read_rows(result, legacy_log(tmp_path))
+
+
+@pytest.mark.parametrize("manifest,tool,model,outcome,reported", [
+    ('harness = "claude"\n', "collaborationspawn_agent", "sonnet", "refuse", "codex"),
+    ('harness = "agy"\n', "spawn_agent", "opus", "refuse", "codex"),
+    ('harness = "grok"\n', "collaborationspawn_agent", "claude-opus-5-5", "refuse", "codex"),
+    ('harness = "codex"\n', "Agent", "claude-opus-5-5", "drop", None),
+    ('harness = "codex"\n', "Task", "sonnet", "drop", None),
+    ('harness = "claude"\n', "Agent", "claude-opus-5-5", "drop", None),
+    (None, "Agent", "claude-opus-5-5", "drop", None),
+    ('harness = "agy"\n', "Agent", "claude-opus-5-5", "pass", None),
+    ('harness = "grok"\n', "Task", "sonnet", "pass", None),
+    ('harness = "agy"\n', "spawn_agent", "gpt-6.3-astra", "pass", None),
+    ('harness = "grok"\n', "collaborationspawn_agent", "gpt-6.3-astra", "pass", None),
+    ('harness = "claude"\n[[lanes]]\nname = "seat-key"\nharness = "agy"\n',
+     "Agent", "claude-opus-5-5", "pass", None),
+    ('harness = "agy"\n[[lanes]]\nname = "seat-key"\nharness = "claude"\n',
+     "Agent", "claude-opus-5-5", "drop", None),
+    ('harness = "mystery"\n', "spawn_agent", "gpt-6.3-astra", "refuse", "mystery"),
+    ('harness = "mystery"\n', "Agent", "claude-opus-5-5", "deny", "mystery"),
+    ('harness = "claude"\n[[lanes]]\nname = "seat-key"\nharness = "mystery"\n',
+     "Agent", "claude-opus-5-5", "deny", "mystery"),
+    ("missing", "spawn_agent", "gpt-6.3-astra", "refuse", "team.toml"),
+    ("missing", "Agent", "claude-opus-5-5", "deny", "team.toml"),
+    ('harness = [\n', "Agent", "claude-opus-5-5", "deny", "team.toml"),
+    ('harness = [\n', "spawn_agent", "claude-opus-5-5", "refuse", "codex"),
+    ('harness = "claude"\nlanes = ["broken"]\n', "Agent", "claude-opus-5-5", "deny", "seat-key"),
+    (('harness = "claude"\n', None), "Agent", "claude-opus-5-5", "drop", None),
+])
+def test_main_harness_routing(tmp_path, manifest, tool, model, outcome, reported):
+    seat = "seat-key"
+    if isinstance(manifest, tuple):
+        manifest, seat = manifest
+    is_spawn = tool in ("spawn_agent", "collaborationspawn_agent")
+    agent_key = "agent_type" if is_spawn else "subagent_type"
+    inp = {agent_key: "worker", "model": model, "effort": "high"}
+    data = {"tool_name": tool, "session_id": "session-123", "tool_input": inp}
+    result = run_hook(tmp_path, data, manifest=manifest, seat=seat)
+    if outcome == "refuse":
+        assert result.returncode == 2
+        assert result.stdout == ""
+        assert reported in result.stderr.lower()
+        assert (model if reported == "codex" else "seat-key") in result.stderr
+        if manifest == 'harness = [\n':
+            assert "team.toml" in result.stderr
+            assert "seat-key" in result.stderr
+        assert not dropped_row(result, tmp_path)
+    elif outcome == "deny":
+        assert result.returncode == 0
+        output = json.loads(result.stdout)["hookSpecificOutput"]
+        assert output["permissionDecision"] == "deny"
+        if seat is not None:
+            assert seat in output["permissionDecisionReason"]
+        if reported is not None:
+            assert reported in output["permissionDecisionReason"]
+        assert not dropped_row(result, tmp_path)
+    elif outcome == "pass":
+        assert (result.returncode, result.stdout, result.stderr) == (0, "", "")
+        assert not dropped_row(result, tmp_path)
+    else:
+        assert_updated(result, {agent_key: "worker"})
+        rows = dropped_row(result, tmp_path)
+        assert len(rows) == 1
+        assert rows[0]["action"] == "dropped"
+        assert rows[0]["set"] == {"model": model, "effort": "high"}

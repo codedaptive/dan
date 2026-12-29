@@ -15,18 +15,40 @@ def main(stdin, session):
         return 0
     ctx = session()
     is_claude = is_claude_agent_tool(d["tool_name"])
+    harness, unreadable = _seat_harness(ctx)
+    external = harness in ("agy", "grok")
+    if is_claude and external:
+        return 0
     if is_claude:
-        from dan.hooks.agent_effort_guard.deny import deny
         from dan.hooks.agent_effort_guard.model_refusal import model_refusal
 
-        if reason := model_refusal(ctx, d):
-            deny(ctx, reason)
-            return 0
-    elif reason := _codex_refusal(ctx, d.get("tool_input") or {}):
-        print(reason, file=ctx.stderr)
-        return 2
-    _drop(ctx, d, {} if is_claude else _CODEX_NAMES)
+        refusal = model_refusal(ctx, d)
+    else:
+        refusal = _codex_refusal(ctx, d.get("tool_input") or {})
+    if reason := " ".join(filter(None, (refusal, unreadable))):
+        if not is_claude:
+            print(reason, file=ctx.stderr)
+            return 2
+        from dan.hooks.agent_effort_guard.deny import deny
+
+        deny(ctx, reason)
+    elif not external:
+        _drop(ctx, d, {} if is_claude else _CODEX_NAMES)
     return 0
+
+
+def _seat_harness(ctx):
+    from dan.manifest.harness_of import harness_of
+
+    try:
+        manifest = ctx.TEAM
+        if not manifest:
+            if not ctx.MANIFEST and not ctx.ports.files.exists(ctx.manifest):
+                return "claude", None
+            manifest = ctx.ports.files.read_manifest(ctx.manifest, binary=True)
+        return harness_of(manifest, ctx.LANE), None
+    except (OSError, RuntimeError, ValueError, AttributeError, KeyError, TypeError) as error:
+        return None, f"Refused: seat {ctx.LANE!r}: cannot read its harness from {ctx.manifest}: {error}."
 
 
 def _codex_refusal(ctx, given):
