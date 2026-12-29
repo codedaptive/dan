@@ -24,10 +24,12 @@ def test_evaluate(promotion_policy, promotion_case):
                 assert error.value.outcome == expected["rule"]
             else:
                 assert policy.record_result(step["id"], result, store=result_store) is None
+                if lifecycle is not None:
+                    lifecycle(step, expected)
             continue
         if operation != "evaluate":
             if lifecycle is not None:
-                lifecycle(step)
+                lifecycle(step, expected)
             continue
         args = (step["transition"], step["parent"], step["revision"], step["scope"],
                 step.get("policy", case["policy"]), [*case["results"], *step.get("results", [])])
