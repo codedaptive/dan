@@ -2,13 +2,14 @@
 import json
 from dataclasses import replace
 
-from dan.manifest.seats import loop_seat_name as seat_name
 from dan.model.team import Session
 from dan.paths.env_name import env_name
 from .team_session_env import apply_overrides
 from .launch_agent import launch_agent
 from .task_list_env import task_list_env
 from .task_list_unset import task_list_unset
+from .team_is_docs_seat import is_docs_seat
+from .team_seat_model import seat_model
 from .constants import CODETEAM2, CT_HOME, V2_DIR
 
 GIT_SSH_COMMAND = ("/usr/bin/timeout 300 ssh -o ConnectTimeout=20 -o ServerAliveInterval=15 "
@@ -18,7 +19,7 @@ GIT_SSH_COMMAND = ("/usr/bin/timeout 300 ssh -o ConnectTimeout=20 -o ServerAlive
 def seat_env(self, s: Session) -> dict:
     team = self.team_json()
     target = self.ports.seats.launch_target(team, s.key)
-    model = _model(self, s, target.model)
+    model = seat_model(self, s, target.model)
     agent = launch_agent(self.cfg, s.kind, s.key, target.agent)
     launch = self.ports.seats.launch_config(s.key, replace(target, agent=agent, model=model))
     settings = launch.settings
@@ -29,22 +30,6 @@ def seat_env(self, s: Session) -> dict:
         for x in ([extra] if isinstance(extra, str) else extra):
             flags += ["--mcp-config", self.ports.files.expanduser(str(x))]
     return {"flags": flags, "exports": _exports(self, s, launch, team), "settings": settings}
-
-
-def _is_docs(self, s: Session) -> bool:
-    return s.kind == "staff" and seat_name(self.data.manifest or {}, "docs").lower() in (
-        s.key.lower(), s.display.lower(), s.agent.lower()
-    )
-
-
-def _model(self, s: Session, model: str | None) -> str | None:
-    if _is_docs(self, s):
-        return (self.data.manifest.get("land") or {}).get("docs_model") or None
-    if s.kind == "lane" and self.cfg.get("lane_model"):
-        return self.cfg["lane_model"]
-    if s.kind == "staff" and self.cfg.get("staff_model"):
-        return self.cfg["staff_model"]
-    return model
 
 
 def _exports(self, s, launch, team):
@@ -62,7 +47,7 @@ def _exports(self, s, launch, team):
     if s.kind == "lane":
         env.update(_lane_env(self, s.key, team["lanes"][s.key]))
     env["MAKEFILES"] = str(CT_HOME / "zone" / "zone.mk")
-    if _is_docs(self, s):
+    if is_docs_seat(self, s):
         env[env_name("CODETEAM_SWT")] = None
     exports = [[k, v] for k, v in env.items()]
     exports.append(["GIT_SSH_COMMAND", GIT_SSH_COMMAND])

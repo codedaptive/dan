@@ -12,8 +12,9 @@ def write_launch_script(self, s: Session, resume_sid=None, mail=None, first_prom
     takes it in its first turn. `first_prompt`, on a fresh start, is the whole first prompt instead
     (a lane ended by clear mode starts on `/seat-resume <key>`). `resume_sid` resumes a Claude Code session only
     when its transcript is under the launch cwd; otherwise the start is fresh. `exec_argv` (a Codex seat) runs in
-    place of Claude Code: `resume_sid`, `mail` and `first_prompt` are unused, the sid is `thread_id` or a new one,
-    and `codex_home` is exported as CODEX_HOME."""
+    place of Claude Code: `resume_sid`, `mail` and `first_prompt` are unused, the sid is `thread_id` or a new one
+    (a launch id, never a `codex queue` thread id), and `codex_home` is exported as CODEX_HOME. Only a Claude Code
+    script removes a leftover .claude/settings.local.json."""
     files = self.ports.files
     seat = self.seat_env(s)
     target = self.ports.seats.launch_target(self.team_json(), s.key, resume_sid)
@@ -21,11 +22,13 @@ def write_launch_script(self, s: Session, resume_sid=None, mail=None, first_prom
     ledger = target.session_dir / "ledger"
     if exec_argv is None:
         argv, sid = _claude_argv(self, s, seat["flags"], target, resume_sid, mail, first_prompt)
+        cleanup = ["[ \"$(cat .claude/.gitignore 2>/dev/null)\" = '*' ] && rm -f .claude/settings.local.json"]
     else:
         argv, sid = exec_argv, thread_id or self.ports.clock.new_sid()
+        cleanup = []
     lines = ["#!/bin/bash -l", f"# codeteam v2 launch script for {display} (written by codeteam2; do not edit)",
              f"cd {shlex.quote(str(cwd))} || {{ echo 'missing {cwd}'; exit 1; }}",
-             "[ \"$(cat .claude/.gitignore 2>/dev/null)\" = '*' ] && rm -f .claude/settings.local.json",
+             *cleanup,
              f"mkdir -p {shlex.quote(str(target.session_dir / 'scratchpad'))} {shlex.quote(str(ledger / 'memory/auto'))}"]
     lines += [_export_line(name, value) for name, value in seat["exports"]]
     if codex_home:

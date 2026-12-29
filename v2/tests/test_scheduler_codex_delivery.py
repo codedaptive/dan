@@ -35,8 +35,8 @@ def test_deliver_claude(scenario, set_harness):
     assert store.get(mid)["state"] == "delivered"
 
 @pytest.mark.parametrize("screen,status,sid,record,expected", [
-    pytest.param("idle-after-turn.txt", "idle", "T", None, "T", id="idle"),
-    pytest.param("working.txt", "working", "T", None, "T", id="working"),
+    pytest.param("idle-after-turn.txt", "idle", "T", "T", "T", id="idle"),
+    pytest.param("working.txt", "working", "T", "T", "T", id="working"),
     pytest.param("idle-after-turn.txt", "idle", None, "R", "R", id="thread-from-hook-record"),
     pytest.param("idle-after-turn.txt", "idle", "T", "R", "R", id="hook-record-over-sid"),
 ])
@@ -71,21 +71,57 @@ def test_deliver_codex_queue(scenario, tmp_path, screen, status, sid, record, ex
     assert store.get(mid)["state"] == "delivered"
     assert not rt.files.exists(fault_log_path(rt.ports.child_env()["HOME"]))
 
+@pytest.mark.parametrize("sid", [None, "synthetic-launch-id"], ids=["missing-sid", "synthetic-sid"])
+def test_deliver_codex_waits_for_thread(scenario, tmp_path, sid):
+    team, herdr, store, rt = scenario
+    rt.seat_harness = seat_harness_stand_in({"a": "codex"})
+    if sid is None:
+        team.state["a"].pop("sid")
+    else:
+        team.state["a"]["sid"] = sid
+    swt = tmp_path / "seat" / "worktree"
+    rt.files.ensure_folder(team.dir / "launch")
+    rt.files.write(team.dir / "launch" / "a.sh", f"export {env_name('CODETEAM_SWT')}={quote(str(swt))}\n")
+    calls = []
+
+    def program(request):
+        calls.append(list(request.argv))
+        return 0, Result(0)
+
+    rt.ports.proc.programs[CODEX] = program
+    mid = store.add("general", "Orc", "REQUEST", "Coord-a", "a", "Please check this record")
+    for elapsed in (0, 86400):
+        rt.clock.wall_ns += elapsed * 1_000_000_000
+        rt.deliver(team.session("a"), mid, team.state)
+        assert store.get(mid)["state"] == "queued"
+        assert calls == []
+        assert herdr.prompts == [] and herdr.typed == [] and herdr.keys == []
+        assert not rt.files.exists(fault_log_path(rt.ports.child_env()["HOME"]))
+    rt.files.ensure_folder(swt.parent / "ledger")
+    rt.files.write(swt.parent / "ledger" / "ctx-state.thread.json", thread_record_stand_in("hook-thread"))
+    rt.deliver(team.session("a"), mid, team.state)
+    assert calls == [[CODEX, "queue", "--thread", "hook-thread", "--message", team.state["a"]["sent_text"]]]
+    assert store.get(mid)["state"] == "delivered"
+    assert herdr.prompts == [] and herdr.typed == [] and herdr.keys == []
+
+
 @pytest.mark.parametrize("failure", [
     pytest.param("queue", id="queue-fails"),
     pytest.param("missing-bin", id="missing-bin"),
     pytest.param("unreadable", id="unreadable-record"),
-    pytest.param("missing-sid", id="missing-sid"),
 ])
-def test_deliver_codex_fallback(scenario, failure):
+def test_deliver_codex_fallback(scenario, tmp_path, failure):
     team, herdr, store, rt = scenario
+    swt = tmp_path / "seat" / "worktree"
+    rt.files.ensure_folder(team.dir / "launch")
+    rt.files.write(team.dir / "launch" / "a.sh", f"export {env_name('CODETEAM_SWT')}={quote(str(swt))}\n")
+    rt.files.ensure_folder(swt.parent / "ledger")
+    rt.files.write(swt.parent / "ledger" / "ctx-state.thread.json", thread_record_stand_in("T"))
     rt.seat_harness = seat_harness_stand_in({"a": "codex"})
     if failure == "missing-bin":
         team.settings.install_record = install_record_stand_in()
     elif failure == "unreadable":
         team.settings.install_record = OSError("unreadable")
-    elif failure == "missing-sid":
-        team.state["a"].pop("sid")
     calls = []
 
     def program(request):
@@ -108,8 +144,13 @@ def test_deliver_codex_fallback(scenario, failure):
     assert fault is not None
     assert (fault.reason, fault.tool, fault.folder) == ("codex-queue-failed", "codeteam2", str(team.session("a").cwd))
 
-def test_deliver_codex_fallback_blocked(scenario):
+def test_deliver_codex_fallback_blocked(scenario, tmp_path):
     team, _, store, rt = scenario
+    swt = tmp_path / "seat" / "worktree"
+    rt.files.ensure_folder(team.dir / "launch")
+    rt.files.write(team.dir / "launch" / "a.sh", f"export {env_name('CODETEAM_SWT')}={quote(str(swt))}\n")
+    rt.files.ensure_folder(swt.parent / "ledger")
+    rt.files.write(swt.parent / "ledger" / "ctx-state.thread.json", thread_record_stand_in("T"))
     panes = with_typing(FakePanes(loop.clock), loop.clock)
     workspace = panes.workspace_create(str(team.dir), "test")["workspace"]["workspace_id"]
     pane = panes.panes(workspace)[0]["pane_id"]

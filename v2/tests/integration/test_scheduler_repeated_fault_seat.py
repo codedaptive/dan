@@ -5,10 +5,11 @@ from shlex import quote
 import pytest
 
 from dan.failures.parse_fault_line import parse_fault_line
+from dan.model.env_name import env_name
 from dan.model.process import Result
 from dan.paths.fault_log import fault_log_path
 from dan.scheduler.seat_turn import seat_turn
-from dan.testing.scheduler_codex import seat_harness_stand_in
+from dan.testing.scheduler_codex import seat_harness_stand_in, thread_record_stand_in
 
 
 @pytest.mark.parametrize("reason,failure", [
@@ -36,7 +37,14 @@ def test_seat_repeated_fault_note(team_zit_scenario, tmp_path, rollout_stand_in,
     home = tmp_path / "codex-home"
     launch = team.dir / "launch" / "a.sh"
     rt.files.ensure_folder(launch.parent)
-    rt.files.write(launch, f"export CODEX_HOME={quote(str(home))}\n")
+    if reason == "codex-queue-failed":
+        swt = tmp_path / "seat" / "worktree"
+        rt.files.ensure_folder(swt.parent / "ledger")
+        rt.files.write(swt.parent / "ledger" / "ctx-state.thread.json", thread_record_stand_in("T"))
+        rt.files.write(launch, f"export CODEX_HOME={quote(str(home))}\n"
+                               f"export {env_name('CODETEAM_SWT')}={quote(str(swt))}\n")
+    else:
+        rt.files.write(launch, f"export CODEX_HOME={quote(str(home))}\n")
     if reason == "codex-home-refused":
         rollout = "rollout-2026-12-23T14-56-08-01a2a4b0-a168-7641-93fe-78e8b4a3e35d.jsonl"
         rollout_stand_in(home, rollout)

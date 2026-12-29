@@ -3,11 +3,13 @@ from dan.model.errors import HerdrError
 from dan.model.mail import FLAG_NO_WAKE, RUNTIME
 from dan.model.scheduler import START_GRACE_S
 from dan.model.team import Session
+from dan.paths.new_stored_names import NEW_STORED
 from dan.transcripts.earlier_sids import earlier_sids
 
 from .codex_launch import codex_launch
 from .codex_seat import codex_seat
 from .constants import BUNDLE_MAX
+from .verify_codex_launch import verify_codex_launch
 
 
 def _first_mail(self, key, seat, refreshing):
@@ -48,6 +50,8 @@ def start(self, s: Session, st, resume=False) -> bool:
             self.team._write_state(fresh)
             st.setdefault(s.key, {}).update(failed)
             raise
+        if not verify_codex_launch(self, s, st, codex):
+            return False
         _launch(self, s, st, fresh, pane, resume, codex)
         return True
 
@@ -64,6 +68,8 @@ def _launch(self, s, st, fresh, pane, resume, codex):
     resume_sid = st.get(s.key, {}).get("sid") if resume and not seat else None
     script, sid = self.team.write_launch_script(
         s, resume_sid=resume_sid, mail=self.message_text(s, mail) if mail else None, **first, **codex)
+    if seat and codex:
+        self.store.add("runtime", NEW_STORED.sender, RUNTIME, s.display, s.key, f"/seat-resume {seat}")
     rec = {"sid": sid, "earlier_sids": earlier_sids(st.get(s.key, {}), sid, starting_at, fresh.get(s.key, {})),
            "starting_at": starting_at, "awaiting_turn": False, "alerted": False,
            "starve_alerted": False, "wake_requested": None, "first_turn_seen": False, "last_mid": None,

@@ -7,6 +7,7 @@ from dan.model.team import Session
 from dan.paths.fault_log import fault_log_path
 from dan.ports.scheduler import Transport
 
+from .codex_bin import codex_bin
 from .codex_pane_transport import CodexPaneTransport
 from .codex_queue_transport import CodexQueueTransport
 from .codex_seat import codex_seat
@@ -21,13 +22,9 @@ if TYPE_CHECKING:
 _TYPED = ("/compact", "/clear")
 
 
-def _codex_bin(record) -> str | None:
-    if not isinstance(record, dict):
-        return None
-    return ((record.get("harness_bin") or {}).get("codex") or {}).get("path")
-
-
-def seat_transport(rt: Runtime, s: Session, rec: dict, text: str) -> tuple[Transport, str]:
+def seat_transport(rt: Runtime, s: Session, rec: dict, text: str) -> tuple[Transport | None, str]:
+    """The transport and the text it carries. A Codex seat has no transport for queued text until its hook has
+    recorded a thread, so that mail waits. The typed commands go to the pane either way."""
     if not codex_seat(rt, s.key):
         return rt.transport, text
     ctx = launch_context(rt.files, rt.team.dir / "launch" / f"{s.key}.sh")
@@ -39,8 +36,10 @@ def seat_transport(rt: Runtime, s: Session, rec: dict, text: str) -> tuple[Trans
     pane = CodexPaneTransport(herdr=rt.herdr, clock=rt.clock)
     if text in _TYPED:
         return pane, text
+    if not thread:
+        return None, text
     return CodexQueueTransport(
-        codex=_codex_bin(rt.team.settings.install_record), thread=rec.get("sid"),
+        codex=codex_bin(rt.team.settings.install_record), thread=thread,
         proc=rt.ports.proc, clock=rt.clock, pane=pane, files=rt.files,
         fault_path=fault_log_path(home) if home else None, folder=str(s.cwd), log=rt.log,
         orchestrator=loop_seat_name(rt.team.data.manifest, "orchestrator"), send=orc_send(rt)), text

@@ -42,6 +42,13 @@ def _can_type(self, s, st, rec, msgs):
     return not self.screen_hold(s, st, esc_ok=True, leave_view=True, own_paste="mail")
 
 
+def _screen_takes_text(self, s, rec) -> bool:
+    screen = self.screen(s)
+    if screen is None:
+        return rec.get("status") in READY
+    return screen_for_seat(self, s).permission_prompt(screen) is None
+
+
 def deliver(self, s: Session, mids, st) -> None:
     mids = (mids,) if isinstance(mids, int) else tuple(mids)
     msgs = [m for m in (self.store.get(x) for x in mids) if m]
@@ -51,11 +58,7 @@ def deliver(self, s: Session, mids, st) -> None:
     if not _can_type(self, s, st, rec, msgs):
         return
     transport, text = seat_transport(self, s, rec, self.message_text(s, msgs))
-    screen = self.screen(s)
-    if screen is None:
-        if rec.get("status") not in READY:
-            return
-    elif screen_for_seat(self, s).permission_prompt(screen) is not None:
+    if transport is None or not _screen_takes_text(self, s, rec):
         return
     try:
         transport.deliver(s.agent, text)

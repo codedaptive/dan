@@ -1,4 +1,5 @@
 # codechi:test zit
+import hashlib
 import json
 import shlex
 import uuid
@@ -10,8 +11,10 @@ from unittest.mock import Mock
 
 import pytest
 from codeteam2.program import open_team
+from dan.failures.parse_fault_line import parse_fault_line
 from dan.model.harness import Harness, Selection
 from dan.paths.env_name import env_name
+from dan.paths.fault_log import fault_log_path
 from dan.program.session import open_session, runtime_ports
 from dan.runtime.codex_launch_argv import codex_launch_argv
 from dan.runtime.codex_profile_write import codex_profile_write
@@ -34,11 +37,16 @@ def test_write_launch_script_codex_argv(tmp_path, team_inputs, monkeypatch, thre
         argv[1:1] = ["resume", thread_id]
     path, sid = team.write_launch_script(team.session("alpha"), resume_sid="claude-old-sid",
                                          mail="synthetic first mail", first_prompt="synthetic first prompt",
-                                         exec_argv=argv, thread_id=thread_id)
+                                         exec_argv=argv, thread_id=thread_id,
+                                         codex_home=str(tmp_path / "resolved codex home"))
     script = team.ports.files.read_text(path)
     lines = script.splitlines()
     assert shlex.split(next(line for line in lines if line.startswith("cd ")).split(" || ")[0]) == ["cd", str(cwd)]
-    assert any(line.startswith("mkdir -p ") for line in lines)
+    assert shlex.split(next(line for line in lines if line.startswith("mkdir -p "))) == [
+        "mkdir", "-p", str(tmp_path / "workcrews/alpha/scratchpad"),
+        str(tmp_path / "workcrews/alpha/ledger/memory/auto")]
+    assert f"export CODEX_HOME={quote(str(tmp_path / 'resolved codex home'))}" in lines
+    assert ".claude/settings.local.json" not in script
     assert "export LAUNCH_EXAMPLE='sample value'" in lines
     assert shlex.split(next(line for line in lines if line.startswith("exec "))) == ["exec", *argv]
     assert team.ports.files.info(path).mode == 0o755
@@ -53,14 +61,17 @@ def test_write_launch_script_codex_argv(tmp_path, team_inputs, monkeypatch, thre
         assert sid != "claude-old-sid"
 
 
-@pytest.mark.parametrize("harness,thread", [
-    pytest.param("claude_code", None, id="claude-first-mail"),
-    pytest.param("codex", None, id="codex-restart-without-thread"),
-    pytest.param("codex", "thread-from-hook", id="codex-restart-with-thread"),
+@pytest.mark.parametrize("harness,thread,case", [
+    pytest.param("claude_code", None, "normal", id="claude-first-mail"),
+    pytest.param("codex", None, "normal", id="codex-restart-without-thread"),
+    pytest.param("codex", "thread-from-hook", "normal", id="codex-restart-with-thread"),
+    pytest.param("codex", None, "profile-changed", id="codex-profile-changed-during-pane-creation"),
+    pytest.param("codex", None, "codex-trust-stale", id="codex-trust-stale-during-pane-creation"),
+    pytest.param("codex", "thread-from-hook", "seat-resume", id="codex-seat-resume"),
 ])
-def test_runtime_start_launch_and_mail(tmp_path, team_inputs, harness, thread):
+def test_runtime_start_launch_and_mail(tmp_path, team_inputs, harness, thread, case):
     record = install_record_stand_in("/synthetic/codex")
-    record["codex_hooks_sha256"] = "synthetic-hash"
+    record["codex_hooks_sha256"] = hashlib.sha256(b'{"hooks":{}}').hexdigest()
     team = Team(*team_inputs(tmp_path, record=record, manifest={
         "model": "gpt-test", "lanes": [{"name": "a", "path": ".", "harness": harness}],
     }), SAVE_PUSH_OFF)
@@ -79,7 +90,10 @@ def test_runtime_start_launch_and_mail(tmp_path, team_inputs, harness, thread):
     if thread:
         files.ensure_folder(swt.parent / "ledger")
         files.write_text(swt.parent / "ledger/ctx-state.thread.json", thread_record_stand_in(thread))
-    team.codex_profile_write = Mock(return_value=codex_home / "fixture-profile.config.toml")
+    profile_data = b'developer_instructions = "synthetic role"\n[plugins."ccdan@dan-team"]\nenabled = true\n'
+    stem = f"dan-team-a-{hashlib.sha256(profile_data).hexdigest()}"
+    files.write_text(codex_home / f"{stem}.config.toml", profile_data.decode())
+    team.codex_profile_write = Mock(return_value=codex_home / f"{stem}.config.toml")
     team.codex_launch_argv = Mock(return_value=["/synthetic/codex", "synthetic-argv"])
     panes, store = FakeHerdr({}), FakeStore()
     rt = make_runtime(team, log=lambda _: None, herdr=panes, store=store)
@@ -87,7 +101,33 @@ def test_runtime_start_launch_and_mail(tmp_path, team_inputs, harness, thread):
     rt.files, rt.clock = files, team.ports.clock
     mid = store.add("general", "Orc", "REQUEST", "Coord-a", "a", "synthetic queued mail")
     state = {"a": {"sid": "old-claude-sid"}}
-    assert rt.start(session, state, resume=True)
+    if case == "seat-resume":
+        state["a"]["seat_resume"] = "synthetic-key"
+    if case in ("profile-changed", "codex-trust-stale"):
+        tab_create = panes.tab_create
+
+        def change_profile(*args):
+            team.codex_profile_write.assert_called_once()
+            result = tab_create(*args)
+            if case == "profile-changed":
+                files.write_text(codex_home / f"{stem}.config.toml", 'developer_instructions = "changed"\n')
+            else:
+                files.write_text(hooks, '{"hooks":{"changed":[]}}')
+            return result
+
+        panes.tab_create = change_profile
+    started = rt.start(session, state, resume=True)
+    if case in ("profile-changed", "codex-trust-stale"):
+        assert started is False
+        assert panes.runs == []
+        assert store.get(mid)["state"] == "queued"
+        faults = files.read_text(fault_log_path(home)).splitlines()
+        assert len(faults) == 1
+        fault = parse_fault_line(faults[0])
+        assert fault is not None
+        assert fault.reason == case
+        return
+    assert started is True
     text = files.read_text(script)
     assert len(panes.runs) == 1
     if harness == "claude_code":
@@ -100,6 +140,11 @@ def test_runtime_start_launch_and_mail(tmp_path, team_inputs, harness, thread):
     assert store.get(mid)["state"] == "queued"
     assert state["a"]["startup_mids"] == []
     assert "synthetic queued mail" not in text
+    if case == "seat-resume":
+        assert [(m["kind"], m["body"], m["state"]) for m in store.pending("a") if m["kind"] == "RUNTIME"] == [
+            ("RUNTIME", "/seat-resume synthetic-key", "queued")]
+        assert "/seat-resume synthetic-key" not in text
+    assert f"export CODEX_HOME={quote(str(codex_home))}" in text.splitlines()
     args, kwargs = team.codex_profile_write.call_args
     profile = signature(codex_profile_write).bind(None, *args, **kwargs).arguments
     assert profile["team"] == "team"
@@ -110,14 +155,14 @@ def test_runtime_start_launch_and_mail(tmp_path, team_inputs, harness, thread):
     assert profile["selection"] == Selection(Harness.CODEX, "gpt-test")
     assert profile["policy"] is None
     assert profile["hooks_file"] == b'{"hooks":{}}'
-    assert profile["trusted_hooks_sha256"] == "synthetic-hash"
+    assert profile["trusted_hooks_sha256"] == "373f2641a0d8fe47c1802afbf8e88e7f2da218e9befd552a7cf52822754b1d45"
     assert profile["team_root"] == str(team.data.root)
     assert profile["environ"]["CODEX_HOME"] == str(codex_home)
     args, kwargs = team.codex_launch_argv.call_args
     launch = signature(codex_launch_argv).bind(*args, **kwargs)
     launch.apply_defaults()
     assert launch.arguments == {"codex": "/synthetic/codex", "folder": str(session.cwd),
-                                "stem": "fixture-profile", "selection": Selection(Harness.CODEX, "gpt-test"),
+                                "stem": stem, "selection": Selection(Harness.CODEX, "gpt-test"),
                                 "thread_id": thread}
     assert split(next(line for line in text.splitlines() if line.startswith("exec "))) == [
         "exec", "/synthetic/codex", "synthetic-argv"]

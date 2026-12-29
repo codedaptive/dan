@@ -4,6 +4,8 @@ from unittest.mock import Mock
 import pytest
 
 from dan.model.mail import RUNTIME
+from dan.paths.env_name import env_name
+from dan.testing.scheduler_codex import thread_record_stand_in
 from dan.scheduler.constants import COMPACT_COMMAND, RESUME_LINE
 from dan.scheduler.queue_refresh import queue_compaction, queue_refresh
 from dan.testing import scheduler as loop
@@ -50,6 +52,10 @@ CODEX = "/opt/codex/bin/codex"
 ])
 def test_deliver_compaction(compact_scenario, harness, body, typed, version, location, expected_body, cfg):
     team, herdr, store, rt, root, calls = compact_scenario
+    swt = root / "seat/worktree"
+    rt.files.ensure_folder(swt.parent / "ledger")
+    rt.files.write_text(swt.parent / "ledger/ctx-state.thread.json", thread_record_stand_in("T"))
+    rt.files.append(team.dir / "launch/a.sh", f"export {env_name('CODETEAM_SWT')}={swt}\n")
     if cfg is not None:
         team.cfg.update(cfg)
     rt.seat_harness = seat_harness_stand_in({"a": harness})
@@ -85,7 +91,11 @@ def test_deliver_compaction(compact_scenario, harness, body, typed, version, loc
 
 
 def test_deliver_reads_launch_once(compact_scenario, monkeypatch):
-    team, _, store, rt, _, _ = compact_scenario
+    team, _, store, rt, root, _ = compact_scenario
+    swt = root / "seat/worktree"
+    rt.files.ensure_folder(swt.parent / "ledger")
+    rt.files.write_text(swt.parent / "ledger/ctx-state.thread.json", thread_record_stand_in("T"))
+    rt.files.append(team.dir / "launch/a.sh", f"export {env_name('CODETEAM_SWT')}={swt}\n")
     rt.seat_harness = seat_harness_stand_in({"a": "codex"})
     read_text = Mock(wraps=rt.files.read_text)
     monkeypatch.setattr(rt.files, "read_text", read_text)
@@ -97,6 +107,10 @@ def test_deliver_reads_launch_once(compact_scenario, monkeypatch):
 
 def test_queue_compaction_delivery(compact_scenario):
     team, herdr, store, rt, root, calls = compact_scenario
+    swt = root / "seat/worktree"
+    rt.files.ensure_folder(swt.parent / "ledger")
+    rt.files.write_text(swt.parent / "ledger/ctx-state.thread.json", thread_record_stand_in("T"))
+    rt.files.append(team.dir / "launch/a.sh", f"export {env_name('CODETEAM_SWT')}={swt}\n")
     rt.seat_harness = seat_harness_stand_in({"a": "codex"})
     mids = queue_compaction(store, team.session("a"), loop.clock.now())["refresh_mids"]
     assert len(mids) == 2
