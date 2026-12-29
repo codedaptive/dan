@@ -64,9 +64,9 @@
 
 ## ccjin
 
-- A private Jin store proves an unrecorded project at zut and rit with exit 0 and no refusal — lib/dan/contracts/test_ccjin.py::test_unrecorded
-- Jin 2 reports work remaining, then reuses completed tests on the next batch — lib/dan/contracts/test_ccjin.py::test_batches
-- Legacy prove refuses implicit selection without running checks — lib/dan/contracts/test_ccjin.py::test_legacy_selection_required
+- A private Jin store proves an unrecorded project at zut and rit with exit 0 and no refusal; the rit case's test sits outside the zone's paths — lib/dan/contracts/test_ccjin.py::test_unrecorded
+- The program fixtures supply the real and fake Codex queue (`CodexQueueAdapter` on `FakeProc`, `FakeCodexQueue`) to the contracts suite — lib/dan/contracts/test_codex_queue.py
+- The program fixtures supply `GitAdapter` and the ccwuji adapter on a missing folder to the no-folder suite — lib/dan/contracts/test_no_folder.py
 
 ## panes
 

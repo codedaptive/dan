@@ -2,6 +2,8 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
+from pathlib import Path
 
 import pytest
 
@@ -28,23 +30,24 @@ def project(request, git_seed, tmp_path, monkeypatch):
     for case, level, result in (("a", "zut", True), ("b", "zit", False)):
         (root / f"tests/test_{case}.py").write_text(f"# codechi:test {level}\ndef test_{case}(): assert {result}\n")
     git(root, "add", "tests")
-    _init_ting(root, tmp_path, monkeypatch, request)
+    _init_ting(root, monkeypatch, request)
     return Ccjin(ProcAdapter(), binary), root
 
 
 @pytest.fixture(params=["ccjin", "memory"])
-def unrecorded_project(request, git_seed, tmp_path, monkeypatch):
+def unrecorded_project(request, level, git_seed, tmp_path, monkeypatch):
     if request.param == "memory":
         return FakeJin(FakeClock(), {"test_a": Check((), lambda _: True, level="zit")}, recorded=False), tmp_path
     binary = _real_ccjin()
-    root = _project_root(git_seed, tmp_path, monkeypatch)
-    (root / "tests/test_a.py").write_text("def test_a(): assert True\n")
-    git(root, "add", "tests")
-    _init_ting(root, tmp_path, monkeypatch, request)
+    roots = ("tests", "repository") if level == "rit" else ("tests",)
+    root = _project_root(git_seed, tmp_path, monkeypatch, roots)
+    (root / roots[-1] / "test_a.py").write_text("def test_a(): assert True\n")
+    git(root, "add", roots[-1])
+    _init_ting(root, monkeypatch, request)
     return Ccjin(ProcAdapter(), binary), root
 
 
-def _project_root(git_seed, tmp_path, monkeypatch):
+def _project_root(git_seed, tmp_path, monkeypatch, roots=("tests",)):
     root = checkout(git_seed, tmp_path, monkeypatch)
     (root / "jin.toml").write_text(f'''levels = ["zut", "zit", "rit"]
 [[zone]]
@@ -54,18 +57,25 @@ paths = ["tests"]
 name = "suite"
 kind = "pytest"
 program = "{sys.executable}"
-roots = ["tests"]
+roots = {json.dumps(roots)}
 ''')
-    (root / "tests").mkdir()
+    for folder in roots:
+        (root / folder).mkdir()
     commit(root)
     return root
 
 
-def _init_ting(root, tmp_path, monkeypatch, request):
-    state = tmp_path / "ting-state"
+def _init_ting(root, monkeypatch, request):
+    temporary = tempfile.TemporaryDirectory(dir="/tmp" if os.name == "posix" else None)
+    request.addfinalizer(temporary.cleanup)
+    state = Path(temporary.name)
+    monkeypatch.setenv("TMPDIR", str(state))
     monkeypatch.setenv("CCTING_STATE_DIR", str(state))
-    subprocess.run([executable("ccting"), "init", "-y", str(root)], check=True, capture_output=True, timeout=120)
     request.addfinalizer(lambda: _stop_ting(state))
+    done = subprocess.run([executable("ccting"), "init", "-y", str(root)], capture_output=True, text=True,
+                          errors="replace", timeout=120)
+    if done.returncode != 0:
+        pytest.fail(f"ccting init exited {done.returncode}: {done.stderr or done.stdout}")
 
 
 def _real_ccjin():

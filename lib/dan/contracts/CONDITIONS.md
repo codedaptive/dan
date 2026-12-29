@@ -137,12 +137,11 @@
 
 ## ccjin
 
-- The program contract fixture selects the first executable `ccjin` on PATH whose first 4096 bytes do not contain `codeteam-slot`; if only queue wrappers are found, it fails rather than skipping. If no `ccjin` is installed, the fixture skips — lib/dan/contracts/program/test_ccjin.py::_real_ccjin
-- An unrecorded project's prove exits 0 with no refusal or fault and runs its undeclared test, at zut and at rit — lib/dan/contracts/test_ccjin.py::test_unrecorded
-- Jin 2 and its fake exercise one proof contract — lib/dan/contracts/test_ccjin.py::test_proof
-- The receipt extension runs against legacy ccjin and its own fake — lib/dan/contracts/test_ccjin.py::test_receipts
-- Jin 2 reports work remaining, then reuses completed tests on the next batch — lib/dan/contracts/test_ccjin.py::test_batches
-- Legacy prove refuses implicit selection without running checks — lib/dan/contracts/test_ccjin.py::test_legacy_selection_required
+- The program contract fixture selects the first executable `ccjin` on PATH whose first 4096 bytes do not contain `codeteam-slot`; if only queue wrappers are found, it fails rather than skipping. If no `ccjin` is installed, the fixture skips. The real leg gives Ting a short private folder for both `TMPDIR` and `CCTING_STATE_DIR`, so the server socket stays under Darwin's socket path limit, registers the Ting stop before `ccting init` runs, and fails an init with the tool's own diagnostic (stderr, else stdout) — lib/dan/contracts/program/test_ccjin.py::_real_ccjin
+- Jin proves tests through the requested level, including a failing ZIT result above a passing ZUT — lib/dan/contracts/test_ccjin.py::test_prove
+- An unrecorded project runs its single undeclared test at ZUT or RIT without refusal or fault; the RIT fixture places that test outside the zone — lib/dan/contracts/test_ccjin.py::test_unrecorded
+- An unknown proof level returns exit 4 and names the unknown level — lib/dan/contracts/test_ccjin.py::test_unknown_level
+- A proof with work remaining returns exit 5 after one invocation — lib/dan/contracts/test_ccjin.py::test_exit_5_returned_once
 
 ## panes
 
@@ -245,3 +244,5 @@
 
 - Success rows prove the fake and the files adapter both return `[]` — lib/dan/contracts/test_team_memory.py::test_decisions, lib/dan/contracts/test_team_memory.py::test_milestone_status
 - Retire-failure rows are fake-only (`failing_retire_memory`) — lib/dan/contracts/test_team_memory.py::test_fake_retire_outcomes
+- One delivery contract runs against `CodexQueueAdapter` and `FakeCodexQueue`: a delivered message returns `True` and an undelivered one `False` — lib/dan/contracts/test_codex_queue.py
+- A git history call and a ccwuji call on a missing folder report 'no folder at <path>', run against the real adapters through the program fixtures — lib/dan/contracts/test_no_folder.py
