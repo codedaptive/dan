@@ -169,3 +169,7 @@ class WujiRecordFault(JjError):
         super().__init__(f"{path} cannot be read ({reason}): cut the folder again")
         self.path = path
         self.reason = reason
+
+
+class RejectionHistoryError(ValueError):
+    """A rejection history write or lookup was refused."""
