@@ -28,26 +28,6 @@ class _Seat:
     unread: str = "screen unreadable"
 
 
-class _HeldScreen(Screen):
-    """Holds every pane: never an exit dialog, never the session's own input box, and no draft reader."""
-
-    def exit_dialog(self, text: str) -> bool:
-        return False
-
-    def agent_view(self, text: str) -> str | None:
-        return "held"
-
-
-def screen_for_harness(claude: Screen, harness_of: Callable[[Mapping, str], str] | None,
-                       manifest: Mapping, key: str) -> Screen:
-    """claude's reader for a claude seat; any other harness is held, so nothing is typed into it. A harness_of of None
-    is the manifest's own reader, imported here. An unknown harness value raises its ValueError."""
-    if harness_of is None:
-        from dan.manifest import harness_of as manifest_harness
-        harness_of = manifest_harness.harness_of
-    return claude if harness_of(manifest, key) == "claude" else _HeldScreen()
-
-
 class TypeAll(Resources):
     seat_screen: Callable[[Mapping, str], Screen]
 

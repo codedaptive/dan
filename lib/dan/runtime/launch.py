@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sys
 
+from dan.manifest.harness_of import harness_of
 from dan.manifest.seat_display import seat_display
 from dan.model.model_refused import ModelRefused
 
@@ -34,6 +35,11 @@ class Launch(Resources):
         if args.here and len(targets) != 1:
             sys.exit("--here runs exactly one session")
         for n in targets:
+            harness = harness_of(t.m, n)
+            if harness == "codex":
+                self.say_line(f"{n}: Codex seat; launch starts Claude sessions only")
+                refused.append(n)
+                continue
             cwd, display, agent, role, mode, model = self.launch_target(t, team, n)
             sid = sessions[n]["id"]
             if self.session_live(sid):
@@ -54,7 +60,7 @@ class Launch(Resources):
             if n in team["lanes"] and not args.dry_run:
                 self.say_zone_fallback(t, n, team["lanes"][n])
             had = self.transcript_exists(sid)
-            resume = self.resume_here(display, cwd, sid, args.resume, had)
+            resume = self.resume_here(display, cwd, sid, args.resume, had, harness=harness)
             recover = had and not resume
             rotate = recover and not args.dry_run
             launch_sid = str(self.ports.clock.new_sid()) if rotate else sid
@@ -99,7 +105,6 @@ class Launch(Resources):
                 self.say_line(f"{display}: launched ({how}) as a tab in {gname}")
                 continue
             if args.here:
-                # Run in this window (the double-clicked restart file).
                 self.ports.touch(started)
                 if profile:
                     self.osa(
@@ -141,9 +146,9 @@ class Launch(Resources):
             t.lane_class_of(name)[0],
         )
 
-    def resume_here(self, display, cwd, sid, asked, had) -> bool:
-        """Whether a launch resumes sid: asked, and its transcript is under the launch folder. A resume asked for a
-        transcript that is only elsewhere says it starts fresh from the handoff."""
+    def resume_here(self, display, cwd, sid, asked, had, *, harness) -> bool:
+        if harness == "codex":
+            return False
         resume = bool(asked) and self.transcript_here(cwd, sid)
         if asked and had and not resume:
             self.say_line(f"{display}: no transcript for {sid} under {cwd}; starting fresh from the handoff")

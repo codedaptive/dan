@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dan.manifest.harness_of import harness_of
 from dan.ports.session import Session
 
 from dan.runtime.bundle import Bundle
@@ -11,6 +12,7 @@ from dan.runtime.records import Records
 from dan.runtime.roles import Roles
 from dan.runtime.scripts import Scripts
 from dan.runtime.worktrees import Worktrees
+from dan.team.install import install_record
 
 import sys
 from datetime import datetime
@@ -22,6 +24,7 @@ from dan.runtime.git import (
 )
 from dan.runtime.init.carry_team_handoffs import carry_team_handoffs
 from dan.runtime.init.checks import hand_step_missing
+from dan.runtime.init.codex_approval import codex_approval
 from dan.runtime.init.plan import (
     detached_on_base,
     init_plan,
@@ -69,6 +72,11 @@ def cmd_init(session: Session, t, args):
         if unknown:
             sys.exit(f"unknown lanes: {', '.join(unknown)}\nknown: {', '.join(found)}")
         chosen = {n: found[n] for n in names}
+
+    codex = [n for n in ["orc", *t.assistants, *(team["lanes"] | chosen)]
+             if harness_of(t.m, n) == "codex" and t.managed(n)]
+    if codex and not install_record(files=ports.files)["harness"]["codex"]:
+        sys.exit(f"init needs the installer's codex approval for: {', '.join(codex)}")
 
     print(f"codeteam init {t.product} ({'v5.5' if plan else t.mode}): repo {t.repo_name}, base {base_ref}", file=session.ports.stdout())
     print(f"  lanes ({len(chosen)}): {', '.join(chosen)}", file=session.ports.stdout())
@@ -171,6 +179,7 @@ def cmd_init(session: Session, t, args):
     Scripts.write_restart_file(session, t)
     trust_step(session, t, team)
     halt_new_team(session, t, new)
+    codex_approval(session, t, team)
     for line in run_land_entries(session, t) + add_herdr_team(session, getattr(args, "manifest", None) or t.manifest):
         Output.say_line(session, f"still to run: {line}")
     for path in write_login_agents(ports, t.manifest):

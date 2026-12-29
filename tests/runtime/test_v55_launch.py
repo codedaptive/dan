@@ -33,14 +33,21 @@ def test_zone_folder_needs_worktree_and_our_hooks(runtime_session, team, shared_
         f"lane cli: zone folder {zone} is not ready; the session starts in {team.root} instead\n")
 
 
-@pytest.mark.parametrize("asked,here,had", [(True, True, True), (False, True, True), (True, False, True), (True, False, False)])
-def test_resume_requires_local_transcript(runtime_session, tmp_path, shared_files, capsys, asked, here, had):
+@pytest.mark.parametrize("asked,here,had,harness,expected", [
+    (True, True, True, "claude", True),
+    (False, True, True, "claude", False),
+    (True, False, True, "claude", False),
+    (True, False, False, "claude", False),
+    (True, True, True, "codex", False),
+])
+def test_resume_requires_local_transcript(runtime_session, tmp_path, shared_files, capsys, asked, here, had, harness, expected):
     if here:
         path = runtime_session.transcript_of(str(tmp_path), "sid")
         shared_files.ensure_folder(path.parent)
         shared_files.write_text(path, "")
-    assert runtime_session.resume_here("cli", tmp_path, "sid", asked, had) == (asked and here)
-    assert ("starting fresh" in capsys.readouterr().out) == (asked and had and not here)
+    assert runtime_session.resume_here("cli", tmp_path, "sid", asked, had, harness=harness) is expected
+    if harness == "claude":
+        assert ("starting fresh" in capsys.readouterr().out) == (asked and had and not here)
 
 
 @pytest.mark.parametrize("model,expected", [("", "claude-haiku-4-5"), ("custom", "custom")])

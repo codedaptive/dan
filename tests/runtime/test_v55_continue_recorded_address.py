@@ -10,7 +10,7 @@ import pytest
 from dan.fakes.terminals import FakeTerminals
 from dan.model.errors import TerminalError
 from dan.runtime import continue_tool
-from dan.runtime.type_all import screen_for_harness
+from dan.runtime.held_screen import screen_for_harness
 from dan.scheduler.team_seat_record import TeamSeatRecord
 from dan.screen import reader
 from dan.screen.plain import plain
@@ -19,6 +19,7 @@ from dan.screen.reader import PROMPT
 
 @pytest.mark.parametrize("case,terminal_input,herdr_input,nudged,times", [
     ("live-started", True, False, 1, 1),
+    ("productless-alias", True, False, 1, 1),
     ("recorded-identity-ignored", True, False, 1, 1),
     ("live-no-turn", True, False, None, 1),
     ("decoy", True, False, 1, 1),
@@ -39,7 +40,7 @@ from dan.screen.reader import PROMPT
     ("herdr-codex-idle", False, False, None, 0),
     ("claude-approval", True, False, 1, 1),
     ("claude-idle", True, False, 1, 1),
-], ids=["live-started", "recorded-identity-ignored", "live-no-turn", "decoy", "ended", "working",
+], ids=["live-started", "productless-alias", "recorded-identity-ignored", "live-no-turn", "decoy", "ended", "working",
         "already-nudged", "unrecorded-herdr", "herdr-error", "herdr-identity-refused", "recorded-herdr-pane",
         "refused", "no-terminal-socket", "herdr-draft", "recorded-draft", "error-status",
         "codex-approval", "codex-idle", "herdr-codex-idle", "claude-approval", "claude-idle"])
@@ -50,10 +51,13 @@ def test_continue_recorded_address(runtime_session, shared_files, tmp_path, run_
     ports.state, ports.session = tmp_path / "run/continue-state.json", "test"
     ports.plain, ports.prompt = plain, PROMPT
     shared_files.ensure_folder(tmp_path / "teams")
-    shared_files.write_text(tmp_path / "teams/y.toml", 'product="a"\n'
+    manifest_path = tmp_path / "a.toml" if case == "productless-alias" else tmp_path / "teams/y.toml"
+    shared_files.write_text(manifest_path, ('' if case == "productless-alias" else 'product="a"\n') +
                             '[[assistants]]\nname="other"\nharness="codex"\n'
                             f'[[assistants]]\nname="cli"\nharness="{"codex" if "codex-" in case else "claude"}"\n'
                             '[[assistants]]\nname="herdr"\nharness="claude"\n')
+    if case == "productless-alias":
+        shared_files.symlink(tmp_path / "teams/y.toml", manifest_path)
     shared_files.write_text(tmp_path / "teams/z.toml", 'product="b"')
     sent = []
 

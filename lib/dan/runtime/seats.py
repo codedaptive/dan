@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from dan.manifest import reader
-from dan.model.team_name import team_name
+from dan.model.manifest_team_name import manifest_team_name
 
 from .resources import Resources
 
@@ -42,9 +42,9 @@ class Seats(Resources):
                 m = reader.loads(self.ports.files.read_text(manifest))
             except (OSError, reader.TOMLDecodeError):
                 continue
-            stem = self.ports.files.resolve(manifest).stem
-            product = team_name(m.get("product"), stem)
-            root = self.expand(Path(reader.session_root(m, stem)))
+            resolved = self.ports.files.resolve(manifest)
+            product = manifest_team_name(m, resolved)
+            root = self.expand(Path(reader.session_root(m, resolved.stem)))
             yield product, root, (m.get("v2") or {}).get("herdr_session") or "codeteam"
 
     @staticmethod
