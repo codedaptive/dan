@@ -9,13 +9,13 @@ def _normal_absolute(path: str) -> bool:
     return path.startswith("/") and posixpath.normpath(path) == path
 
 
-def _projects_key(projects: object, team_root: str) -> str | None:
+def _projects_key(projects: object, team_root: str, approved_repo_root: str | None) -> str | None:
     if not isinstance(projects, dict):
         return "projects"
     root_ok = _normal_absolute(team_root)
     stray = sorted(key for key, value in projects.items()
                    if not root_ok or not _normal_absolute(key) or value != _TRUSTED
-                   or not (key == team_root or key.startswith(team_root + "/")))
+                   or not (key in (team_root, approved_repo_root) or key.startswith(team_root + "/")))
     return f'projects."{stray[0]}"' if stray else None
 
 
@@ -71,9 +71,9 @@ def _agents_key(agents: object) -> str | None:
     return None if type(depth) is int and depth > 0 else "agents.max_depth"
 
 
-def _codex_config_extras(team: str, config: dict, team_root: str) -> str | None:
+def _codex_config_extras(team: str, config: dict, team_root: str, approved_repo_root: str | None) -> str | None:
     checks = {
-        "projects": lambda value: _projects_key(value, team_root),
+        "projects": lambda value: _projects_key(value, team_root, approved_repo_root),
         "check_for_update_on_startup": lambda value: None if value is False else "check_for_update_on_startup",
         "plugins": lambda value: _plugins_key(team, value),
         "marketplaces": lambda value: _marketplaces_key(team, value, team_root),

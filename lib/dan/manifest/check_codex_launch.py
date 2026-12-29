@@ -32,7 +32,8 @@ def _trust(hooks_file: bytes, trusted_hooks_sha256: str | None) -> tuple[str, st
 
 def check_codex_launch(team: str, seat: str, profile: bytes, config: bytes, argv: Sequence[str], *,
                        policy: CodexPolicy | None, environ: Mapping[str, str],
-                       hooks_file: bytes, trusted_hooks_sha256: str | None, team_root: str) -> None:
+                       hooks_file: bytes, trusted_hooks_sha256: str | None, team_root: str,
+                       approved_repo_root: str | None = None) -> None:
     if policy is None:
         raise CodexLaunchRefused("policy-missing", "~/.codeteam/codex-launch-policy.toml")
     unset = [name for name in _policy_env(policy) if not environ.get(name, "").strip()]
@@ -43,7 +44,7 @@ def check_codex_launch(team: str, seat: str, profile: bytes, config: bytes, argv
     key = _codex_profile_keys(team, profile_table)
     if key:
         raise CodexLaunchRefused("profile-key", key)
-    refusal = (_codex_config_keys(team, config_table, policy, team_root)
+    refusal = (_codex_config_keys(team, config_table, policy, team_root, approved_repo_root)
                or _trust(hooks_file, trusted_hooks_sha256)
                or _codex_argv(argv, codex_profile_stem(team, seat, profile)))
     if refusal:

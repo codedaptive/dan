@@ -106,7 +106,7 @@ def _record_rows(files, git, readable: dict) -> tuple[set[DirtyFolder], set[Dirt
 
 
 def _observed(observe, row: DirtyFolder) -> DirtyFolder:
-    if observe is None or row.zone is None:
+    if observe is None or row.state != "joined" or row.zone is None:
         return row
     observation = observe(row.zone, row.request)
     if observation is None:

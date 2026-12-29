@@ -1,6 +1,7 @@
 # codechi:test zut
 import json
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -113,6 +114,10 @@ def test_dirty_folders(records, folders, ledger, expected, tracked, raw_records,
 
 @pytest.mark.parametrize("name,fields,observation,expected_rows,expected_unjoined", [
     pytest.param("alpha.json", {}, None, (), True, id="open-build"),
+    pytest.param("alpha.json", {}, ("published", None, None), (), True, id="open-conflicting-publication"),
+    pytest.param("alpha.json", "{", ("failed", "push", "refused"), (
+        DirtyFolder("/t/wo/shared/alpha", "unreadable-record", "make zone-clean", "shared", "alpha", "unjoined"),
+    ), (), id="unreadable-conflicting-publication"),
     pytest.param("alpha.retired.json", {}, None, (
         DirtyFolder("/t/wo/shared/alpha", "build-output:target", "make zone-clean", "shared", "alpha", "unjoined"),
         DirtyFolder("/t/wo/shared/alpha", "on-disk-after-retired", "make zone-clean", "shared", "alpha", "unjoined"),
@@ -147,25 +152,31 @@ def test_dirty_folders_with_publication(name, fields, observation, expected_rows
     files.ensure_folder(Path(tree) / "target")
     records_dir = Path("/t/land/wo")
     files.ensure_folder(records_dir)
-    files.write_text(records_dir / name, json.dumps({"tree": tree, "zone": "shared", **fields}))
+    files.write_text(records_dir / name, fields if isinstance(fields, str) else json.dumps(
+        {"tree": tree, "zone": "shared", **fields}))
     publication = FakePublicationReader({
         ("shared", "alpha"): observation,
         ("loop", "alpha"): ("published", None, None),
         ("shared", "other"): ("failed", "push", "refused"),
     })
+    publication.observe = Mock(wraps=publication.observe)
 
     scan = dirty_folders(files, git, records_dir, publication=publication)
 
+    if name.endswith(".landed.json") or isinstance(fields, dict) and "joined" in fields:
+        publication.observe.assert_called_once_with("shared", "alpha")
+    else:
+        publication.observe.assert_not_called()
     assert scan.rows == expected_rows
     if expected_unjoined:
         assert isinstance(scan.unjoined, tuple)
         assert len(scan.unjoined) == 2
-        assert {row.why for row in scan.unjoined} >= {"build-output:target"}
+        assert {row.why for row in scan.unjoined} == {"build-output:target", "on-disk-unjoined"}
         assert {(row.folder, row.command, row.zone, row.request, row.state, row.step, row.reason)
                 for row in scan.unjoined} == {
             ("/t/wo/shared/alpha", "make zone-clean", "shared", "alpha", "unjoined", None, None)
         }
     else:
         assert scan.unjoined == ()
-    assert scan.unreadable == ()
-    assert scan.unreadable_zones == ()
+    assert scan.unreadable == (("alpha.json",) if isinstance(fields, str) else ())
+    assert scan.unreadable_zones == ((("alpha.json", "shared"),) if isinstance(fields, str) else ())

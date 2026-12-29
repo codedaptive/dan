@@ -25,7 +25,8 @@ def _is_exact(table: object, pinned: Mapping[str, object]) -> bool:
     return table == pinned and all(type(table[key]) is type(value) for key, value in pinned.items())
 
 
-def _codex_config_keys(team: str, config: dict, policy: CodexPolicy, team_root: str) -> tuple[str, str] | None:
+def _codex_config_keys(team: str, config: dict, policy: CodexPolicy, team_root: str,
+                       approved_repo_root: str | None) -> tuple[str, str] | None:
     routing = [key for key in _ROUTING if key in config]
     if routing:
         return "config-routing-key", routing[0]
@@ -40,5 +41,6 @@ def _codex_config_keys(team: str, config: dict, policy: CodexPolicy, team_root: 
     extra = sorted(set(config) - _ALLOWED)
     if extra:
         return "config-key", extra[0]
-    key = _hooks_key(team, config.get("hooks", {})) or _codex_config_extras(team, config, team_root)
+    key = (_hooks_key(team, config.get("hooks", {}))
+           or _codex_config_extras(team, config, team_root, approved_repo_root))
     return ("config-key", key) if key else None
