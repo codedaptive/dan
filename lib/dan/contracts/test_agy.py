@@ -1,8 +1,6 @@
 # codechi:test zit
 from dan.model.driver_unavailable import DriverUnavailable
 
-pytest_plugins = "dan.contracts.program.test_agy"
-
 
 def test_agy_probe(agy_probe):
     probe, expected = agy_probe

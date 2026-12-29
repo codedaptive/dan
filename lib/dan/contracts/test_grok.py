@@ -1,8 +1,6 @@
 # codechi:test zit
 from dan.model.driver_unavailable import DriverUnavailable
 
-pytest_plugins = "dan.contracts.program.test_grok"
-
 
 def test_grok_probe(grok_probe):
     probe, expected = grok_probe

@@ -2,6 +2,7 @@ import shutil
 
 import pytest
 
+from dan.adapters.native_cli_probe import NativeCliProbe
 from dan.adapters.proc import ProcAdapter
 from dan.fakes.clock import FakeClock
 from dan.fakes.proc import FakeProc
@@ -12,7 +13,6 @@ from dan.model.process import Result
 @pytest.fixture(params=["fake-available", "fake-unavailable", "proc-available", "proc-failed",
                         "proc-missing", "proc-nonexecutable", "installed"])
 def agy_probe(request):
-    from dan.adapters.agy import Agy
     from dan.fakes.agy import FakeAgy
 
     case = request.param
@@ -24,7 +24,7 @@ def agy_probe(request):
         path = shutil.which("agy")
         if path is None:
             pytest.skip("agy is not on PATH")
-        return Agy(ProcAdapter(), path=path), None
+        return NativeCliProbe(ProcAdapter(), "agy", path=path), None
     proc = FakeProc(FakeClock())
     if case == "proc-available":
         proc.programs["agy"] = lambda call: (0, Result(0))
@@ -34,6 +34,6 @@ def agy_probe(request):
         def denied(call):
             raise ProcessError("permission denied")
         proc.programs["agy"] = denied
-    expected = {"proc-available": None, "proc-failed": "",
+    expected = {"proc-available": None, "proc-failed": "probe failed",
                 "proc-missing": "cannot start", "proc-nonexecutable": "permission denied"}
-    return Agy(proc), expected[case]
+    return NativeCliProbe(proc, "agy"), expected[case]

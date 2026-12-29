@@ -2,6 +2,7 @@ import shutil
 
 import pytest
 
+from dan.adapters.native_cli_probe import NativeCliProbe
 from dan.adapters.proc import ProcAdapter
 from dan.fakes.clock import FakeClock
 from dan.fakes.proc import FakeProc
@@ -12,7 +13,6 @@ from dan.model.process import Result
 @pytest.fixture(params=["fake-available", "fake-unavailable", "proc-available", "proc-failed",
                         "proc-missing", "proc-nonexecutable", "installed"])
 def grok_probe(request):
-    from dan.adapters.grok import Grok
     from dan.fakes.grok import FakeGrok
 
     case = request.param
@@ -24,7 +24,7 @@ def grok_probe(request):
         path = shutil.which("grok")
         if path is None:
             pytest.skip("grok is not on PATH")
-        return Grok(ProcAdapter(), path=path), None
+        return NativeCliProbe(ProcAdapter(), "grok", path=path), None
     proc = FakeProc(FakeClock())
     if case == "proc-available":
         proc.programs["grok"] = lambda call: (0, Result(0))
@@ -34,6 +34,6 @@ def grok_probe(request):
         def denied(call):
             raise ProcessError("permission denied")
         proc.programs["grok"] = denied
-    expected = {"proc-available": None, "proc-failed": "",
+    expected = {"proc-available": None, "proc-failed": "probe failed",
                 "proc-missing": "cannot start", "proc-nonexecutable": "permission denied"}
-    return Grok(proc), expected[case]
+    return NativeCliProbe(proc, "grok"), expected[case]
