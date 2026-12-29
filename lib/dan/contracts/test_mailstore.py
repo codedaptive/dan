@@ -31,6 +31,31 @@ def test_queue_and_log(mailbox):
     assert log()[16:] == f" | #{mid} | Orc | NOTE All | hi there\n"
 
 
+@pytest.mark.parametrize(
+    "first_options, second_options, second_body, duplicate",
+    [
+        ({}, {}, "first", False),
+        ({"key": None}, {"key": None}, "first", False),
+        ({"key": "order-1"}, {"key": "order-1"}, "first", True),
+        ({"key": "order-1"}, {"key": "order-1"}, "changed", True),
+        ({"key": "order-1"}, {"key": "order-2"}, "changed", False),
+    ],
+    ids=["omitted", "none", "same-key", "changed-retry", "different-keys"],
+)
+def test_add_idempotency(mailbox, first_options, second_options, second_body, duplicate):
+    mail, log = mailbox
+    first = mail.add("team", "Orc", "note", "All", "a", "first", **first_options)
+    second = mail.add("team", "Orc", "note", "All", "a", second_body, **second_options)
+    assert (first == second) is duplicate
+    assert [(row["id"], row["body"]) for row in mail.pending()] == (
+        [(first, "first")] if duplicate else [(first, "first"), (second, second_body)]
+    )
+    assert [line[16:] for line in log().splitlines()] == (
+        [f" | #{first} | Orc | NOTE All | first"] if duplicate else
+        [f" | #{first} | Orc | NOTE All | first", f" | #{second} | Orc | NOTE All | {second_body}"]
+    )
+
+
 def test_mark_guard(mail):
     mid = _add(mail, flags=2)
     assert mail.mark(mid, "delivered", "sent", flags=1, only_from="queued")
