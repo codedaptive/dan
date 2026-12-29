@@ -16,35 +16,56 @@ _TAIL_BYTES = 2_000_000
 def mode_stop(ctx, d):
     """The Stop hook. First, before any check that returns early, a lane session with a cwd starts Wuji's snapshot of
     its request or attempt folder (ccwuji_snapshot: detached, so the 15 s Stop timeout never blocks the turn; a
-    subagent's own end of turn is mode_subagent_stop's). Then the compact hand-off and the moot-note check below."""
+    subagent's own end of turn is mode_subagent_stop's). Then the compact hand-off and the moot-note check, which a
+    Codex seat only records as disabled."""
     if lane_session(ctx) and d.get("cwd"):
         ccwuji_snapshot(ctx, d["cwd"])
     tr = d.get("transcript_path")
     if not tr:
         return
-    lines = turn_lines(ctx.read_tail(tr, _TAIL_BYTES) or [])
-    s = load_state(ctx)
-    # 1. The handoff is written: codeteam runs /compact, then the resume line.
-    if s.get("prompted") and not s.get("compact_sent"):
-        # The hook can run before Claude Code has written the turn's last reply to the transcript (Kong, tessera
-        # #6931, 2026-11-11: the handoff ended 'Run /compact now', the hook saw the reply before it, and /compact
-        # never ran). Take the reply from the hook's input when given; otherwise read again for up to 3 s.
-        last_text = str(d.get("last_assistant_message") or "") or last_reply(lines)
-        deadline = ctx.ports.clock.now() + 3
-        while "Run /compact now" not in last_text and ctx.ports.clock.now() < deadline:
-            ctx.ports.clock.sleep(0.25)
-            last_text = last_reply(turn_lines(ctx.read_tail(tr, _TAIL_BYTES) or []))
-        if "Run /compact now" in last_text:
-            s["compact_sent"] = ctx.ports.clock.now()
-            save_state(ctx, s)
-            log(ctx, "compact_now", "handoff posted")
-            ctx.ports.proc.spawn_detached([ctx.CT_BIN, "compact-now", ctx.manifest, ctx.LANE, tr])
-            return
-    # 2. Work went out this turn with no moot note, and no park in the pending moot file, after it:
-    # back once to file it. Work went out means a command that runs a push or a ledger close
-    # (runs_push), not text that names one. A park is a Write, Edit or MultiEdit of PENDING_MOOT.
-    if d.get("stop_hook_active") or not lane_session(ctx):
+    codex = d.get("harness") == "codex"
+    lines = [] if codex else turn_lines(ctx.read_tail(tr, _TAIL_BYTES) or [])
+    if _compact_handoff(ctx, d, tr, codex, lines) or d.get("stop_hook_active") or not lane_session(ctx):
         return
+    if codex:
+        log(ctx, "moot_note_disabled", f"session_id={d.get('session_id')}: moot_note is disabled on a Codex seat")
+    else:
+        _moot_note(ctx, lines)
+
+
+def _reply(ctx, tr, codex):
+    if not codex:
+        return last_reply(turn_lines(ctx.read_tail(tr, _TAIL_BYTES) or []))
+    turn = ctx.read_codex_turn(ctx.ports.files, tr)
+    return turn.reply if turn else ""
+
+
+def _compact_handoff(ctx, d, tr, codex, lines):
+    """Once the prompted handoff is written, codeteam runs /compact, then the resume line. True when that started.
+
+    The hook can run before the turn's last reply is in the transcript, so the hook input's reply is taken when given;
+    otherwise the transcript is read again for up to 3 s."""
+    s = load_state(ctx)
+    if not s.get("prompted") or s.get("compact_sent"):
+        return False
+    last_text = str(d.get("last_assistant_message") or "") or (_reply(ctx, tr, codex) if codex else last_reply(lines))
+    deadline = ctx.ports.clock.now() + 3
+    while "Run /compact now" not in last_text and ctx.ports.clock.now() < deadline:
+        ctx.ports.clock.sleep(0.25)
+        last_text = _reply(ctx, tr, codex)
+    if "Run /compact now" not in last_text:
+        return False
+    s["compact_sent"] = ctx.ports.clock.now()
+    save_state(ctx, s)
+    log(ctx, "compact_now", "handoff posted")
+    ctx.ports.proc.spawn_detached([ctx.CT_BIN, "compact-now", ctx.manifest, ctx.LANE, tr])
+    return True
+
+
+def _moot_note(ctx, lines):
+    """Send the session back once when work went out this turn with no moot note, or park in the pending moot file,
+    after it. Work went out means a command that runs a push or a ledger close (runs_push), not text that names
+    one."""
     pending = ctx.ports.files.realpath(ctx.PENDING_MOOT) if ctx.PENDING_MOOT else None
     pushed, filed_after = False, False
     for line in lines:

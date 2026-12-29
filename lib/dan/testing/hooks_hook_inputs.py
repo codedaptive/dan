@@ -12,7 +12,7 @@ from dan.model.team import Session
 
 
 def hook_inputs(env=None, raw="", *, cwd="/", root="/dan", files=None, memory_grants=(), seats=(),
-                platform="linux"):
+                platform="linux", read_codex_turn=lambda files, path: None):
     def memory_check(scope: str, kind: str, action: str, *, target: str | None = None,
                      agent: str | None = None) -> str | None:
         key = f"{scope} {kind} {action}"
@@ -37,4 +37,5 @@ def hook_inputs(env=None, raw="", *, cwd="/", root="/dan", files=None, memory_gr
     ports = SimpleNamespace(clock=clock, files=files, proc=FakeProc(clock, cwd=cwd, env=env, files=files), git=git,
                             guarded=git, team_memory=FakeTeamMemory(), team=team, memory_check=memory_check)
     return dict(ports=ports, env=env, cwd=cwd, root=Path(root), python="python3", parent_pid=123,
-                stdin=StringIO(raw), stdout=StringIO(), stderr=StringIO(), platform=platform)
+                stdin=StringIO(raw), stdout=StringIO(), stderr=StringIO(), platform=platform,
+                read_codex_turn=read_codex_turn)

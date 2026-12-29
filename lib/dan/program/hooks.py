@@ -68,6 +68,7 @@ class LocalPorts(LocalGit):
 def session(*, worktree=False):
     from pathlib import Path
     from dan.hooks.session import Session
+    from dan.seat.read_codex_turn import read_codex_turn
 
     root = Path(__file__).resolve().parents[3]
     env = dict(os.environ)
@@ -77,6 +78,6 @@ def session(*, worktree=False):
     ports = LocalPorts(env)
     ctx = Session(ports, env, root=root, cwd=os.getcwd(), python=sys.executable,
                   parent_pid=os.getppid(), stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr,
-                  platform=sys.platform)
+                  platform=sys.platform, read_codex_turn=read_codex_turn)
     ports.place = ctx.place
     return ctx
