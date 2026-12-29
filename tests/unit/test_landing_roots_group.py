@@ -26,6 +26,8 @@ def _team(tree, root, env):
                  id="case1-unit-kept"),
     pytest.param("tests/runtime/tests/unit", {"tests/runtime/tests/unit/test_x.py": ""},
                  {"CODETEAM_KINDS_BY_NAME": "1"}, "integration", [], {}, id="case2-unit-only-root"),
+    pytest.param("tests/py/unit", {"Cargo.toml": "", "tests/py/unit/test_x.py": ""},
+                 {"CODETEAM_KINDS_BY_NAME": "1"}, "integration", [], {}, id="workspace-root-python-unit-only"),
     pytest.param("zone/tests/hook_cases", {"zone/tests/hook_cases/case.json": ""}, {}, "integration", [], {},
                  id="case3-json-only"),
     pytest.param("zone/tests/hook_cases", {"zone/tests/hook_cases/case.json": ""}, {}, "unit", [], {},

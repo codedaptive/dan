@@ -18,9 +18,11 @@ def has_zone_check(check_cmd: str, make_check: bool) -> bool:
 
 def _planned_files(path: Path, folder: str, group: str, ports: LandingPorts) -> tuple[set[str], set[str]]:
     scripts, pytest_scripts = set(), set()
-    for kind, rel in ports.zone_tool().plan_legs(path, folder, False, group, False)[0]:
-        name = Path(rel).relative_to(folder).as_posix()
-        if kind != "py":
+    for leg in ports.zone_tool().plan_legs(path, folder, False, group, False)[0]:
+        if leg[0] == "cargo":
+            continue
+        name = Path(leg[1]).relative_to(folder).as_posix()
+        if leg[0] != "py":
             scripts.add(name)
         elif is_file(path / name, ports=ports):
             pytest_scripts.add(name)

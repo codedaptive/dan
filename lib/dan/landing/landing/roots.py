@@ -3,6 +3,7 @@ import os
 from collections.abc import Iterable
 from pathlib import Path
 
+from dan.landing.landing.cargo_package import cargo_package
 from dan.landing.landing.kit_crates import MANIFESTS, kit_crates
 from dan.landing.landing.roots_of_group import roots_of_group
 from dan.ports.landing import LandingPorts
@@ -33,18 +34,14 @@ def test_folder(ports: LandingPorts, tree: str | Path, folder: str, path_lane: b
 
 
 def changed_roots(ports: LandingPorts, tree: str | Path, folder: str, files: Iterable[str]) -> list[str]:
-    """The packages below an owned folder that hold a file the landing changed: for each changed file under it, the
-    outermost folder between the two with a Package.swift, Cargo.toml or pyproject.toml. A file directly in the
-    folder, or in no package, adds nothing: the type check covers it. A folder that only holds a tests folder is no
-    root here: moot's test command runs packages only, so for scripts/repo_sync Stage 2 asked for a record no command
-    could make (Orc-Moot #4528, D527)."""
     d = folder.strip("/")
     if d in ("", ".") or any(c in d for c in "*?["):
         return []
+    below = [f for f in files if f.startswith(d + "/")]
+    if below and cargo_package(Path(tree), d, ports=ports):
+        return [d]
     roots = []
-    for f in files:
-        if not f.startswith(d + "/"):
-            continue
+    for f in below:
         parts = f[len(d) + 1 :].split("/")[:-1]
         for i in range(1, len(parts) + 1):
             candidate = d + "/" + "/".join(parts[:i])
@@ -67,15 +64,26 @@ def _skipped(d, skip):
     return any(fnmatch.fnmatch(d.strip("/"), g.strip("/")) for g in skip)
 
 
+def _left_out(ports: LandingPorts, tree, d, skip):
+    if _skipped(d, skip):
+        return True
+    package = cargo_package(Path(tree), d.strip("/"), ports=ports)
+    return package is not None and _skipped(package, skip)
+
+
 def _owned_roots(ports: LandingPorts, team, tree, zone, skip, files):
-    """The zone's owned folders that are test roots, then below each owned folder that is not, the packages holding
-    a changed file (changed_roots), in that order and leaving out the skipped ones."""
     lane = lane_rec(team, zone)
     owned = team.zones.get(zone, [])
-    roots = [d for d in owned if test_folder(ports, tree, d, _own_path(lane, d)) and not _skipped(d, skip)]
+    roots = [
+        d for d in owned if test_folder(ports, tree, d, _own_path(lane, d)) and not _left_out(ports, tree, d, skip)
+    ]
     for d in owned:
         if d not in roots and files:
-            roots += [r for r in changed_roots(ports, tree, d, files) if r not in roots and not _skipped(r, skip)]
+            roots += [
+                r
+                for r in changed_roots(ports, tree, d, files)
+                if r not in roots and not _left_out(ports, tree, r, skip)
+            ]
     return roots
 
 
