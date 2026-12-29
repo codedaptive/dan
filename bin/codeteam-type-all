@@ -41,8 +41,10 @@ from dan.scheduler.identity_refused import identity_refused  # noqa: E402
 from dan.screen import reader as screen_mod  # noqa: E402
 from dan.scheduler.team_seat_record import TeamSeatRecord  # noqa: E402
 
+from dan.manifest.harness_of import harness_of
 from dan.program.session import runtime_ports
-from dan.runtime.type_all import TypeAll, screen_for_harness
+from dan.runtime.held_screen import screen_for_harness
+from dan.runtime.type_all import TypeAll
 
 
 class TypeCommand(TypeAll):
@@ -70,7 +72,7 @@ class TypeCommand(TypeAll):
 
     @property
     def seat_screen(self):
-        return partial(screen_for_harness, screen_mod, None)
+        return partial(screen_for_harness, screen_mod, harness_of)
 
 
 def main():

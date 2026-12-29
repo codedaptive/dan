@@ -9,7 +9,8 @@ from dan.fakes.seat_record import FakeSeatRecord
 from dan.fakes.terminals import FakeTerminals
 from dan.model.errors import HerdrError, TerminalError
 from dan.model.seat_run import SeatRun
-from dan.runtime.type_all import TypeAll, screen_for_harness
+from dan.runtime.held_screen import screen_for_harness
+from dan.runtime.type_all import TypeAll
 from dan.screen import reader
 
 

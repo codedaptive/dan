@@ -8,19 +8,22 @@ from dan.runtime.init.regenerate_launch import regenerate_launch
 
 
 @pytest.mark.parametrize(
-    "helper_model,written,refusal",
+    "helper_model,written,refusal,team_harness,seat_harness",
     [
-        pytest.param("claude-opus-5-5", ("orc", "helper", "app"), "", id="all-managed-seats"),
+        pytest.param("claude-opus-5-5", ("orc", "helper", "app"), "", "claude", "", id="all-managed-seats"),
+        pytest.param("claude-opus-5-5", ("orc", "app"), "Codex", "claude", 'harness = "codex"', id="codex-assistant"),
+        pytest.param("claude-opus-5-5", (), "Codex", "codex", "", id="codex-team-default"),
         pytest.param(
             "gemini-helium-high",
             ("orc", "app"),
             "helper (helper): refused model gemini-helium-high from --model: "
             "model not allowed in this harness; allowed harnesses: agy",
+            "claude", "",
             id="refused-assistant-continues-to-lane",
         ),
     ],
 )
-def test_regenerate_launch(runtime_session, shared_files, tmp_path, capsys, helper_model, written, refusal):
+def test_regenerate_launch(runtime_session, shared_files, tmp_path, capsys, helper_model, written, refusal, team_harness, seat_harness):
     tool = tmp_path / "tool"
     root = tmp_path / "team-root"
     home = root / "team"
@@ -34,11 +37,13 @@ worktree_root = "{root}"
 base = "main"
 mode = "lab"
 model = "claude-opus-5-5"
+harness = "{team_harness}"
 
 [[assistants]]
 name = "helper"
 tier = "design"
 model = "{helper_model}"
+{seat_harness}
 
 [[assistants]]
 name = "visitor"
@@ -56,7 +61,8 @@ path = "."
     shared_files.ensure_folder(home / "launch")
     old = f"'{tool / 'bin/codeteam-statusline'}' '{home / 'questions.md'}'"
     for seat in ("orc", "helper", "app"):
-        shared_files.write_text(home / "launch" / f"{seat}.sh", f"#!/bin/sh\n{old}\n")
+        if seat in written or refusal != "Codex":
+            shared_files.write_text(home / "launch" / f"{seat}.sh", f"#!/bin/sh\n{old}\n")
     external = home / "launch" / "visitor.sh"
     shared_files.write(external, b"external script\r\n")
 
@@ -74,6 +80,10 @@ path = "."
         assert f"launch {seat}: wrote {path}" in output
     assert shared_files.read_bytes(external) == b"external script\r\n"
     if refusal:
-        assert f"WARN: {refusal}" in output
+        assert any("WARN:" in line and refusal in line and "helper" in line for line in output)
         assert not any(line.startswith("launch helper: wrote") for line in output)
-        assert shared_files.read_text(home / "launch" / "helper.sh") == f"#!/bin/sh\n{old}\n"
+        if refusal == "Codex":
+            for seat in set(("orc", "helper", "app")) - set(written):
+                assert not shared_files.exists(home / "launch" / f"{seat}.sh")
+        else:
+            assert shared_files.read_text(home / "launch" / "helper.sh") == f"#!/bin/sh\n{old}\n"

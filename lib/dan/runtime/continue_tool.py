@@ -7,17 +7,18 @@ from functools import partial
 from itertools import chain
 from pathlib import Path
 from types import SimpleNamespace
-from typing import NamedTuple
 
 from dan.manifest import reader
 from dan.model.errors import HerdrError, Refused, TerminalError
-from dan.model.team_name import team_name
+from dan.model.manifest_team_name import manifest_team_name
 from dan.model.team_session import team_session
 from dan.policy.at_input import AT_INPUT
 from dan.ports.scheduler import Screen
 from dan.ports.session import ContinuePorts
 from dan.seat.terminals_transport import TerminalsTransport
 
+from .herdr_seat import herdr_seat
+from .idle_seat import IdleSeat
 from .team_seats import team_seats
 
 
@@ -35,9 +36,9 @@ def teams(ports: ContinuePorts):
             d = reader.loads(ports.files.read_text(m))
         except Exception:
             continue
-        stem = ports.files.resolve(m).stem
-        name = team_name(d.get("product"), stem)
-        root = Path(ports.files.expanduser(reader.session_root(d, stem)))
+        resolved = ports.files.resolve(m)
+        name = manifest_team_name(d, resolved)
+        root = Path(ports.files.expanduser(reader.session_root(d, resolved.stem)))
         out[name] = root / "team"
     return out
 
@@ -73,8 +74,8 @@ def owner_refused(ports: ContinuePorts, h, product: str, name: str) -> str | Non
     as a Team. A manifest that does not load is skipped: this runs from cron, and one bad manifest must not stop the sweep."""
     for manifest in sorted(ports.files.glob(ports.home / 'teams', '*.toml')):
         try:
-            stem = ports.files.resolve(manifest).stem
-            if team_name(reader.loads(ports.files.read_text(manifest)).get("product"), stem) != product:
+            resolved = ports.files.resolve(manifest)
+            if manifest_team_name(reader.loads(ports.files.read_text(manifest)), resolved) != product:
                 continue
             t = ports.open_team(str(manifest))
         except (SystemExit, Exception):
@@ -94,16 +95,6 @@ ERROR = "Connection lost mid-response"
 MAX_PER_HOUR = 5
 
 
-class IdleSeat(NamedTuple):
-    """herdr_product: the team name the owner check needs for a seat in a herdr pane; None at a recorded address."""
-    name: str
-    turn: int | None
-    read: Callable[[], str]
-    prompt: Callable[[str], bool | None]
-    screen: Screen
-    herdr_product: str | None = None
-
-
 def recorded_seats(ports: ContinuePorts, tmap: dict[str, Path],
                    seat_screen: Callable[[Mapping, str], Screen]) -> tuple[list[IdleSeat], dict[str, tuple]]:
     """The seats at their input box, at their recorded addresses, and for each team that is not stopped the team and
@@ -113,7 +104,7 @@ def recorded_seats(ports: ContinuePorts, tmap: dict[str, Path],
     idle, recorded = [], {}
     for manifest in sorted(ports.files.glob(ports.home / 'teams', '*.toml')):
         try:
-            product = team_name(reader.loads(ports.files.read_text(manifest)).get("product"), manifest.stem)
+            product = manifest_team_name(reader.loads(ports.files.read_text(manifest)), ports.files.resolve(manifest))
             if stopped(ports, tmap[product]):
                 continue
             t = ports.open_team(str(manifest))
@@ -141,21 +132,6 @@ def recorded_seats(ports: ContinuePorts, tmap: dict[str, Path],
     return idle, recorded
 
 
-def herdr_seat(ports: ContinuePorts, h, t, product: str, agent: dict,
-               seat_screen: Callable[[Mapping, str], Screen]) -> IdleSeat | None:
-    """The seat in agent's herdr pane, with the screen of the session that answers to its name; a name no session
-    answers to gets its team's default screen. None, with a log line, when the harness is unknown."""
-    name = agent["name"]
-    s = t.managed(name)
-    try:
-        screen = seat_screen(t.data.manifest, s.key if s else name)
-    except ValueError as e:
-        log(ports, f"{name}: {e}")
-        return None
-    return IdleSeat(name, agent.get("completion_seq"), partial(h.agent_screen, name, lines=40),
-                    partial(h.agent_prompt, name), screen, product)
-
-
 def herdr_seats(ports: ContinuePorts, h, tmap: dict[str, Path], recorded: dict[str, tuple],
                 seat_screen: Callable[[Mapping, str], Screen]) -> Iterator[IdleSeat]:
     """The seats at their input box in herdr panes of the teams in recorded, without those that have a run record. A
@@ -172,7 +148,7 @@ def herdr_seats(ports: ContinuePorts, h, tmap: dict[str, Path], recorded: dict[s
         if a.get("agent_status") not in AT_INPUT or product not in recorded:
             continue
         t, with_record = recorded[product]
-        if name not in with_record and (seat := herdr_seat(ports, h, t, product, a, seat_screen)):
+        if name not in with_record and (seat := herdr_seat(partial(log, ports), h, t, product, a, seat_screen)):
             yield seat
 
 

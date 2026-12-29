@@ -61,3 +61,46 @@ def test_cmd_launch_continues_after_refusal(runtime_session, render_team, shared
     assert state["second"]["id"] != "second-old"
     assert state["second"]["previous"] == ["second-old"]
     assert shared_files.exists(tmp_path / "launch" / "second.started")
+
+
+@pytest.mark.parametrize("team_harness,seat_harness", [
+    pytest.param("codex", "", id="team-default"),
+    pytest.param("claude", 'harness = "codex"', id="seat-override"),
+])
+def test_cmd_launch_refuses_codex_target(runtime_session, shared_files, tmp_path, capsys, team_harness, seat_harness):
+    root = tmp_path / "team-root"
+    manifest = tmp_path / "team.toml"
+    shared_files.write_text(manifest, f'''
+product = "example"
+repo = "{root / "design" / "repo-main"}"
+repo_name = "repo"
+worktree_root = "{root}"
+base = "main"
+mode = "lab"
+model = "claude-opus-5-5"
+harness = "{team_harness}"
+
+[[assistants]]
+name = "helper"
+tier = "design"
+{seat_harness}
+''')
+    team = runtime_session.Team(manifest)
+    runtime_session.WINDOWS_FILE = tmp_path / "windows.toml"
+    runtime_session.ports.proc.programs["open"] = lambda call: (0, Result(0, b""))
+    runtime_session.ports.touch = lambda path: shared_files.write_text(path, "")
+    shared_files.ensure_folder(team.home / "launch")
+    shared_files.ensure_folder(runtime_session.ROLES_DIR)
+    shared_files.write_text(runtime_session.ROLES_DIR / "orchestrator.md", "role")
+    shared_files.write_text(runtime_session.ROLES_DIR / "assistant.md", "role")
+    shared_files.write_text(team.team_file, json.dumps({"lanes": {}}))
+    shared_files.write_text(team.sessions_file, json.dumps({"orc": {"id": "orc-id"}, "helper": {"id": "helper-id"}}))
+    args = SimpleNamespace(targets=["helper"], here=False, dry_run=False, resume=False)
+    with pytest.raises(SystemExit) as error:
+        runtime_session.cmd_launch(team, args)
+    captured = capsys.readouterr()
+    output = str(error.value) + captured.out + captured.err
+    assert "helper" in output and "codex" in output.lower()
+    assert not shared_files.exists(team.home / "launch" / "helper.sh")
+    assert not shared_files.exists(team.home / "launch" / "helper.started")
+    assert not runtime_session.ports.proc.processes

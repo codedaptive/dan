@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dan.manifest.harness_of import harness_of
 from dan.model.model_refused import ModelRefused
 from dan.ports.session import Session
 from dan.runtime.launch import Launch
@@ -9,6 +10,9 @@ from dan.runtime.scripts import Scripts
 
 def regenerate_launch(session: Session, t, team: dict, sessions: dict) -> None:
     for n in [*t.staff(), *team["lanes"]]:
+        if harness_of(t.m, n) == "codex":
+            Output.warn(session, f"launch {n}: Codex seat, no launch script written")
+            continue
         cwd, display, agent, role, mode, model = Launch.launch_target(session, t, team, n)
         try:
             path = Scripts.write_launch_script(

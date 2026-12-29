@@ -8,7 +8,7 @@ from dan.manifest.launch import expand_value
 from dan.runtime.git import flat, short
 from dan.manifest.seat_display import seat_display
 from dan.manifest.seat_home import seat_home
-from dan.model.team_name import team_name
+from dan.model.manifest_team_name import manifest_team_name
 
 
 class _TeamPaths:
@@ -218,7 +218,7 @@ class Team(_TeamSessions, _TeamTiers, _TeamPaths):
         for key in ("repo", "base"):
             if key not in m:
                 sys.exit(f"manifest {self.manifest} is missing '{key}'")
-        self.product = team_name(m.get("product"), self.manifest.stem)
+        self.product = manifest_team_name(m, self.manifest)
         self.title = self.product[:1].upper() + self.product[1:]
         self.repo = self.session.expand(Path(m["repo"]))
         self.base = m["base"]
