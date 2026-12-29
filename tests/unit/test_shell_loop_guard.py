@@ -1,6 +1,7 @@
 # codechi:test zit
 """Shell loops and the exact decision for Claude Code."""
 import json
+import sys
 import pytest
 
 from dan.hooks.shell_loop_guard.loops import has_loop
@@ -84,3 +85,23 @@ def test_decide(raw, denied):
 def test_decide_allows_when_real_parser_exceeds_recursion_limit():
     command = 'echo "' + '$(' * 2000 + 'for f in a; do :; done' + ')' * 2000 + '"'
     assert decide(call(command)) == ""
+
+
+def test_decide_preserves_parser_import_error_when_reporter_raises(monkeypatch):
+    parser = "dan.hooks.shell_loop_guard.loops"
+    monkeypatch.setitem(sys.modules, parser, None)
+    reported = []
+
+    def report(failure):
+        reported.append(failure)
+        raise RuntimeError("reporter failed")
+
+    with pytest.raises(ImportError) as caught:
+        decide(call("ls"), report_parser_failure=report)
+
+    assert reported == [caught.value]
+    assert caught.value.name == parser
+    assert str(caught.value) == (
+        f"{parser}: ModuleNotFoundError: import of {parser} halted; None in sys.modules"
+    )
+    assert isinstance(caught.value.__cause__, ModuleNotFoundError)

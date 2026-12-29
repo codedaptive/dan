@@ -8,7 +8,9 @@ import sys
 
 import pytest
 
+from dan.failures.parse_fault_line import parse_fault_line
 from dan.paths.env_name import env_name
+from dan.paths.fault_log import fault_log_path
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -131,6 +133,13 @@ def test_codex_hook_with_seat(tmp_path, hook_env, case):
                  "dan.hooks.shell_loop_guard.main", "orc", False, id="caught-shell-loop"),
     pytest.param(["shell-loop-guard.py"], "pre-tool-use-bash", "hooks/shell_loop_guard/loops.py",
                  "dan.hooks.shell_loop_guard.loops", "orc", False, id="caught-shell-loop-loops"),
+    pytest.param(["shell-loop-guard.py"], "pre-tool-use-bash",
+                 ("hooks/shell_loop_guard/loops.py", "def broken(:\n    pass\n", "invalid syntax"),
+                 "dan.hooks.shell_loop_guard.loops", "orc", False, id="shell-loop-parser-syntax-error"),
+    pytest.param(["shell-loop-guard.py"], "pre-tool-use-bash",
+                 ("hooks/shell_loop_guard/loops.py", "raise RuntimeError('parser initialization failed')\n",
+                  "parser initialization failed"),
+                 "dan.hooks.shell_loop_guard.loops", "orc", False, id="shell-loop-parser-init-error"),
     pytest.param(["zone-guard.py", "start"], "session-start", "hooks/zone_guard/mode_start.py",
                  "dan.hooks.zone_guard.mode_start", "orc", False, id="caught-zone-start"),
     pytest.param(["zone-guard.py", "pretool"], "pre-tool-use-bash", "hooks/zone_guard/mode_pretool.py",
@@ -200,7 +209,12 @@ def test_codex_hook_import_failure_outcomes(tmp_path, hook_env, args, fixture, m
     payload = _payload(fixture)
     if fixture == "session-start":
         payload["session_id"] = "unexpected-thread"
-    (install / "lib/dan" / missing).unlink()
+    parser_error = "No module named" if missing == "hooks/shell_loop_guard/loops.py" else None
+    if isinstance(missing, tuple):
+        path, content, parser_error = missing
+        (install / "lib/dan" / path).write_text(content)
+    else:
+        (install / "lib/dan" / missing).unlink()
     result = subprocess.run([*command, *args], cwd=hooks, env=hook_env, input=json.dumps(payload),
                             text=True, capture_output=True, timeout=15)
     if diagnostic:
@@ -208,6 +222,17 @@ def test_codex_hook_import_failure_outcomes(tmp_path, hook_env, args, fixture, m
         assert result.stdout == ""
         assert "import" in result.stderr.lower()
         assert diagnostic in result.stderr
+        if parser_error:
+            assert parser_error in result.stderr
+            fault_log = fault_log_path(tmp_path)
+            assert fault_log.is_file()
+            lines = fault_log.read_text().splitlines()
+            assert len(lines) == 1
+            fault = parse_fault_line(lines[0])
+            assert fault is not None
+            assert fault.tool == "hooks"
+            assert diagnostic in fault.reason
+            assert parser_error in fault.reason
     else:
         assert (result.returncode, result.stdout, result.stderr) == (0, "", "")
         assert json.loads(record.read_text())["thread_id"] == "control-thread"
