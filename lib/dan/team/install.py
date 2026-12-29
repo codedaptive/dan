@@ -30,7 +30,8 @@ def install_record(path: str | Path | None = None, *, files, team: str | None = 
 
 
 def _record(file: Path, exists: bool, data: dict, team: str | None) -> dict:
-    harness = _table(file, data, "harness")
+    harness = {name: value for name, value in _table(file, data, "harness").items()
+               if name != "codex" or not isinstance(value, dict)}
     branches = _table(file, data, "branches")
     for name, value in harness.items():
         if not isinstance(value, bool):
