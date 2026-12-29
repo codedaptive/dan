@@ -1380,191 +1380,81 @@ Bob, 2026-11-18 (creator #5328; catalog 4731620): designers were drifting into f
 5. The orchestrator owns found work: findings, fix-forwards, test moves, cleanups and small bugs. It handles them from the record, in lanes the milestone is not using, with milestone work orders always first. Only a truly new need goes to the designer, as one line; one that does not block the milestone waits on the `next review` list.
 6. Designers, orchestrators and zone coordinators keep Claude Code's task list (TaskCreate, TaskUpdate, TaskList, TaskGet) as a working checklist that survives compaction (creator #5344; catalog e7b9c25). It is never the record: milestones stay MOOT facts and work orders the landing records, and those win on any disagreement.
 
-## 17. Sets: changes that compile only together
+## 17. Features: one parent, child requests, directional dependencies
 
-Bob, 2026-11-22 (#8726 (c), Q-v55-cross-zone-change): "The v5.5 spec gains a way to land a set: G1 and G4 run on a squash merged with its named partners, and the set batches together." It is for a change that compiles only together with another zone's change, as when Tessera's Kit pin (root `Cargo.toml`) needed store's three lines and store's lines needed the pin. Each zone keeps its own walls: no squash carries another zone's files, except the generated files §18 lists.
+Bob, 2026-12-29, via creator #65644 and #65645, for Dan 1.x and 2.x. This section replaces named sets. ADR 0293 records
+it and names the set text it supersedes.
 
-**On ccwuji** (creator #29627, REQUIRED, from Orc-Aimodel #29619; Orc-Codeteam-jj #29629 and #29630; land's wave-b-sets-ccwuji). The steps below were written for jj. On a team whose history is `ccwuji`, they run under the same rules on the `--with` flag that Wuji gives `folder request`, `join`, `folder refresh` and `would-merge`, and on `folder release` (Wuji ADR 0047; ccwuji has no verb of its own for sets, Coord-land #29641). Where a step names a jj command, the call here takes its place:
-- **Step 2, the cut.** `codeteam-land <manifest> wo-cut ... --with <zone>/<request>` runs `ccwuji folder request <zone> <request> <path> --paths <p>... --with <partner>...`. The folder is made on a merge of the zone's tip with each partner's side, and Wuji records the partners. A partner named by its request is that request's saved work while it is open, else its zone's tip (Wuji SPEC-join WO-join-6): step 3's partner side. A merge that conflicts is refused, exit 3, and nothing is made.
-- **Step 3, the join.** `ccwuji join --with <partner>...`. A partner recorded as `ZONE@REV` keeps that cut-time pin in the request record as evidence, but the join strips it: its ZIT lock, partner-side zone ref and `--with` argument use the bare zone. A partner that has moved follows the ordinary rebase and retest path; the cut-time pin does not hold it at the join. With the zone and the partners unmoved, the zone takes only the request's own commits. When one has moved, the request is replayed onto a new merge, and G1 runs again there before the next join, as step 3 says. A partner that conflicts is refused, exit 3, with nothing moved. The join keeps step 3's lock order ("Locks"). Wuji's join moves only the request's branch and folder and the zone, never a partner's commits, so the bullets on a commit a rewrite has hidden and on other folders on the request's commits are jj's.
-- **Step 4, G4.** `ccwuji folder refresh <zone folder> --with <partner zone>...` puts the zone folder on a merge of its zone's tip with each partner zone's tip, with their paths, for the run, and a plain refresh brings it back after it. A widen made for the run is narrowed after it, as for any G4 run (§11 step 4). The zone branch never takes partner content.
-- **Step 5, the squash.** Each member makes its own squash, as before. G5's check that it would merge onto integration with its partners' squashes is `ccwuji would-merge <squash> --with <partner squash>...`, which merges each in the order given and names the first step that conflicts.
-- **Step 6** is the landing's and does not change: the set landed whole in its order, held whole, and backed out whole (§8; §11, "To before a set").
-- **Step 8, a member's open request when the set ends or drops it.** `ccwuji folder release <request folder>` saves the folder's unsaved work, then puts the request on its zone with no partners. A release that conflicts is refused, exit 3, and the request keeps its partners, so its join takes only its own commits onto the zone: step 8's "A request that cannot come off". A release that fails for any other reason keeps the set: `codeteam-land set --end` exits 5 naming each folder still held, and running it again ends the set once they are released. Ending the set anyway would lose which folders are still held, as Moot's half-ended set did (land c506e4a0d; Orc-Dan #38197 and #38436; ADR 0170).
-- **Partners kept across a resolve** (Bob, 2026-12-23, via creator #47018: "Wuji retaining partners across resolve:
-  unchanged inputs join without repeating conflicts, changed partners remerge"). After `ccwuji resolve` settles a
-  partner conflict, the request keeps its partners. Its next join, with the partners' inputs unchanged, takes the
-  resolution and does not meet the same conflict again. A partner that has changed since is merged afresh. This is
-  Wuji's to build. Until the installed ccwuji does it, Dan's regression row for the repeated conflict stays open as a
-  visible expected failure, and it closes once that row passes against Wuji.
-- A piece that needs a Wuji verb the installed ccwuji lacks keeps refusing, naming the gap, as before.
-- **The floor.** These `--with` flags, and the `WUJI_FOLDERS_WAIT_SECS` setting the landing script uses to be refused at once on a held folders lock, need ccwuji 0.9.3. So shared raised `CCWUJI_MIN_VERSION` to 0.9.3 (shared rpmkxzqk; Kong #29666, Orc-Codeteam-jj #29667). The floor is now 0.9.4: the paused zone (§9 step 3, "A zone Wuji paused") needs 0.9.4's zone pause, and `ccwuji resolve --actor` in a zone folder. 0.9.3 is refused (shared's ccwuji-floor-094, #31233; Kong via shared #31485). §11 step 1's 0.9.0 stays as it is: it was the switch's condition.
+1. **A feature.** A change that spans zones is one feature: one parent, with one child request in each zone that it
+   touches. Each child is an ordinary request (§4) in its own zone, with its own folder, lead, join, zone pass and
+   close. The parent is a record, not a folder, and carries no code of its own.
+2. **Dependencies run one way.** `a -> b` means child `b` consumes child `a`'s interface: `a` is the producer and `b`
+   the consumer. A child names only its direct producers. A child that names none is independent. The graph has no
+   cycle; a feature whose dependencies would form one is refused when it is named, with the cycle in the refusal.
+   Two children that each need the other's change are one change, cut as one request in one zone, or split along an
+   interface so that one of them produces it.
+3. **Who keeps what.**
+   - **ccwkolib** owns the parent and child records, the dependency edges and their API. Dan reaches them only
+     through one port (house design rule 3), and keeps no copy of its own.
+   - **Dan** owns the execution: cutting, joining, zone passes, pushes, folder removal, squash and landing. It decides
+     which inputs are relevant to a check (rule 19, by reach) and retries cleanup.
+4. **The one API both Dans call** (ccwkolib's draft ffd4eb2a §9c and its amendment 2b252aee, from its designer
+   #910, #917 and #941, via creator #65675 and #65725). Dan reaches it through one port:
+   - **The cut.** The parent is an ordinary cut `P`. Each child is cut with
+     `--parent P --group <zone> [--depends-on <sibling>]...`, naming only existing siblings as its producers.
+   - **A producer found later.** `ccwko add-dependency B --depends-on A --at <t> --actor <x> [--evidence <e>]
+     --store S --json` adds `A` to a child `B` that is not yet closed or withdrawn. It adds it once, with no recut,
+     and keeps `B`'s evidence and state.
+   - **The read.** `ccwko feature P --store S --json` returns `{ok, parent, children, parent_ready}`. Each child is
+     `{id, group, state, dependencies, unmet_dependencies, cleanup_pending}`, sorted by id. A withdrawn child stays
+     in the list.
+     - A direct producer stays in `unmet_dependencies` until it is closed. A withdrawn producer never meets it.
+     - `parent_ready` is true only when at least one child is not withdrawn, and every child that is not
+       withdrawn is closed with no unmet dependency.
+     - The call exits 0 even when the answer is false. A record read in part is an error, never a false.
+   - **Results.** Dan records each result with an affected-input key built from the child's own revision and the
+     revisions of the producers its checks reach. It asks `ccwko evaluate --order B --revision <k>
+     [--revision-of <name>=<k2>]...` with keys built the same way. So a change to a producer outside the check's
+     reach, or to any other child, leaves the result current.
+   - **Cleanup.** `close --clean-failed <error>` still closes the child. `ccwko cleanup-pending` then lists it as
+     `{id, group, error}` until `cleanup-resolved <id> --at <t> --actor <x> [--evidence <e>]` clears it, which is
+     idempotent. Dan owns the retries.
+   - **Exits** (#917). 3 is a bad dependency (an unknown sibling, or a cycle), 4 an absent parent, and 5 a store
+     fault.
 
-1. **Naming a set.** The orchestrator names a set when it cuts the orders, or when a zone finds that its change compiles only with another zone's change: the zones (its members), the order in each, and the order the squashes land in. The landing records hold it. Each member's other members are its partners.
-   - **Only a compile dependency** (Bob, 2026-12-25, via creator #52217 and #52266: "each zone stands alone ... No
-     administrative partner waits ... Genuine compile dependencies are priority one"; ADR 0257 amendment 2). A set
-     names a partner only when the member's change does not compile, or does not pass its tests, without that
-     partner's change. No set is named to group work, order landings or keep zones together for any other reason,
-     and no zone waits on another zone for any other reason. An open set's dependency is the team's first priority:
-     the partners' requests are worked before other work in those zones.
-   - **One open set per zone** (creator #48965, from Jin #48959; Orc-Dan #48970; ADR 0230). A zone is a member of
-     at most one open set. Naming a set with a zone that another open set holds is refused, exit 2, naming that set:
-     `set <name>: <zone> already in set <other>; end it first`. A zone's partners, the merge its G4 runs on and the
-     set its squash lands with are each read from that one set, so a zone in two sets would have no single answer
-     to any of them.
-   - **The next set waits for its predecessor's end.** The tool keeps no queue of sets. The orchestrator keeps the
-     order of its next sets and names each one once the set holding its zones ends (step 8). Nothing proven before
-     that carries over: the publish moves every zone onto the new base (§9), a member's join runs G1 on the merge
-     with its partners' sides (step 3), and G4 runs again whenever a partner zone's tree changes (step 4). A member
-     zone's work outside the set squashes and lands alone meanwhile (step 5, §19).
-2. **Stage 1.** While the set is open, the RWT of a request the set names is made on a merge of its zone with each partner zone's newest commit (`jj workspace add <folder> -r <zone> -r <partner> …`), so the lead codes and runs G1 against the partners' changes. A member zone's other requests are cut on their zone alone, as outside a set (creator #35335; ADR 0159). A partner merge comes only from a named set: `wo-cut --with` for a request no set names is refused before anything is made, and the refusal names both ways on: name a set, since the changes compile only together, or cut without `--with` and wait for the partner to publish (§19) (Orc-Dan #41397, land #41404; ADR 0171). A partner merge at G1 with a partner-less zone at G4 would test two different trees. Each of the lead's commits holds only its own change: jj keeps a commit's own diff against its parents, never theirs. Once a join has put the folder on a new merge (step 3), that merge's partner sides are the ones step 3 reads.
-3. **Stage 2.** The join drops the partners: `jj rebase -s <first request commit> -o <zone>` (not `-b`, which would carry a partner's commits onto the zone). The zone does not move yet: G1 runs again on a merge of the rebased request's last commit with each partner's side, and only when it passes does the zone move to the request's last commit, as §5 steps 2-3 do for any request.
-   - **A partner's side** is the committed work of the partner's open request folder in the set, when there is one: the folder's last commit, read without snapshotting the folder. Otherwise it is the partner zone's newest commit. Bob, 2026-11-30 (creator #21754 (2)): "a member's G1 check after the join runs on all members' joined work, or the tool lets the second member join first, so a set whose members only compile together can pass". In HTao's set, engines' G1 on the merge failed on five literals that sat in cli's unjoined folder.
-     - **A partner that has joined** (Coord-land #41937; ADR 0171). Once a member's request has joined, the set needs only its joined work: the commit on its zone that holds that join. Anything newer on that zone is unnamed work, which lands alone (steps 2 and 5), so it is not the side. G4 and G5 still run on the partners' newest commits (steps 4 and 5).
-       - **The join commit is the side even when the request ref is gone** (vmnkkuot#77; ADR 0272). A joined partner whose request ref is no longer on its zone, and which has no kept tip, still has a side: the commit on its zone that holds its join, a landed partner's too. The zone's newest commit never stands in for it, since anything newer is unnamed work. When no join commit can be read, the join refuses, exit 5, naming the partner, since missing evidence never carries (§28 step 1).
-     - **A dropped tip** (the tip `folder-remove --drop` keeps under `refs/wuji/dropped`) that the zone does not contain is work that never joined. It is never a side: the zone's newest commit is.
-   - **What this allows.** Reading the partner's folder lets a member join before a partner whose unjoined work it needs, which is the second branch of that rule. The partner's own join then runs G1 against this member's zone, which holds the member's work by then.
-   - **A partner fix made on its exit-3 merge.** A partner commit made on a merge with this request's own commits is left out of the partner's side, because it would bring the request's own commits back into the merge. Such a fix reaches this member's merge once the partner joins again, and that join's G1 runs against this member's zone.
-   - **Read once per join.** The sides are read once per join, so the merge G1 is judged on and the folder's next merge name the same partner commits, even if a partner folder or zone moves meanwhile.
-   - **A commit a rewrite has hidden** (Orc-Codeteam-jj #24950 (a), from mortar op e18049f7). Just before the join rebases the request, moves the zone's bookmark or makes the folder's next merge, it reads again each commit it read earlier for that step: the request's first and last commits and each partner's side. When a jj rewrite has hidden one since, such as a zone's move after a publish, the join refuses, exit 1, naming the change, the commit it read and its current commit. It has then rebased nothing, moved no bookmark, made no merge and saved no record; the next join reads the commits afresh. Given a hidden commit, `jj new` revives it and its change goes divergent: on mortar at 12:00 on 12-03, a set join's `jj new` revived `f1fb8147`, the squash of mortar's zone land, which the move had just rewritten.
-   - **Other folders on the request's commits** (Coord-land #25855, from mortar's divergent change, Orc-Codeteam-jj #25700 and #25856). The rebase moves every descendant of the request's first commit. So a folder whose working copy sits on the request's commits moves with it, under its agent, such as a partner's folder on its exit-3 merge. Before the rebase, the join reads each such folder's working copy, which saves an unsaved edit into it, so the rebase carries the edit. After the rebase, it updates the folder (`jj workspace update-stale`), as §9 step 5 has the landing script do for any folder it moved. A folder the join cannot read or update is named on a line of its own. An edit made in that folder between the read and the update can still fork its working copy: the join takes no lock that sessions take.
-   - **Locks.** The join holds the ZIT lock of each zone it rewrites under for the whole join, waiting for each: its own zone, each member zone of its set and each partner its record names. It takes them in zone-name order. So it waits for a partner zone's running ZITs, as any join waits for its own zone's (§6 step 2), and two partners' joins never wait on each other in a circle.
-     - **No wait on Wuji under those locks.** While it holds them, the join calls `ccwuji join` without waiting. When Wuji answers that its own lock is held, the join does not sleep and retry under the ZIT locks. It releases every ZIT lock it holds, waits, and starts the join again from the first lock. A request is joined, and its folder reset, only within one try that holds all its ZIT locks, so §6's guarantees stand. The waits are bounded: a join still busy after the team's deadline reports a tool fault (§28 step 3), with what holds the Wuji lock.
-     - **Until Wuji can answer at once.** ccwuji 1.3.0 waits on its join lock with no bound and does not honour `WUJI_FOLDERS_WAIT_SECS=0` there (Coord-shared #43016). Until it answers busy at once, joins run one lane at a time, so that no two joins wait on each other's locks.
-   - **A set changed mid-join.** When the set is named again, ended or renamed after the join chose its zones, the join exits 3 before it rewrites anything, and the next join reads the set afresh.
-   - **A pass stands** when the partner commits that moved since it ran touch nothing in the member's reach (its zone's scope directories), as step 4's same-tree rule does for G4; a partner's join alone does not rerun it (creator #20142, on Orc-Moot #18465).
-     - **The same rule for tool-check** (Coord-land #47525, Kong; land's set-merge-follows-partners, c8e39d529; ADR
-       0217). A partner's side may move forward past the tip ccwuji recorded at the merge. Tool-check counts the
-       folder as still on its partner merge only when no commit in that move touches the member's reach. Then its
-       pass carries into the join, as a G1 pass does.
-       - When a moved commit touches the member's reach, the folder is off its merge. Tool-check refuses with the
-         off-merge line, naming the partner zone, the request and `codeteam-land <manifest> join <request>`, which
-         puts the folder on its current merge (ADR 0217 amendment 1; `ccwuji folder refresh` is for zone folders
-         only, and Wuji refuses it for a request).
-         So the Tao check is judged on the partner content that the member's files meet.
-       - A partner side that moved back or was rewritten, or one with no recorded tip, stays refused, as land built
-         it.
-       - The join applies the same test through `pass_stands`. So a pass that tool-check carries is one the join
-         would take.
-   - Joining takes the zone's own changes only.
-4. **Stage 3, G4.** This step is for a member zone whose joined work carries a work order the set names. One whose joined work carries none runs §6 step 2's plain G4, and its squash lands alone (step 5; ADR 0185). The ZITs run with the ZWT on a merge of the zone with each partner zone's newest commit (`jj new <zone> <partner> …`), with the partners' paths added to the sparse checkout for the run. The ZWT then goes back to the zone (`jj new <zone>`). The commits are read once and read again just before the merge is made; one a rewrite has hidden meanwhile refuses the run, exit 1, before any merge or test, as at the join (step 3). The pass is recorded against the partner commits it ran with and their trees; if a partner zone's tree changes before the squash is made, G4 runs again, as Stage 3 step 5 does after a new origin. A partner whose newest commit is new but whose tree is the same, as after its own squash, counts as unmoved (Bob, 2026-11-22, on Orc #10029): the same content gives the same result, so a rerun proves nothing new.
-   - **A partner whose set work has not joined** (Coord-land #47109; ADR 0213). The merge holds each partner zone's
-     newest commit, so it holds a partner's set work only once that work has joined. Before then, a set whose members
-     compile only together cannot pass, and a run would only spend the check slot. So `zit` exits 5 before anything
-     runs, naming each partner request the set names whose work its zone does not yet hold. The zone runs `zit` again
-     once those partners have joined.
-     - The zone's other joined work does not wait for this. The coordinator holds the set member's change back
-       (§19) and runs the plain G4 on the rest, which then squashes and lands alone.
-   - **A set it cannot run whole** (Coord-land #47594, land's recut-keeps-set 1779176b7, from creator's wave3-c
-     case; Orc-Dan #46827 and #46876; ADR 0218). `zit` refuses before the lock, any merge or any test, exit 5,
-     with one stderr line naming the set, the zone and what is missing, in these cases:
-     - **A stale name.** The set names a request of this zone that is no longer open: retired, dropped or
-       replaced. Meanwhile the zone holds request commits the set does not name. The set then names work the zone
-       will never hold, so the coordinator names the set again with its current requests (`set`), exact names
-       only, never by suffix. At wave3-c the set still named `WO-cli-wave3-callers` while its replacement
-       `WO-cli-wave3-callers-d` ran alone and hit 35 errors from the missing partners.
-     - **A partner with no zone branch** (`zone/<partner>` does not exist).
-     - **A partner whose zone branch is past the base and names no request of the set**, on a run this step
-       governs. That is the case above, "A partner whose set work has not joined".
-     - A partner whose zone branch is at or behind the base counts as present.
-     - A repository that cannot be read refuses nothing, and the run takes its usual path.
-     - This exit 5 is a refusal, not §28's restore tool fault.
-   - **The route for a set's sources** (Coord-land #47602, #47711 and #47740, creator #47697 and #47737; ADR 0219
-     and its amendment 2, ADR 0222). The set is checked once, as one pinned composition of its source requests,
-     and each source is judged on its own commits. Designer-Wuji confirms (creator #47737) that a `join --with`
-     replays the request's own commits above the merge, and that a partner side holding this request's commits is
-     replaced by that partner's zone tip. So in a set whose sources hold each other's work, no one source folder
-     holds every source's change, and a check in one folder would judge a tree the set does not ship.
-     `ccwuji folder refresh` moves zone folders only, and Wuji refuses it for a request (Wuji SPEC-cli), so a
-     source request reaches its merge through its join:
-     1. Name the set with the source requests' exact names (`codeteam-land <manifest> set <name> <zone>:<wo> ...`).
-     2. In each source folder, run `codeteam-land <manifest> join <wo>` once. With its partner sides missing, the
-        join calls `ccwuji join --with` each partner, which puts the folder on the composed merge and answers
-        moved, exit 3, with nothing joined. Tool-check's off-merge refusal already names this step.
-     3. Run `codeteam-land <manifest> tool-check --set <name>` once, with each source's pin,
-        `<zone>:<wo>@<commit>`, the commit at its folder's HEAD after step 2.
-        - Tool-check makes one detached checkout of the merge of the pins, the same temporary checkout a whole-tree
-          tool-check uses, copies nothing into any folder, and runs the check once there. Pins that do not merge
-          cleanly are could-not-run.
-        - Each source's own diff comes from its own history: its pin against the base `ccwuji status` reports for
-          that source, never from the composition. Its findings are judged on its own diff's paths, as any
-          tool-check's are. An empty own diff is could-not-run, never a pass (zone/docs/SPEC.md, "An empty own diff
-          is not a pass").
-        - It records one row per source, keyed by the composition id: the composed tree and each source's own
-          patch (its pin against its base, compared byte for byte), never the pins' commit IDs (creator #50333;
-          ADR 0247). The rule digest and cctao version key each row, as they key every record (§5 step 1).
-     4. Run `codeteam-land <manifest> join <wo>` again in each source. The join takes a source's row only when its
-        folder's HEAD has the row's composed tree and the source's own patch is the row's.
-        - Taking it is a carry, under §1 principle 7's rule for a Tao-check record (vmnkkuot#176; ADR 0274). The
-          join appends a carried row for the request, at its folder's HEAD, holding the set row's fields less its
-          pins, and prints `join <wo>: tool-check carried; <line>` for each line the unchanged-patch check gives. A
-          set row that does not hold is not carried and prints nothing. The join then judges the request as it
-          judges any tool-check (§5 step 1).
-
-     No recut is made and no pass is borrowed. A changed composed tree or a changed own patch is a new composition
-     id and voids every row: nothing carries by ancestry and nothing is relabelled. A new commit ID over the same
-     trees is not a change, and the rows stand: a check runs again only when the files it covers change (charter,
-     always-true 7; §1 principle 7, as a Tao-check record already carries on a byte-identical own patch). Each row
-     names its own source, so no source passes on another's diff. Three cases follow from that rule (creator #47769
-     and #47770, Orc-Dan #47782; ADR 0222 amendment 1; ADR 0247):
-     - **An earlier member joins.** A joined source's pin is the commit its join put on its zone. When the join
-       changed no tree, whether plain or replayed onto a zone whose own content did not change, the composition id
-       is unchanged and the other rows stand, even though the commit IDs are new. When the replay brought in
-       content the zone gained meanwhile, the composed tree is new and every row still unused is void.
-       `tool-check --set` then runs again on the remaining sources' pins and the joined commit. A source already
-       joined needs no new row. A remaining source that a forward partner move puts on a new merge with new content
-       (step 3) has a new composed tree anyway.
-     - **A path more than one source changes**, a shared `Cargo.lock` included. No file belongs to one source. A
-       path is judged in the row of every source whose own diff changes it, on the lines each one's own diff
-       changes. The composed file must come from a clean merge of the pins, with no hand resolution, so no line in
-       it is the composition's own. Pins that conflict on it are could-not-run, and the refusal names the paths.
-       The fix is ordinary work: the source whose folder already holds the other's side commits the merged file,
-       a regenerated lock file for example, as its own change, and the set is checked again on the new pins.
-     - **Nothing is approved outside a row.** A source with no passing row for the current composition id does not
-       join, and no partner's pass, own-folder record or earlier composition stands in for one.
-   - **A source that cannot rejoin.** A source dropped with `folder-remove --drop` (its tip under
-     `refs/wuji/dropped/`), or one whose folder is gone, has no folder to put on the merge. Its work comes back only
-     as a new request, which is a new identity (§4 step 1):
-     1. Name the set again with the new request's exact name (`set`), so no stale name is left (step 4, "A set it
-        cannot run whole").
-     2. Cut the new request on its zone, `--with` its partners. Its work is committed in it again as its own
-        commits, which may name the dropped tip they came from in a trailer. Nothing carries over from the dropped
-        tip, and nothing is relabelled.
-     3. Each partner whose folder still holds the old request's commits runs its `join` once, as in step 2 of the
-        route above. That puts it on the merge of the renamed set's sides, which no longer hold the old commits.
-        Until then those commits sit in the partner's side under another identity, the Jin #25690 case.
-     4. The set's composition check (step 3 of the route above) then runs on the new pins, and every member's G1
-        runs fresh on the composed tree.
-   - **Unrelated work still runs alone.** A member zone whose joined work carries no order the set names, while
-     every order the set names in that zone is still open, runs the plain G4 as before (step 4's first sentence;
-     ADR 0185). Its squash lands alone (step 5). Only a stale name refuses. Otherwise a set would hold a member
-     zone's unrelated work, as a21-pair did at Xiu (ADR 0159).
-5. **Stage 4.** Each member makes its own squash from its own zone's changes (§7 step 1), and Kong approves each one by its change ID. G5's check that a squash would merge onto integration is made with its partners' squashes merged too. A member's approval waits for none of its partners, but Nagatha takes no member until every member is approved. This is about approval only. The member's G4 before its squash still needs its partners' set work joined (step 4).
-   - **Only the work orders it names** (Coord-land #33488, Orc-Dan #33493; creator #35335; ADR 0159). A member zone's squash is a member of the set only when it carries a work order the set names, read from its `Request:` lines; it then carries the rest of its zone's joined work with it. A squash of a member zone that carries none of them lands alone, as any squash, and the set never holds it back. At xiu on 12-12, set a21-pair (cli and refactor) held cli's unrelated approved squash while refactor's was unapproved.
-6. **Stage 5.** The set is one batch, or one part of a batch, landed in the set's order, with each member merged in turn (§8 step 1). In a batch it takes the place of its latest member's approval, since §8 step 1 merges in approval order and step 5 makes the set takeable only then. Because no member compiles alone, the set goes back whole:
-   - G6 marks a member conflicted: each member goes back to its zone, integration stays where it was before the set, and the rest of the batch goes on.
-   - G7 traces a failure to a member: each member goes back to its zone, with the failures by file and line sent to the zone that owns the failing code; the rest of the batch lands through G8, as §8 step 3 says.
-   - **Who keeps an approval** (Coord-land #29761, with Kong). Going back whole takes the set out of the batch; it does not void every member's approval. A member the failure is traced to is sent back and loses its approval, as any squash does (§7 step 3). A member it is not traced to, such as a partner whose own diff touches none of a failing check's cover (§8 step 3), keeps its approval at its commit and waits, approved, for the set to come back, as a withdrawn member's partners do (step 7). Every route of the send-back does the same. If the rework changes the partner's own squash, that new commit needs Kong's approval as any edit does (§7 step 4).
-7. **A withdrawn member** (§7 step 6) holds the others: they wait, approved, until the orchestrator names the set again or ends it. An ended set's squashes are reworked to land alone.
-8. **When a set ends.** No request is retained through integration (creator #52660 and #53107, from Bob's 12-25 lifecycle; ADR 0261). A set releases each request it names when that request closes at its zone's push read-back (§5 step 6). The request's folder then goes, as any closed request's does, and no request waits for a squash, a landing, an integration run or a publish.
-   - **The set itself stays open through its partnered landing** (creator #55865; ADR 0261 amendment 2). The set ends when every squash that carries one of its requests has landed at G6, together in one batch (§8). Closing or removing a member's folder never ends it. Only its record stays: its members, pins and composition rows, which the partnered squashes and their landing read. It holds no folder, no request and no partner merge, and nothing waits on it except the next set in its zones (step 2).
-   - **The orchestrator ends a set early only to abandon its work** (`codeteam-land set --end`): when the partnered change is given up, not to free a zone sooner. An end after the joins and before the partnered squashes land loses the partner evidence they need. At Jin on 12-25, store-version-set was ended that way and had to be named again.
-   - This replaces two earlier ends: at each named work order's publish (creator #35335; ADR 0159, ADR 0171, ADR 0175), and at the last member's close (ADR 0261).
-   - **Members still land together.** A squash belongs to the set when any of its commits carries a `Wuji-Request:` line naming one of the set's requests, so it lands with its partners, not alone (Moot's olruxwxt landed without them; Coord-land #37156; ADR 0170). The landing reads that from the commits and from the set's record, still open at the landing, and never from an open request. The end after the landing retires the record to `<set>.retired.json`, as a closed request's record is retired. So the guard against a member landing alone (S-107) holds with every request already closed.
-   - **A released request stays released** (creator #53106 and #53107, from the 12-25 partial release at Ting, graph-jobs-develop; ADR 0261). Once an end, a partial end or a close has released a request from a set, no later join, zone move, replay, recut or automatic step re-attaches a partner merge to it or counts it as a member again. Only a new `set` naming it explicitly does. An end that releases some named requests and refuses others (a live lead, a conflict, a folder that is not a repository) records each request's outcome, released or kept with its reason, and leaves each released one released. The rows prove the mixed outcome: a released request's next join is plain and carries no partner work.
-   - **An end releases the partner merges of the requests it names, and no others** (Coord-land #42448, ADR 0171; amended by creator #41492 item 2, from Jin #41382, and land #43015, ADR 0176). Every partner merge comes from a named set (step 2), but not always from this one: a request in a member zone that this set does not name, cut `--with` under another set or before step 2's refusal, keeps its partners, since this set's end says nothing about what that request needs. So ending the set takes off every partner merge of each request it names; only a conflict keeps one, as below. No flag keeps a partner. A named folder that still needs a partner afterwards is named in a set again, then joined. The release prints one line per partner merge it removed, naming the folder and the partner, so the coordinator sees it.
-   - **A dropped partner holds nothing** (vmnkkuot#70; ADR 0272). An end holds, releasing nothing, while a partner request it names has not joined, so the release never takes a merge off work that is still coming. A partner given up with `folder-remove --drop` is retired with its reason and can come back only as a new request (step 4, "A source that cannot rejoin"). It never joins, so it no longer holds the end. A live partner that has not joined still holds it.
-   - **No end under a working lead** (creator #45564, from Jin #24400; ADR 0200). Before `set --end`, or a renaming
-     that drops a zone, changes anything, it checks each request it would release. When one has a live lead, it
-     refuses, exit 5, with nothing moved. A request has a live lead when a process has its working folder in the
-     request's folder, the same test §29 step 2 uses for an agent copy. The refusal names each such request and
-     folder, and running the command again once those leads hand back ends the set.
-     - Taking a partner merge out from under a working lead loses the lead's round. At Jin on 12-23, `set --end`
-       replayed attempt-counts-carry-r2 and dropped its pin while its lead was mid-round.
-     - Keeping the pin instead would leave a partner merge that no named set holds, which step 2 forbids.
-     - A set with no live lead under it ends as before.
-   - **A member's open request when the set ends or drops it** (land #24296, Orc-Codeteam-jj #24298 and #25149). Ending a set, or naming it again without a member's zone, first takes the work of each request the set names in the released zones off its partner commits, held requests included; a request it does not name is not touched (ADR 0176). Its committed work goes onto the zone side of its merge, the zone commit that merge was made on, and an uncommitted edit on the partner merge goes with it. So its next join is a plain one and carries no partner's work onto the zone. Step 2 already requires it: each of the lead's commits holds only its own change.
-     - **A request that cannot come off.** A request whose work is already conflicted is not moved. When its work, or an uncommitted edit, would conflict on the zone side, the conflicting part goes back onto its partner parents with its tree, and an edit on top of that work goes back with it. Either way the request keeps the set's name, one line names its work order and folder, and the set still ends or is named again. A folder skipped because it is not a repository keeps the set's name too.
+   Dan closes a child at its zone push read-back (§5 step 6).
+5. **A consumer starts at once, on its producers' sides only.** A consumer is cut on its own zone plus the side of
+   each producer it names (`--depends-on`, or `add-dependency` later), and of no other child. Before a producer has
+   work to give, the consumer codes and tests against the known interface, with a stand-in where it needs one (house
+   design rule 5). It takes in a producer's newer revision as that producer moves, and reruns only the checks the
+   producer's change reaches (rule 19). A pass goes stale only when a producer side within the child's reach changes.
+6. **Each child goes through its own zone.** A child's join, zone tests, push, read-back, close and folder removal
+   are §5 and §6. Its zone pass is followed at once by the verified GitHub push and the removal of its folder (§5 step
+   6). It never waits on a child it does not name. Landing serializes per zone only.
+7. **The feature delivers as one; only its landing waits for all children** (creator #65689). There is no parent
+   squash: the parent is a landing record. Each child's zone makes its own squash (§7), and Kong approves each one
+   as usual. Once `parent_ready` is true, the children's squashes land together in one batch, in dependency order:
+   every producer before its consumers, and an independent child in any place (§8). A failure sends back the
+   children it blames, together with the consumers in the batch that depend on them (§8 step 3). Nothing before
+   landing waits for the feature: no child's cut, join, zone tests, push, close or folder removal.
+   - **Batching is unchanged.** Squashes from separate, independent work orders still merge in sequence and share
+     one integration run (§8, rule 13). A separate work order needs no run of its own, and no change waits for
+     unrelated work.
+8. **What never happens.** There is no all-partner barrier, no merge with a sibling the child does not name, and no
+   reservation of a whole zone for a feature. A change outside the child's reach, docs included, invalidates none of
+   its results (rule 19; charter, always-true 7).
+9. **A withdrawn child.** It is withdrawn in ccwkolib and stays visible there, and it no longer counts toward
+   `parent_ready`. A consumer that named it never has that dependency met, so it is told by its zone's
+   coordinator and either gets another producer (`add-dependency`) or is withdrawn too. The parent then waits only
+   on the children that are left.
+10. **Sets already named.** A set named before this section finishes under the rules it was named under (ADR 0293
+    lists them). No new set is named. Where another section speaks of a set, a member or partners, it means that
+    finishing set. For a feature, read "member" as a child and "partner" as a producer the child names.
+11. **Proof.** Local Make on a test team, with Jin off, runs these cases:
+    - four children with `a -> b -> d` and an independent `c`, plus an unrelated docs change: each child passes its
+      own zone and is removed without waiting, the docs change reruns no test, and the parent lands `a`, `b`, `d`
+      in that order, with `c` anywhere;
+    - one ordinary single request, unchanged.
 
 ## 18. Generated files cross the walls with their inputs
 
@@ -1977,7 +1867,8 @@ refused (ADR 0170). Where this preamble and the steps below differ, the steps ho
    once per machine before the first `init`. It asks the questions in steps 2 to 4 and records the answers in a file
    of its own, outside every team folder: `~/.codeteam/install.toml` (shared's choice, cab7be0b; Kong via Orc-Dan
    #31465). The file has three tables:
-   - `[harness]`: one key per harness, holding that harness's answer: `claude_code`, and `codex` (§33 step 11).
+   - `[harness]`: one key per harness, holding that harness's answer: `claude_code`, `codex` (§33 step 11), `agy` and
+     `grok` (§31 step 10).
    - `[branches]`: `develop`, `candidate` and `main` (step 2).
    - `[mirror]`: `remote` (step 3). The installer and `init` offer no `origin` default for it: taking the default
      writes no key, which means the private mirror; a team that wants another private mirror names it, and `none`
@@ -2675,8 +2566,17 @@ ADR 0182 records the readings below.
    - a request lead's start, which hooks refuse.
 
    The check lists each of the team's landed, joined or retired requests whose folder is still on disk or holds
-   build output. A folder with a kept-on-purpose line (step 4) is left out. While the list is not empty, the step
-   refuses, naming each folder and the command that cleans it.
+   build output. A folder with a kept-on-purpose line (step 4) is left out. Each listed folder is judged by its state
+   (creator #65697 and #65698, hooks #65738; ADR 0294):
+   - **Joined, waiting on its zone tests or verified push.** This is active work. It refuses nothing, anywhere, its
+     own lane included.
+   - **A failed landing.** It refuses nothing, and is escalated to the orchestrator at once.
+   - **Published residue** (its work is published, and the folder or its build output is still there). It refuses
+     only the steps of its recorded owning lane, and that lane is notified at once to clean it. It never refuses
+     another lane's step.
+
+   A refusal names each folder and the command that cleans it. Every listed folder stays visible in the check's
+   report, whether or not it refuses anything.
    - **Presence is the test** (shared #43749, Orc-Dan #43912; ADR 0188). Step 2 removes such a folder, so one still on
      disk is listed for being there, whatever it holds. The check looks for build output only directly under the
      folder and under its named package roots, so it stays inside the hook's time budget. `make zone-clean` is what
@@ -2773,7 +2673,15 @@ Bob, 2026-12-22 (creator #42055): Claude Code stays the default path, so running
 2. **The routing rules.** Each model family names the harnesses that may run it:
    - OpenAI models: Claude Code, and Codex once Dan drives Codex;
    - Neon and Helium: agy only. A Neon assignment may delegate only to Neon or Helium, and only inside agy;
+   - Claude models: Claude Code only, never Codex, on a first start, a retry or a fallback alike. Under a Codex seat,
+     a Claude subagent runs as `claude -p` (step 8) (Bob via creator #65767; ADR 0295);
+   - Grok models: Grok Build only (Coord-shared #65812, from #65778; ADR 0295 amendment 2);
    - any other model: the harnesses its team's manifest allows, with Claude Code as the default.
+
+   The four canonical harness values, in the manifest and the install record's `[harness]` keys (§25 step 1), are
+   `claude_code`, `codex`, `agy` and `grok`. `claude` is only the name of Claude Code's binary, never a harness value.
+   Dan 2.x writes Claude Code as `claude`; the two Dans keep their own value for the same harness, and the rule is the
+   same.
 
    The rules are data, kept once in shared beside the resolver. A team's manifest may narrow them for its seats, and
    may never widen them.
@@ -2818,10 +2726,20 @@ Bob, 2026-12-22 (creator #42055): Claude Code stays the default path, so running
 8. **A cross-vendor helper is a peer seat.** A helper on another vendor's model is never run inside the calling
    seat's harness as a subagent. It runs as a seat of its own, in its own harness, and the two talk through Dan's
    mail like any two seats.
+   - **A Claude subagent under a Codex seat runs through `claude -p`** (Bob, 2026-12-29, via creator #65767; ADR
+     0295). When a team's primary harness is Codex, every subagent whose resolved model is a Claude model runs as its
+     own `claude -p` process, started by the calling seat through Dan's driver, never as a Codex `spawn_agent`. Its
+     brief goes in and its report comes back as that process's input and output. A Claude model is never sent through
+     the Codex harness, on a first start, a retry or a fallback alike: the resolver (step 4) refuses it with the rule
+     as the reason. When `claude` cannot run, the assignment stops and is reported as unavailable (step 3), and no
+     other model takes its place.
 9. **Grok Build's skills and commands** are approved. On Grok Build, Dan places its skills and commands in Grok's own
    form, from the same one source as every harness's agent files.
-10. **The order** (creator #42044). A Codex-only team first, then an agy-only team (Neon and Helium), then a Grok-only
-    team, then a two-hour demo, then messaging across harnesses, then aimodel. Each harness gets one ADR covering the
+10. **The order** (creator #42044; changed by Bob 2026-12-29, creator #65767, ADR 0295). The native agy and Grok Build
+    drivers start now, beside Codex, through the same driver interfaces, in Dan 1.2 and Dan 2.x alike. Codex's own
+    delivery does not wait for them. A driver whose CLI is missing, not executable, or fails to start reports that
+    the harness is unavailable, naming the CLI and that reason. It never falls back silently, and no other harness
+    stands in. Then come the two-hour demo, messaging across harnesses, and aimodel. Each harness gets one ADR covering the
     work order's eleven items, checked against that harness's command-line tool on the machine: launch and resume,
     agent files, hooks, rules and skills, the limits where a harness has no hooks, MCP, panes and mail, leads and
     helpers, quota stalls, transcripts and cost, and install and trust.

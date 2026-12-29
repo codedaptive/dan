@@ -27,12 +27,14 @@ class FakeHerdr(FakePanes):
         self.pane = None                    # a pane model: keys change self.screen as it answers
         self.reads = []
         self.fail_after_1 = None
+        self.key_groups = []
 
     def _fails(self, call):
         if self.fail_after_1 == call and any(k == "1" for _, k in self.keys):
             raise HerdrError("pane gone")
 
     def agent_send_keys(self, target, *keys, by_pane=False):
+        self.key_groups.append("pane" if by_pane else "agent")
         for k in keys:
             if k == "enter":
                 self._fails("enter")

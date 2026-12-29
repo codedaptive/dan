@@ -39,6 +39,7 @@ def test_codex_pane_transport_deliver(agent, text, pane):
     CodexPaneTransport(herdr, clock).deliver(agent, text)
     assert before_enter == [([("writer", "hello")], [])]
     assert herdr.keys == [(pane, "enter")]
+    assert herdr.key_groups == ["pane"]
     assert clock.monotonic() == 1
 
 
