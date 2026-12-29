@@ -42,13 +42,16 @@ class SqliteMailStore:
             CREATE INDEX IF NOT EXISTS messages_target_state ON messages(target, state);
         """)
         columns = {r["name"] for r in self._db.execute("PRAGMA table_info(messages)")}
-        for column in ("ride", "flags"):
+        number = "INTEGER NOT NULL DEFAULT 0"
+        for column, definition in (("ride", number), ("flags", number), ("dispatch_key", "TEXT")):
             if column not in columns:
                 try:
-                    self._db.execute(f"ALTER TABLE messages ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0")
+                    self._db.execute(f"ALTER TABLE messages ADD COLUMN {column} {definition}")
                 except sqlite3.OperationalError as exc:
                     if "duplicate column" not in str(exc):
                         raise
+        self._db.execute("CREATE UNIQUE INDEX IF NOT EXISTS messages_dispatch_key ON messages(dispatch_key) "
+                         "WHERE dispatch_key IS NOT NULL")
         self._db.execute("UPDATE messages SET flags=flags|? WHERE state='queued' AND note='broadcast' AND flags&?=0",
                          (FLAG_NO_WAKE, FLAG_NO_WAKE))
 
@@ -57,23 +60,39 @@ class SqliteMailStore:
 
     def _write(self, sql, *args):
         try:
-            cur = self._db.execute(sql, args)
-            return cur.lastrowid if sql.startswith("INSERT") else bool(cur.rowcount)
+            return bool(self._db.execute(sql, args).rowcount)
         except (sqlite3.Error, OverflowError, UnicodeError) as exc:
             raise MailError(str(exc)) from exc
 
     def _rows(self, sql, *args):
         try:
-            return [dict(row) for row in self._db.execute(sql, args)]
+            cursor = self._db.execute(sql, args)
+            if all(column[0] != "dispatch_key" for column in cursor.description):
+                return [dict(row) for row in cursor]
+            rows = []
+            for row in cursor:
+                public = dict(row)
+                public.pop("dispatch_key")
+                rows.append(public)
+            return rows
         except (sqlite3.Error, OverflowError, UnicodeError) as exc:
             raise MailError(str(exc)) from exc
 
-    def add(self, channel, sender, kind, recipient, target, body, ride=False, flags=0):
+    def add(self, channel, sender, kind, recipient, target, body, ride=False, flags=0, *, key=None):
         kind = kind.upper()
-        mid = self._write("INSERT INTO messages (ts,channel,sender,kind,recipient,target,body,ride,flags) "
-                          "VALUES (?,?,?,?,?,?,?,?,?)", stamp(self.clock.now()), channel, sender, kind, recipient, target, body,
-                          int(bool(ride)), flags)
-        if kind != RUNTIME:
+        try:
+            with self._db:
+                if key is not None:
+                    self._db.execute("BEGIN IMMEDIATE")
+                insert = self._db.execute(
+                    "INSERT INTO messages (ts,channel,sender,kind,recipient,target,body,ride,flags,dispatch_key) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(dispatch_key) WHERE dispatch_key IS NOT NULL DO NOTHING",
+                    (stamp(self.clock.now()), channel, sender, kind, recipient, target, body, int(bool(ride)), flags, key))
+                mid = insert.lastrowid if key is None else self._db.execute(
+                    "SELECT id FROM messages WHERE dispatch_key=?", (key,)).fetchone()["id"]
+        except (sqlite3.Error, OverflowError, UnicodeError) as exc:
+            raise MailError(str(exc)) from exc
+        if insert.rowcount and kind != RUNTIME:
             try:
                 self.files.append(self.log_path, log_line(stamp(self.clock.now()), mid, sender, kind, recipient, body))
             except (FileError, TextError) as exc:

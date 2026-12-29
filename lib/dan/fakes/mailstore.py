@@ -12,6 +12,7 @@ class FakeMailStore:
         self.read_only = False
         self.rows = {}
         self.log = []
+        self._keys = {}
 
     def _writable(self, flags=0):
         if self.read_only:
@@ -19,14 +20,18 @@ class FakeMailStore:
         if not -(2**63) <= flags < 2**63:
             raise MailError("flags outside signed 64-bit range")
 
-    def add(self, channel, sender, kind, recipient, target, body, ride=False, flags=0):
+    def add(self, channel, sender, kind, recipient, target, body, ride=False, flags=0, *, key=None):
         self._writable(flags)
+        if key in self._keys:
+            return self._keys[key]
         mid = len(self.rows) + 1
         self.rows[mid] = {"id": mid, "ts": stamp(self.clock.now(), zone=self.zone), "channel": channel, "sender": sender, "kind": kind.upper(),
                                    "recipient": recipient, "target": target, "body": body, "ride": int(bool(ride)), "flags": flags,
                                    "state": "queued", "attempts": 0, "delivered_at": None, "note": None}
         if kind.upper() != RUNTIME:
             self.log.append(log_line(stamp(self.clock.now(), zone=self.zone), mid, sender, kind, recipient, body))
+        if key is not None:
+            self._keys[key] = mid
         return mid
 
     def get(self, mid):
