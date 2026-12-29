@@ -42,15 +42,17 @@ from .resources import Resources
 
 
 class Commands(Resources):
+    install_path_default: str | None = None
+
     @staticmethod
-    def parse(usage: str | None, argv: list[str]) -> argparse.Namespace:
-        return commands_parser(usage).parse_args(argv)
+    def parse(usage: str | None, argv: list[str], install_path_default: str | None = None) -> argparse.Namespace:
+        return commands_parser(usage, install_path_default).parse_args(argv)
 
     def main(self, a=None):
         from .lane_sync import sync_lanes_command
 
         if a is None:
-            a = self.parse(self.usage, self.ports.arguments())
+            a = self.parse(self.usage, self.ports.arguments(), self.install_path_default)
         if a.cmd == "preflight-lookup":
             sys.exit(self.preflight_lookup_cli(a.worktree, a.files))
         if a.cmd == "install-tool":

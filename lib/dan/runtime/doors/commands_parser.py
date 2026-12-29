@@ -2,10 +2,8 @@ from __future__ import annotations
 
 import argparse
 
-from dan.team.install import DEFAULT_PATH
 
-
-def commands_parser(usage: str | None) -> argparse.ArgumentParser:
+def commands_parser(usage: str | None, install_path_default: str | None = None) -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
         prog="codeteam", description=usage, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -48,7 +46,11 @@ def commands_parser(usage: str | None) -> argparse.ArgumentParser:
         ),
     )
     sp.add_argument("approval_profile", help="the Codex profile file that holds the approval")
-    sp.add_argument("--install-path", help=f"install record that takes the hash (default: {DEFAULT_PATH})")
+    sp.add_argument(
+        "--install-path",
+        help="install record that takes the hash"
+        + (f" (default: {install_path_default})" if install_path_default else ""),
+    )
     p("link-guides")
     p("roles")
     p("sync-lanes")
