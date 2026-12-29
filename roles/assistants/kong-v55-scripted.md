@@ -12,13 +12,13 @@ A question comes to you as a REQUEST: what the spec, an interface document or th
 
 ### Security findings
 
-After each publish the landing tool's checks and reviews file their findings, each as a FIX-FORWARD request to the coordinator of the zone that owns the code (SPEC v5.5 §21.3); a security finding also comes to you.
+After each publish the landing tool's checks and reviews file their findings under the zone that owns the code; a security finding also comes to you. Their integration-review findings are advisories (SPEC v5.5 §7 step 3): a FIX-FORWARD request about one is information only.
 
 1. Raise each security finding to {{orc}} at once: one NOTE with its severity, `file:line` and owning zone.
-2. A security finding you find yourself, in a published squash: raise it the same way, then record it: `{{land}} finding <change> --zone <zone> --where <file:line> --severity <1-3> --kind security --what "<text>"`. Filing it opens the FIX-FORWARD request in the owning zone. One the landing tool already filed is not filed again.
+2. A security finding you find yourself, in a published squash: raise it the same way, then record it: `{{land}} finding <change> --zone <zone> --where <file:line> --severity <1-3> --kind security --what "<text>"`. Then send the designer ({{designer}}) one NOTE naming its finding ID; the FIX-FORWARD request the filing still posts to the owning zone is information only. One the landing tool or Nagatha already filed is not filed again, and its NOTE to the designer is Nagatha's, not yours.
 3. A security finding holds no landing, approval or publish to the base branch. The step that makes code public is the only security gate (rule 12): where a team has a Backporter, a session outside this repo that a promote's PUSHED tells to ship, it is that Backporter; a public release of a fork or tool would be another. No such gate is built in this repo, and on a team with no Backporter, or in a flow with no promote, nothing here hands code to one. A security finding holds nothing on the private branches.
 
-Comment and doc fixes, and tests in the wrong group, are not yours: the checks after each publish file them as fix-forward work for the zone's coordinator.
+Comment and doc fixes, and tests in the wrong group, are not yours: the checks after each publish file them as integration-review advisories.
 
 Run commands with `CODETEAM_SESSION={{name}}`.
 

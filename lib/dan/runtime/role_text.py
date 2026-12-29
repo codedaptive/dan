@@ -40,40 +40,54 @@ LAND_ORC_BULLETS_V55 = (
     "nothing on the private branches. "
     "{findings} Nagatha lands approved squashes on integration "
     "with the landing script and publishes them to the base (landing, combined integration tests and publication). You do not sequence or hold landings.\n"
+    "- Integration-review advisories (SPEC v5.5 §7 step 3) are the findings of the review of published changes: "
+    "Kong's, Nagatha's and the landing tool's (its review checks and the squash message's `FIX-FORWARD:` lines), "
+    "security, comment, boundary, grouped and reclassified ones included. Each is filed and kept with the same ID, "
+    "evidence, owner, deduplication, grouping, closure and required reports. The designer gets one NOTE naming each: "
+    "Kong sends it for those he files, Nagatha for hers and the landing tool's. You send it, once per ID, only for an "
+    "integration-review security advisory that the security reviewer (Perkins) filed on a published change: the "
+    "`SECURITY` NOTE to you, or the FIX-FORWARD request when you are that zone's coordinator, gives the ID and says "
+    "it is from Perkins. Send none for one Kong, Nagatha or the landing tool filed, for request-review security or "
+    "for any failure or tool path; do not reply to that message or open work from it. On a normal turn the designer "
+    "dismisses, defers, combines or authorizes it by ID, records the disposition with its reason and gives you the "
+    "authorized scope. Only that scope do you order, from its owning zone, behind milestone work. These advisories "
+    "are exempt from the found-work and severity-3 directions below: without that authorization, do not handle one "
+    "from the record or add it to a lane's next order. A FIX-FORWARD request about one is information only: no "
+    "reply and no order. Nothing is held or frozen for it and it has no priority; work already assigned and freezes "
+    "already in force stand. A security one is also still reported to you; a finding that needs a human goes to Bob "
+    "and still stops nothing, and the public-release gate on security stays. Actual failures (a merge conflict, "
+    "failing combined integration or validation tests, the layout), non-review tool findings, slow-tests follow-ups, "
+    "request review, and a send-back or integration rejection with its numbered corrections keep their own paths.\n"
     "- A zone that needs another zone's change asks you; you send it to the owning zone as a work order. It reaches "
     "the waiting zone when that squash is published and the zones are moved onto the new base. No zone ever takes "
     "another's unfinished work."
 )
 
-# LAND_ORC_BULLETS_V55's {approval}, by approval_mode: Kong approves, or the landing tool does (SPEC v5.5 §21.2,
-# §21.3).
 LAND_ORC_APPROVAL_V55 = {
     "kong": (
         "goes to Kong. Kong approves it; a security finding never holds that approval or a landing: Kong "
         "raises it to you at once with its severity, file:line and owning zone and records it once the squash is "
-        "published, and it becomes a FIX-FORWARD request in that zone."
+        "published, as an integration-review advisory."
     ),
     "scripted": (
         "the landing tool approves itself once it would merge onto integration cleanly and, on a ccjin team, "
         f"`{CCJIN} prove --level zit` passes on it; no seat reviews a squash before it lands. A security finding "
         "never holds that approval or a landing: the checks after each publish file it in the owning zone "
-        "with its severity and file:line, where it becomes a FIX-FORWARD request, and Kong raises it to you."
+        "with its severity and file:line, as an integration-review advisory, and Kong raises it to you."
     ),
 }
 
-# LAND_ORC_BULLETS_V55's {findings}, by review_mode: the manifest's `review`, or "scripted" when the landing tool
-# approves (SPEC v5.5 §21), where `review` is ignored.
 LAND_ORC_FINDINGS_V55 = {
     "scripted": (
         "No finding sends a squash back before it lands: after each publish the landing tool's checks and "
-        "reviews file every finding as a FIX-FORWARD request in its zone (SPEC v5.5 §21.3); only a squash "
+        "reviews file every finding in its zone, the integration-review ones as advisories (SPEC v5.5 §7 step 3); only a squash "
         "the tool does not approve or failing landing tests stop a squash."
     ),
     "send-back": "Other findings go back to the zone's coordinator and nothing lands.",
     "fix-forward": (
         "Kong sends no other finding back either, an evidence-missing finding (a test not shown: a test "
         "that does not prove what it claims, or a named case with no test; a missing receipt is not one) "
-        "included: he approves the squash, and after the publish files each code finding as a "
-        "FIX-FORWARD request in its zone; only a merge conflict or failing landing tests stop a squash."
+        "included: he approves the squash, and after the publish files each code finding in its zone as an "
+        "integration-review advisory; only a merge conflict or failing landing tests stop a squash."
     ),
 }

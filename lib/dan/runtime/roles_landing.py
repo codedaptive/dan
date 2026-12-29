@@ -24,11 +24,12 @@ def land_template(ports: RuntimePorts, t, folder: Path, stem: str) -> Path | Non
 
 _APPROVAL_V55 = {
     "send-back": "approved by Kong and landed by Nagatha; findings go back to the zone's coordinator.",
-    "fix-forward": ("approved by Kong and landed by Nagatha; Kong sends no findings back: after the publish each "
-                    "code finding goes to the zone's coordinator as a FIX-FORWARD request."),
+    "fix-forward": ("approved by Kong and landed by Nagatha; Kong sends no findings back: each integration-review "
+                    "code finding filed after the publish is an advisory. The designer gets one NOTE naming it, and "
+                    "the FIX-FORWARD request its filing posts to the zone's coordinator is information only."),
     "scripted": ("approved by the landing tool and landed by Nagatha; no finding goes back before it lands: "
-                 "after the publish the landing tool's checks and reviews file each finding as a FIX-FORWARD request "
-                 "to the zone's coordinator."),
+                 "each integration-review finding filed after the publish is an advisory. The designer gets one "
+                 "NOTE naming it, and a FIX-FORWARD request about it is information only."),
 }
 
 
@@ -77,9 +78,13 @@ def landing_promotion_v55(session: Session, t) -> str:
             + ("; the landing tool approves it itself once it would merge onto integration cleanly (SPEC v5.5 "
                "§21.2), and when it does not, it tells you the conflicted files or the unproven checks.\n"
                "5. No seat reviews it before it lands: after the publish the landing tool's checks and reviews file "
-               "each finding as a FIX-FORWARD request (SPEC v5.5 §21.3).\n" if scripted else
+               "their findings; for an integration-review advisory there is no order until the designer authorizes "
+               "it (SPEC v5.5 §7 step 3).\n"
+               if scripted else
                ", then message Kong \"ready for approval\" with the squash's change ID.\n"
-               f"5. Kong reviews it and approves it (`{L} approve <change> <commit>`); his findings come back to you.\n")
+               f"5. Kong reviews it and approves it (`{L} approve <change> <commit>`); what he sends back comes back "
+               "to you. An integration-review finding filed after the publish is an advisory: no order until the "
+               "designer authorizes it.\n")
             + f"6. Nagatha lands it with the next batch: `{L} land-change` (or `--all`) lands every approved, waiting "
             f"squash together, then `{L} land-verdict pass` or `{L} land-verdict fail --failure \"<file:line what>\"` "
             "gives the batch one verdict. Before landing a single squash she checks whether another is about to be "
@@ -108,7 +113,13 @@ def designer_landing(session: Session, t) -> str:
             f"({history_words(t)['verb_save']}), then `{L} join <name>`. The orc zone's `zit`"
             + (" and `squash` are " if approval_mode(t) == "scripted" else
                ", `squash` and the message to Kong are ")
-            + f"{t.orc_name()}'s. Nobody commits on `{t.base}` or `{t.integration}` directly; the guard refuses it.\n")
+            + f"{t.orc_name()}'s. Nobody commits on `{t.base}` or `{t.integration}` directly; the guard refuses it.\n"
+            "\n## Integration-review advisories\n\nEach one reaches you as one NOTE naming it (SPEC v5.5 §7 step 3). "
+            "On a normal turn, dismiss it, defer it, combine it or authorize it by its ID, and record the "
+            "disposition with its reason; this finding holds nothing while it waits. Send "
+            f"{t.orc_name()} the scope you authorize, to be ordered behind milestone work. A finding still closes "
+            f"when the squash that names it (`squash --fixes`) is published. `{L} findings --open` lists the open "
+            "findings.\n")
 
 
 def land_cmd(session, t) -> str:
