@@ -36,6 +36,38 @@ def test_handoff_invalid_seat(leg, seat, operation):
     assert isinstance(error, TeamMemoryError)
 
 
+@pytest.mark.parametrize("leg", ["fake", "files"])
+@pytest.mark.parametrize(("held", "variant"), [("A", "a"), ("a", "A")])
+@pytest.mark.parametrize("operation", ["read", "write"])
+def test_handoff_case_only_seat_refused(leg, held, variant, operation):
+    files = FakeFiles(Path("/team"), clock=FakeClock())
+    store = (FakeTeamMemory() if leg == "fake"
+             else TeamMemoryFiles(files, Path("/team"), now=lambda: 0))
+    store.write_handoff(Handoff(held, "2026-01-01T00:00:00Z", "Original"))
+    folder = Path("/team/ledger/handoffs")
+    if leg == "files":
+        before = files.read_bytes(folder / f"{held}.md")
+        assert before == b"1970-01-01T00:00:00Z\nOriginal"
+        assert [name for name in files.list_folder(folder) if name.endswith(".md")] == [f"{held}.md"]
+    error = None
+    try:
+        if operation == "read":
+            store.handoff(variant)
+        else:
+            store.write_handoff(Handoff(variant, "2026-01-01T00:00:01Z", "Replacement"))
+    except TeamMemoryError as caught:
+        error = caught
+    assert isinstance(error, TeamMemoryError)
+    assert held in str(error)
+    assert variant in str(error)
+    original = store.handoff(held)
+    assert original is not None
+    assert (original.seat, original.text) == (held, "Original")
+    if leg == "files":
+        assert [name for name in files.list_folder(folder) if name.endswith(".md")] == [f"{held}.md"]
+        assert files.read_bytes(folder / f"{held}.md") == before
+
+
 @pytest.mark.parametrize("older_first", [False, True], ids=["no-exact-in-first-window", "older-exact-in-first-window"])
 def test_handoff_search_overflow(older_first):
     net = MootStandIn()
