@@ -128,7 +128,9 @@ def promotion_policy(request, promotion_case, tmp_path):
     def lifecycle(step):
         argv = [binary, step["operation"], step["id"], "--store", store, "--json"]
         for key, value in step.items():
-            if key not in ("operation", "id"):
+            if key == "removal":
+                argv.extend(["--removed"] if value == "removed" else ["--kept", str(value)])
+            elif key not in ("operation", "id"):
                 argv.extend(["--" + key.replace("_", "-"), str(value)])
         completed = subprocess.run(argv, capture_output=True, text=True, check=False)
         assert completed.returncode == 0, completed.stdout + completed.stderr
