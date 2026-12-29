@@ -1,4 +1,5 @@
 # codechi:test zit
+from functools import partial
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -8,7 +9,7 @@ from dan.fakes.seat_record import FakeSeatRecord
 from dan.fakes.terminals import FakeTerminals
 from dan.model.errors import HerdrError, TerminalError
 from dan.model.seat_run import SeatRun
-from dan.runtime.type_all import TypeAll
+from dan.runtime.type_all import TypeAll, screen_for_harness
 from dan.screen import reader
 
 
@@ -18,6 +19,7 @@ from dan.screen import reader
     "identity_refused", "herdr_absent", "recorded_status_over_herdr", "exit_stopped",
     "exit_still_working", "exit_unknown", "herdr_exit_dialog", "herdr_draft", "recorded_draft",
     "recorded_unreadable", "herdr_unreadable", "lookup_failed", "herdr_agents_failed", "no_terminals",
+    "codex_approval", "codex_idle", "claude_approval", "claude_idle",
 ])
 def test_type_pass(runtime_session, capsys, case):
     sent = []
@@ -42,6 +44,10 @@ def test_type_pass(runtime_session, capsys, case):
         terminals.write(recorded.address, "❯ \n────────────────\n  ◯ main\n  ⏺ request-lead\n")
     if case == "recorded_draft":
         terminals.write(recorded.address, draft)
+    if case.endswith("_approval"):
+        terminals.write(recorded.address, "Would you like to run this command?\n› 1. Yes\n  2. No\n")
+    if case in ("codex_idle", "claude_idle"):
+        terminals.write(recorded.address, "╭────────────────╮\n│ ›              │\n╰────────────────╯\n")
 
     ended_at = 2.0 if case == "ended" else None
     run = SeatRun(recorded.address, "demo-cli", 1.0, None, "start", ended_at=ended_at)
@@ -50,7 +56,10 @@ def test_type_pass(runtime_session, capsys, case):
     rec = {} if herdr else {"address": recorded.address, "started_at": 1.0, "previous_address": None,
                             "reason": "start", "parent": "", "ended_at": ended_at, "exit_code": None}
     seat = SimpleNamespace(key="cli", agent="demo-cli", display="cli")
-    team = SimpleNamespace(product="demo", sessions=lambda: [seat], load_state=lambda: {"cli": rec})
+    manifest = {"assistants": [{"name": "other", "harness": "codex"},
+                               {"name": "cli", "harness": "codex" if case.startswith("codex_") else "claude"}]}
+    team = SimpleNamespace(product="demo", data=SimpleNamespace(manifest=manifest),
+                           sessions=lambda: [seat], load_state=lambda: {"cli": rec})
     rt = SimpleNamespace(terminals=None if case == "no_terminals" else terminals,
                          herdr=Mock(), clock=runtime_session.ports.clock,
                          between_turns=lambda key, rec, now: case in ("between_turns", "between_turns_idle_only"))
@@ -65,10 +74,13 @@ def test_type_pass(runtime_session, capsys, case):
         rt.herdr.agent_screen.side_effect = HerdrError("unreadable", "screen")
     if case == "herdr_agents_failed":
         rt.herdr.agents.side_effect = HerdrError("unavailable", "agent list")
+    def harness_of(manifest, key):
+        return next(seat["harness"] for seat in manifest["assistants"] if seat["name"] == key)
+
     tool = TypeAll(runtime_session.ports)
     tool.Runtime = lambda team, log: rt
     tool.seat_record = lambda team: FakeSeatRecord([run])
-    tool.screen = reader
+    tool.seat_screen = partial(screen_for_harness, reader, harness_of)
     tool.identity_refused = Mock(return_value="unknown owner: 42" if case in
                                  ("identity_refused", "recorded_identity_ignored", "dry_run") else None)
     calls = Mock()
@@ -80,7 +92,8 @@ def test_type_pass(runtime_session, capsys, case):
     left = tool.type_pass([team], "/hello", dry_run=case == "dry_run",
                           idle_only=case == "between_turns_idle_only", done=done, refused=refused)
 
-    typed = case in ("recorded_idle", "recorded_identity_ignored", "between_turns", "error_status", "recorded_draft")
+    typed = case in ("recorded_idle", "recorded_identity_ignored", "between_turns", "error_status", "recorded_draft",
+                     "claude_approval", "claude_idle")
     if typed:
         assert sent == [(recorded.address, "/hello\r")]
         assert done == {("demo", "cli")}
@@ -97,7 +110,7 @@ def test_type_pass(runtime_session, capsys, case):
     if case in ("working", "between_turns_idle_only", "recorded_status_over_herdr"):
         assert left == ["demo/cli (working)"]
         assert done == set()
-    if case in ("agent_view", "herdr_draft"):
+    if case in ("agent_view", "herdr_draft", "codex_approval", "codex_idle"):
         assert left == ["demo/cli (idle)"]
         assert done == set()
     if case in ("ended", "herdr_absent"):
@@ -171,7 +184,8 @@ def test_run(runtime_session, capsys, case):
              for seat, term in zip(seats, (first, second))}
     if case in ("herdr_unreadable", "herdr_agents_failed"):
         state["cli"] = {}
-    team = SimpleNamespace(product="demo", sessions=lambda: seats, load_state=lambda: state)
+    team = SimpleNamespace(product="demo", data=SimpleNamespace(manifest={}),
+                           sessions=lambda: seats, load_state=lambda: state)
     runs = [SeatRun(term.address, seat.agent, 1.0, None, "start") for seat, term in zip(seats, (first, second))]
     rt = SimpleNamespace(terminals=None if case == "no_terminals" else terminals,
                          herdr=Mock(), clock=runtime_session.ports.clock,
@@ -203,7 +217,7 @@ def test_run(runtime_session, capsys, case):
     tool = TypeAll(runtime_session.ports)
     tool.Runtime = lambda team, log: rt
     tool.seat_record = lambda team: FakeSeatRecord(runs)
-    tool.screen = reader
+    tool.seat_screen = partial(screen_for_harness, reader, lambda manifest, key: "claude")
     tool.identity_refused = Mock(return_value=None)
     start = runtime_session.ports.clock.monotonic()
 

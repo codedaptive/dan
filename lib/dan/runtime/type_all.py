@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import partial
 from types import SimpleNamespace
@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from dan.model.errors import HerdrError, Refused, TerminalError
 from dan.policy.at_input import AT_INPUT
+from dan.ports.scheduler import Screen
 from dan.seat.terminals_transport import TerminalsTransport
 
 from .resources import Resources
@@ -27,7 +28,29 @@ class _Seat:
     unread: str = "screen unreadable"
 
 
+class _HeldScreen(Screen):
+    """Holds every pane: never an exit dialog, never the session's own input box, and no draft reader."""
+
+    def exit_dialog(self, text: str) -> bool:
+        return False
+
+    def agent_view(self, text: str) -> str | None:
+        return "held"
+
+
+def screen_for_harness(claude: Screen, harness_of: Callable[[Mapping, str], str] | None,
+                       manifest: Mapping, key: str) -> Screen:
+    """claude's reader for a claude seat; any other harness is held, so nothing is typed into it. A harness_of of None
+    is the manifest's own reader, imported here. An unknown harness value raises its ValueError."""
+    if harness_of is None:
+        from dan.manifest import harness_of as manifest_harness
+        harness_of = manifest_harness.harness_of
+    return claude if harness_of(manifest, key) == "claude" else _HeldScreen()
+
+
 class TypeAll(Resources):
+    seat_screen: Callable[[Mapping, str], Screen]
+
     def run(self, teams, command, *, wait, dry_run, idle_only) -> int:
         """Pass over the teams every 20 s until no seat is left to reach or `wait` minutes are up; a dry run makes one
         pass. Returns the exit code: 1 when a real run left or was refused a seat, else 0."""
@@ -100,17 +123,23 @@ class TypeAll(Resources):
         text = seat.read()
         if text is None:
             return "left", f"{name} ({seat.unread})"
-        if self.screen.exit_dialog(text):
+        try:
+            screen = self.seat_screen(t.data.manifest, seat.session.key)
+        except ValueError as e:
+            return "left", f"{name} ({e})"
+        if screen.exit_dialog(text):
             entry, final = self.answer_exit_dialog(rt, t, seat.session, rec, dry_run, seat.address)
             return "refused" if final else "left", entry
-        ready = seat.status in AT_INPUT or (not idle_only and seat.status == "working" and rt.between_turns(
-            seat.session.key, dict(rec), self.ports.clock.now()))
-        if not ready or self._screen_holds(seat, text):
+        if not self._ready(rt, seat, rec, idle_only) or self._screen_holds(screen, seat, text):
             return "left", f"{name} ({seat.status})"
         return self._type(rt, seat, rec, name, dry_run)
 
-    def _screen_holds(self, seat, text):
-        return self.screen.agent_view(text) or (seat.address is None and self.screen.draft(text))
+    def _ready(self, rt, seat, rec, idle_only):
+        return seat.status in AT_INPUT or (not idle_only and seat.status == "working" and rt.between_turns(
+            seat.session.key, dict(rec), self.ports.clock.now()))
+
+    def _screen_holds(self, screen, seat, text):
+        return screen.agent_view(text) or (seat.address is None and screen.draft(text))
 
     def _type(self, rt, seat, rec, name, dry_run):
         owner = None

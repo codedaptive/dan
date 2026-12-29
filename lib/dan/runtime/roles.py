@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 from dan.manifest.landing import landing
+from dan.model.is_backporter import is_backporter
 from dan.runtime.assistant_stem import assistant_stem
 from dan.runtime.policy import approval_mode, review_mode
 from dan.runtime.roles_landing import designer_landing, land_template
@@ -20,7 +21,7 @@ class Roles(Resources):
         """Who hears that the base branch moved: tier_recipient(t), and each managed
         backporter, whose role ships the base when that PUSHED lands on General. An
         external backporter is told on its own channel instead (cmd_promote)."""
-        ships = [x for x, a in t.assistants.items() if t.managed(x) and a.get("role", x).lower() == "backporter"]
+        ships = [x for x, a in t.assistants.items() if t.managed(x) and is_backporter(x, a)]
         return ",".join([self.tier_recipient(t), *ships])
 
     @staticmethod

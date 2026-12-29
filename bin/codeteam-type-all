@@ -17,7 +17,8 @@ run record is found and typed to through herdr. A seat whose recorded run has en
 A session gets the command only when its own turn has ended (idle, done or error, or working only because of a
 background agent: v2's between-turns test), and it isn't on a dialog or showing a subagent's view; a seat still in a
 herdr pane also waits while its input box holds a draft (hc waits for the draft itself). A busy session is tried again
-every 20 s until --wait runs out; whoever is left is listed. Each session gets it once.
+every 20 s until --wait runs out; whoever is left is listed. Each session gets it once. A seat whose harness is codex
+is held: it gets neither the command nor an Esc, and is listed.
 
 A session on Claude's "Background work is running" question after an /exit gets Esc (Stay) and the command on a
 later pass. Esc is sent again each pass while the question shows. type-all writes none of the loop's state, so no
@@ -32,6 +33,7 @@ herdr seat that would get the line and prints "would not type into" for one it w
 """
 import argparse
 import sys
+from functools import partial
 from pathlib import Path
 
 HOME = Path(__file__).resolve().parent.parent
@@ -40,7 +42,7 @@ from dan.screen import reader as screen_mod  # noqa: E402
 from dan.scheduler.team_seat_record import TeamSeatRecord  # noqa: E402
 
 from dan.program.session import runtime_ports
-from dan.runtime.type_all import TypeAll
+from dan.runtime.type_all import TypeAll, screen_for_harness
 
 
 class TypeCommand(TypeAll):
@@ -67,8 +69,8 @@ class TypeCommand(TypeAll):
         return TeamSeatRecord
 
     @property
-    def screen(self):
-        return screen_mod
+    def seat_screen(self):
+        return partial(screen_for_harness, screen_mod, None)
 
 
 def main():

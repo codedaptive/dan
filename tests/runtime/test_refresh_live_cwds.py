@@ -2,6 +2,7 @@
 import signal
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -34,14 +35,10 @@ def test_refresh_live_cwds_reloads_the_cached_process_listing():
     assert _someone_inside(ports, root / "second") is True
 
 
-def _listing_fails():
-    raise ProcessError("listing failed")
-
-
 @pytest.mark.parametrize(
     "cwds,expected,cached",
     [
-        (_listing_fails, False, []),
+        (Mock(side_effect=ProcessError("listing failed")), False, []),
         (lambda: {101: None, 102: "/nonexistent-root-xyz/first/subdir"}, True, ["/nonexistent-root-xyz/first/subdir"]),
     ],
     ids=["listing-fails", "unreadable-cwd-skipped"],

@@ -37,6 +37,8 @@
 - A session expands manifest paths under its own home — tests/runtime/test_v55_launch.py::test_manifest_paths_use_the_session_home
 - Delivery skips the sender and addresses each recipient once — tests/runtime/test_v55_launch.py::test_delivery_deduplicates_and_excludes_sender
 - An exit confirmation already in progress is left to the loop — tests/runtime/test_v55_companions.py::test_type_all_exit_dialog
+- type-all types nothing into a Codex seat's approval or idle pane and reaches a Claude seat as before — `tests/runtime/test_v55_type_all_recorded_address.py::test_type_pass`
+- A Codex seat's approval or idle pane gets no `continue`, and a Claude seat does — `tests/runtime/test_v55_continue_recorded_address.py::test_continue_recorded_address`
 - Jin 1 role check selection honors the configured IDs or lane folder — tests/runtime/test_v55_decide_and_commit_render.py::test_role_checks_use_ids_or_folder
 - Jin 2 leads repeat selector-free proof on exit 5 and reviewers read the plan and report — `tests/runtime/test_v55_decide_and_commit_render.py::test_jin2_role_proves_without_selectors`
 - Teams without Jin keep the default role instructions — `tests/runtime/test_v55_decide_and_commit_render.py::test_without_jin_keeps_default_role`
@@ -54,5 +56,4 @@
 - An admitted timeout preserves the duration and the timeout program's exit code. `tests/runtime/test_v55_companions.py::test_owned_timeout`
 - The native owner forwards TERM, INT and HUP to the running child. `lib/dan/contracts/test_session.py::test_owned_running_signal`
 - Standing worktrees keep lane order and v5.5 adds sorted zone directories only. `tests/runtime/integration/test_v55_setup.py::test_zone_folders`
-- A nameless entry with Jin checks stops synchronization before the team record changes. `tests/runtime/integration/test_v55_setup.py::test_sync_refuses_nameless_checks_before_writing`
 - Init and the trust command approve the team root with the launch folders, per folder, nothing global — tests/runtime/tests/unit/test_trust_launch_dirs.py::test_cmd_trust_launch_dirs, tests/runtime/test_init_trust_folders.py::test_trust_step_director_includes

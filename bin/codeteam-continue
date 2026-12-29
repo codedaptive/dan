@@ -7,6 +7,7 @@ run records and types "continue" to them at their recorded addresses through hc,
 no run record yet is found and reached through herdr.
 
 It types only when all of these hold:
+- the seat's harness is claude (a codex seat is held: never typed into);
 - the session is a codeteam team's (in herdr, its name starts with a team's product) and the team is not HALTED or down;
 - its status is idle, done or error (its turn has ended; never into a working or blocked session);
 - the error is the last thing it printed: among the last few non-empty lines above its input box;
@@ -47,6 +48,7 @@ from dan.adapters.terminals import SocketTerminals
 from dan.ports.session import ContinuePorts
 from dan.runtime import continue_tool
 from dan.runtime.continue_tool import TAIL, ERROR, MAX_PER_HOUR
+from dan.runtime.type_all import screen_for_harness
 from dan.scheduler.team_seat_record import TeamSeatRecord
 
 SESSION = os.environ.get("HERDR_SESSION", "codeteam")
@@ -68,7 +70,7 @@ teams = partial(_run, continue_tool.teams)
 stopped = partial(_run, continue_tool.stopped)
 last_lines_above_box = partial(_run, continue_tool.last_lines_above_box)
 owner_refused = partial(_run, continue_tool.owner_refused)
-main = partial(_run, continue_tool.main, screen_mod)
+main = partial(_run, continue_tool.main, partial(screen_for_harness, screen_mod, None))
 
 
 if __name__ == "__main__":
