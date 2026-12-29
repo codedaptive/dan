@@ -84,7 +84,9 @@
 - Nested Cargo planning reads the manifest through ports and selects declared and enabled automatic test targets whose sources lie under the owned folder; invalid declarations contribute no target — tests/zone/unit/test_cargo_test_targets.py::test_plan_legs_declared_cargo_targets
 - A worktree-root Cargo package can enclose a nested folder; a virtual workspace cannot — tests/zone/unit/test_plan_legs.py::test_plan_legs_root_cargo
 - A nested Cargo leg makes root planning whole — tests/zone/unit/test_root_plan.py::test_root_plan_nested_cargo
-- Package discovery accepts selected manifest names and optional root inclusion — untested
+- Package discovery accepts selected manifest names and optional root inclusion — tests/zone/unit/test_package_of.py::test_package_of
+- Package discovery honors a tracked direct-child `pyproject.toml` through a supplied tracked-file interface — tests/zone/unit/test_package_of.py::test_package_of_with_tracked_files
+- Cargo package detection accepts a `[package]` table and rejects workspace-only, malformed and missing manifests — tests/zone/unit/test_is_cargo_package.py::test_is_cargo_package
 - Cargo leg selection respects the folder kind and run group — untested
 - Filtered Cargo output with zero tests is classified separately — tests/zone/unit/test_record_output.py::test_cargo_filtered_zero_record
 - A no-tests record does not count as a failed run — tests/zone/unit/test_record_output.py::test_no_tests_record_is_not_a_failure
