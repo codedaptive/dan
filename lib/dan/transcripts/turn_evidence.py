@@ -4,11 +4,12 @@ from typing import Literal
 
 from dan.model.records import TranscriptRecord
 from dan.model.turn_evidence import TurnEvidence
-from dan.transcripts.record_text import blocks, record_text
+from dan.transcripts.record_text import record_text
 from dan.transcripts.state import LOCAL_COMMAND, turn_end
 from dan.transcripts.tail import decoded
 
 INTERRUPT = "[Request interrupted by user"
+SYSTEM_NOTICE = "[SYSTEM NOTIFICATION - NOT USER INPUT]"
 
 
 def turn_evidence(transcript: bytes, *, since: datetime) -> TurnEvidence:
@@ -61,9 +62,9 @@ def _claude_event(record: TranscriptRecord) -> Literal["start", "completed", "ab
 
 
 def _opens_turn(record: TranscriptRecord, text: str) -> bool:
-    return (bool(text) and not text.startswith((*LOCAL_COMMAND, "<task-notification>"))
-            and not record.get("isMeta") and record.get("isCompactSummary") is not True
-            and not blocks(record, "tool_result"))
+    return (bool(text) and not text.startswith(LOCAL_COMMAND)
+            and not text.removeprefix(SYSTEM_NOTICE).lstrip().startswith("<task-notification>")
+            and not record.get("isMeta") and record.get("isCompactSummary") is not True)
 
 
 def _claude_outcome(records: Iterator[TranscriptRecord]) -> Literal["completed", "aborted", "none"]:
