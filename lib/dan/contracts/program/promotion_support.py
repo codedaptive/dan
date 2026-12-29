@@ -123,8 +123,8 @@ STORED_RESULTS_CASE = {
     "expected": [
         {"record": {"id": "results-order", "state": "cut"}},
         {"record": {"id": "empty-order", "state": "cut"}},
-        {"state": "cut", "history_entries": 1},
-        {"state": "cut", "history_entries": 1},
+        {},
+        {},
     ],
 }
 

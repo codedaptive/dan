@@ -87,13 +87,14 @@ def test_feature(promotion_policy, promotion_case, tmp_path):
 
 
 @pytest.mark.parametrize("promotion_case", ["stored-results"], indirect=True)
-@pytest.mark.parametrize("order,state", [
-    pytest.param("results-order", "results", id="full-payload"),
-    pytest.param("empty-order", "empty", id="existing-empty-order"),
-    pytest.param("absent-order", "absent-order", id="absent-order"),
-    pytest.param("results-order", "missing-store", id="missing-store"),
+@pytest.mark.parametrize("order,state,folder", [
+    pytest.param("results-order", "results", "store", id="full-payload"),
+    pytest.param("empty-order", "empty", "store", id="existing-empty-order"),
+    pytest.param("absent-order", "absent-order", "store", id="absent-order"),
+    pytest.param("absent-order", "absent-order", "empty-store", id="existing-empty-store"),
+    pytest.param("results-order", "missing-store", "missing-store", id="missing-store"),
 ])
-def test_stored_results(promotion_policy, promotion_case, tmp_path, order, state):
+def test_stored_results(promotion_policy, promotion_case, tmp_path, order, state, folder):
     from dataclasses import FrozenInstanceError
 
     policy, case = promotion_policy
@@ -107,8 +108,8 @@ def test_stored_results(promotion_policy, promotion_case, tmp_path, order, state
             policy.record_result(step["id"], PolicyResult(
                 step["result_id"], step["name"], step["outcome"], step["revision"], step["scope"],
                 step["at"], step["actor"], tuple(step["evidence"]), step.get("supersedes")), store=store)
-    target = tmp_path / "missing-store" if state == "missing-store" else store
-    before = {path.relative_to(store): path.read_bytes() for path in store.rglob("*") if path.is_file()}
+    target = tmp_path / folder
+    before = {path: path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()}
     answer = policy.stored_results(order, store=target)
     from dan.model.stored_results import StoredResults
 
@@ -120,11 +121,10 @@ def test_stored_results(promotion_policy, promotion_case, tmp_path, order, state
         PolicyResult("a-second", "zone-test", "fail", "r2", "lib", "2026-12-26T11:00:00Z", "reviewer",
                      ("second-proof",), "z-first"),
     ) if state == "results" else ())
-    if state in ("results", "empty"):
-        assert answer.detail == ""
+    assert bool(answer.detail) == (state in ("absent-order", "missing-store"))
     with pytest.raises(FrozenInstanceError):
         answer.state = "empty"
-    assert {path.relative_to(store): path.read_bytes() for path in store.rglob("*") if path.is_file()} == before
+    assert {path: path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()} == before
     if state == "missing-store":
         assert not target.exists()
 

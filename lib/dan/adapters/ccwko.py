@@ -151,6 +151,6 @@ class Ccwko:
             if (result.returncode, error.outcome) == absent:
                 return None
             error.detail = "\n".join(text for text in (result.text().strip(), result.error_text().strip()) if text)
-            if malformed is not None and result.returncode == 0:
+            if malformed is not None and result.returncode == 0 and error.outcome in ("unreadable-json", "ok-false"):
                 return malformed(error)
             raise
