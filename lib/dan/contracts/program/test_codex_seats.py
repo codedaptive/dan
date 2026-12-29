@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from dan.adapters.team import LegacySeats
@@ -11,9 +13,15 @@ def codex_seats(tmp_path, monkeypatch):
     monkeypatch.setenv("PROXY_KEY", "process-value")
     manifest = tmp_path / "toy.toml"
     manifest.write_text(f'product = "toy"\nrepo = "{tmp_path}/repo"\nbase = "main"\n'
-                        f'worktree_root = "{tmp_path}/base"\n')
+                        f'worktree_root = "{tmp_path}/base"\n'
+                        'repo_name = "repo"\n'
+                        '[[lanes]]\nname = "alpha"\npath = "pkg/alpha"\n'
+                        f'workdir = "{tmp_path}/lane-launch"\n')
     v1 = open_session(runtime_ports(), None)
     team = loop_manifest(v1)(str(manifest))
+    team.team_file.parent.mkdir(parents=True, exist_ok=True)
+    team.team_file.write_text(json.dumps({"lanes": {"alpha": {"path": "pkg/alpha",
+                                                            "workdir": str(tmp_path / "lane-launch")}}}))
     config_dir = team.home / "codex-home"
     profiles = config_dir / "profiles"
     profiles.mkdir(parents=True)
@@ -24,7 +32,8 @@ def codex_seats(tmp_path, monkeypatch):
         (profiles / f"dan-toy-{seat}-{digest}.toml").write_text(profile)
     policy = ('model_provider = "proxy"\n[model_providers.proxy]\n'
               'base_url = "http://proxy.invalid/v1"\nwire_api = "responses"\nenv_key = "PROXY_KEY"\n')
-    (config_dir / "config.toml").write_text(policy)
+    (config_dir / "config.toml").write_text(
+        policy + f'\n[projects.{json.dumps(str(tmp_path / "repo"))}]\ntrust_level = "trusted"\n')
     policy_path = tmp_path / ".codeteam" / "codex-launch-policy.toml"
     policy_path.parent.mkdir()
     policy_path.write_text(policy)

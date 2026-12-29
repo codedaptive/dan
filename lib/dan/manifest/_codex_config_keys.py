@@ -17,7 +17,8 @@ def _hooks_key(team: str, hooks: object) -> str | None:
     return f'hooks.state."{stray[0]}"' if stray else None
 
 
-def _codex_config_keys(team: str, config: dict, policy: CodexPolicy, team_root: str) -> tuple[str, str] | None:
+def _codex_config_keys(team: str, config: dict, policy: CodexPolicy,
+                       project_dirs: frozenset[str]) -> tuple[str, str] | None:
     routing = [key for key in _ROUTING if key in config]
     if routing:
         return "config-routing-key", routing[0]
@@ -32,5 +33,5 @@ def _codex_config_keys(team: str, config: dict, policy: CodexPolicy, team_root: 
     extra = sorted(set(config) - _ALLOWED)
     if extra:
         return "config-key", extra[0]
-    key = _hooks_key(team, config.get("hooks", {})) or _codex_config_extras(team, config, team_root)
+    key = _hooks_key(team, config.get("hooks", {})) or _codex_config_extras(team, config, project_dirs)
     return ("config-key", key) if key else None

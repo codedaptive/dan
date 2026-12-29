@@ -7,6 +7,8 @@ import pytest
 
 from dan.model.decision import Decision
 from dan.contracts.program.git_seed import git_seed
+from dan.contracts.program.test_agy import agy_probe
+from dan.contracts.program.test_grok import grok_probe
 from dan.contracts.program.test_ccjin import project, scripted_jin, unrecorded_project
 from dan.contracts.program.test_clock import clock
 from dan.contracts.program.test_codex_queue import codex_queue

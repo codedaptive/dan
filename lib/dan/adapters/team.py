@@ -6,6 +6,7 @@ from functools import partial
 from pathlib import Path
 
 from dan.manifest.check_codex_launch import check_codex_launch
+from dan.manifest.codex_project_dirs import codex_project_dirs
 from dan.model.codex_launch_refused import CodexLaunchRefused
 from dan.model.errors import FileError
 from dan.model.team import LanePaths, LaunchConfig, LaunchTarget, SeatData, TeamJson, Zone
@@ -43,9 +44,18 @@ class LegacySeats:
                            read(team_config, "config-missing"), argv, policy=read(policy, "policy-missing"),
                            environ=self._v1.ports.env,
                            hooks_file=read(self._codex_hooks(seat), "codex-trust-stale", "; run the approval step"),
-                           trusted_hooks_sha256=self._hooks_sha256, team_root=str(self.session.root), effort=effort)
+                           trusted_hooks_sha256=self._hooks_sha256, effort=effort,
+                           project_dirs=self._project_dirs())
         if ("-p", snapshot) not in zip(argv, argv[1:]):
             raise CodexLaunchRefused(seat, "profile-flag", f"-p does not name the checked snapshot {snapshot}")
+
+    def _project_dirs(self) -> frozenset[str]:
+        t, lanes = self.session, self.team_json()["lanes"]
+        return codex_project_dirs(
+            t.root, t.repo,
+            {name: t.assistant_cwd(name) for name in t.staff()},
+            (self._v1.lane_cwd(t, name, rec) for name, rec in lanes.items()),
+        )
 
     def _read_codex(self, seat: str, path: str | Path, reason: str, remedy: str = "") -> bytes:
         try:

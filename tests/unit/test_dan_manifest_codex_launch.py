@@ -1,11 +1,23 @@
 # codechi:test zut
 import hashlib
 from contextlib import nullcontext
+from pathlib import Path
 
 import pytest
 
 from dan.manifest.check_codex_launch import check_codex_launch
+from dan.manifest.codex_project_dirs import codex_project_dirs
 from dan.model.codex_launch_refused import CodexLaunchRefused
+
+
+def test_codex_project_dirs() -> None:
+    dirs = codex_project_dirs(
+        Path("team"), Path("repo"),
+        {"orc": Path("orc-session"), "designer": Path("assistant-cwd")},
+        [Path("lane-cwd")],
+    )
+    assert isinstance(dirs, frozenset)
+    assert dirs == {"team", "repo", "assistant-cwd", "lane-cwd"}
 
 
 @pytest.mark.parametrize("config_change,profile_change,policy_change,stale,reason", [
@@ -13,6 +25,10 @@ from dan.model.codex_launch_refused import CodexLaunchRefused
     pytest.param(b'[marketplaces.dan-toy]\nsource = "/TEAM/toy"\n', b'', None, False, None, id="team-marketplace"),
     pytest.param(b'[features]\nmulti_agent = true\n', b'', None, False, None, id="features"),
     pytest.param(b'[agents]\nmax_threads = 4\n', b'', None, False, None, id="agents"),
+    pytest.param(b'[projects."/PROJECTS/toy"]\ntrust_level = "trusted"\n', b'', None, False, None, id="external-launch-folder"),
+    pytest.param(b'[projects."/TEAM/toy/design/seat"]\ntrust_level = "trusted"\n', b'', None, False, None, id="seat-folder"),
+    pytest.param(b'[projects."/TEAM/toy"]\ntrust_level = "trusted"\n', b'', None, False, None, id="team-root"),
+    pytest.param(b'[projects."/TEAM/toy/unrelated"]\ntrust_level = "trusted"\n', b'', None, False, "config-key", id="unrelated-root-child"),
     pytest.param(b'[marketplaces.other]\nsource = "/TEAM/other"\n', b'', None, False, "config-key", id="other-marketplace"),
     pytest.param(b'unexpected = true\n', b'', None, False, "config-key", id="unknown-config-key"),
     pytest.param(b'model_provider = "other"\n', b'', None, False, "config-provider", id="policy-provider"),
@@ -56,10 +72,12 @@ def test_check_codex_launch(config_change, profile_change, policy_change, stale,
             environ={"PROXY_KEY": "set", "PROXY_HEADER": "set", "OTHER_KEY": "set", "OTHER_HEADER": "set"},
             hooks_file=b'{"hooks": {}}',
             trusted_hooks_sha256=trusted_hash,
-            team_root="/TEAM/toy", effort="high",
+            project_dirs=frozenset({"/TEAM/toy", "/TEAM/toy/design/seat", "/PROJECTS/toy"}), effort="high",
         ) is None
     if reason is not None:
         assert caught.value.seat == "seat"
         assert caught.value.reason == reason
+        if b'/TEAM/toy/unrelated' in config_change:
+            assert caught.value.detail == 'projects."/TEAM/toy/unrelated"'
         if reason == "codex-trust-stale":
             assert "approval" in str(caught.value).lower()

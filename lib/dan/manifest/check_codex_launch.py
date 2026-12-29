@@ -43,7 +43,7 @@ def _trust(hooks_file: bytes, trusted_hooks_sha256: str | None) -> tuple[str, st
 
 def check_codex_launch(team: str, seat: str, profile: bytes, config: bytes, argv: Sequence[str], *,
                        policy: bytes | None, environ: Mapping[str, str], hooks_file: bytes,
-                       trusted_hooks_sha256: str | None, team_root: str, effort: str | None) -> None:
+                       trusted_hooks_sha256: str | None, project_dirs: frozenset[str], effort: str | None) -> None:
     pinned = _policy(seat, policy)
     unset = [name for name in _policy_env(pinned) if not environ.get(name, "").strip()]
     if unset:
@@ -53,7 +53,7 @@ def check_codex_launch(team: str, seat: str, profile: bytes, config: bytes, argv
     key = _codex_profile_keys(team, profile_table, effort)
     if key:
         raise CodexLaunchRefused(seat, "profile-key", key)
-    refusal = (_codex_config_keys(team, config_table, pinned, team_root)
+    refusal = (_codex_config_keys(team, config_table, pinned, project_dirs)
                or _trust(hooks_file, trusted_hooks_sha256)
                or _codex_argv(argv, codex_profile_stem(team, seat, profile)))
     if refusal:

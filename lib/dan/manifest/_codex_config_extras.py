@@ -1,19 +1,10 @@
-import posixpath
-
 _TRUSTED = {"trust_level": "trusted"}
 
 
-def _normal_absolute(path: str) -> bool:
-    return path.startswith("/") and posixpath.normpath(path) == path
-
-
-def _projects_key(projects: object, team_root: str) -> str | None:
+def _projects_key(projects: object, project_dirs: frozenset[str]) -> str | None:
     if not isinstance(projects, dict):
         return "projects"
-    root_ok = _normal_absolute(team_root)
-    stray = sorted(key for key, value in projects.items()
-                   if not root_ok or not _normal_absolute(key) or value != _TRUSTED
-                   or not (key == team_root or key.startswith(team_root + "/")))
+    stray = sorted(key for key, value in projects.items() if key not in project_dirs or value != _TRUSTED)
     return f'projects."{stray[0]}"' if stray else None
 
 
@@ -49,8 +40,8 @@ def _mcp_servers_key(servers: object) -> str | None:
     return f"mcp_servers.{stray[0]}" if stray else None
 
 
-def _codex_config_extras(team: str, config: dict, team_root: str) -> str | None:
-    if "projects" in config and (key := _projects_key(config["projects"], team_root)):
+def _codex_config_extras(team: str, config: dict, project_dirs: frozenset[str]) -> str | None:
+    if "projects" in config and (key := _projects_key(config["projects"], project_dirs)):
         return key
     if "check_for_update_on_startup" in config and config["check_for_update_on_startup"] is not False:
         return "check_for_update_on_startup"

@@ -44,6 +44,23 @@ def test_set_input(initial, clear, expected):
 
 
 @pytest.mark.parametrize(
+    "chunks,expected",
+    [pytest.param(("draft ", "with spaces"), [("t1", "draft "), ("t1", "with spaces"), ("t1", "\r")],
+                  id="separate-chunks-then-enter")],
+)
+def test_type_text(chunks, expected):
+    recorded = []
+    terminals = FakeTerminals(on_input=lambda address, text: recorded.append((address, text)))
+    terminals.run("seat", "/tmp", ["agent"])
+
+    for chunk in chunks:
+        assert terminals.type_text("t1", chunk) is None
+    assert recorded == expected[:2]
+    assert terminals.keys("t1", ["enter"]) is None
+    assert recorded == expected
+
+
+@pytest.mark.parametrize(
     "labels,machine,finished,addresses",
     [
         pytest.param(None, None, True, {"m1/t1", "m1/t2", "t3"}, id="unfiltered-finished"),
