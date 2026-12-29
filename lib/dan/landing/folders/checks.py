@@ -5,6 +5,7 @@ from pathlib import Path
 
 from dan.landing.checks.context import tool_check_base
 from dan.landing.checks.record import append_tool_check, git_stdout, own_diff_hash
+from dan.landing.features.child_revision import child_revision
 from dan.landing.records.object_rows import read_object_rows
 from dan.landing.shared.commands import GATE, git, now
 from dan.ports.landing import LandingPorts
@@ -36,7 +37,7 @@ def carry_tool_check(ports: LandingPorts, team: Team, rec: dict, row: dict) -> b
         append_tool_check(ports, team, rec["wo"], {
             "tree": git_stdout(ports, tree, "rev-parse", "HEAD^{tree}"), "own_diff": row["own_diff"],
             "exit": row["exit"], "commit": git_stdout(ports, tree, "rev-parse", "HEAD"), "time": now(ports),
-            "carried_from": row["tree"]})
+            "carried_from": row["tree"], **child_revision(ports, team, rec)})
     except (OSError, RuntimeError, KeyError) as e:
         print(f"join {rec['wo']}: tool-check not carried: {e}", file=sys.stderr)
         return False

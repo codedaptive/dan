@@ -9,6 +9,10 @@ import dan.landing.landing.holds as landing_holds
 import dan.landing.landing.set_unapproved as landing_set_unapproved
 from dan.landing.approval.records import approval_files
 from dan.landing.documents.squash import request_squash_ref
+from dan.landing.features.feature_unit import feature_unit
+from dan.landing.features.producers_first import producers_first
+from dan.landing.features.store import FeatureStore
+from dan.landing.shared.commands import die
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -22,27 +26,74 @@ def batch_queue(ports: LandingPorts, team: Team) -> dict[str, str]:
     The approval counts only at its own commit or forward of it (standing_approval): a squash at a commit made before
     the approval, or one whose order against it cannot be read, does not queue. A zone whose squash does not resolve
     to one commit (a divergent squash) does not queue, nor does one whose squash's change ID is held (squash_holds,
-    land-hold CHANGE), which counts as unapproved. A zone a landing set holds (landing_set, §17) queues only when every
-    member zone's squash out is approved (so none is held); the set's members then queue together, in set order, at
-    the place the latest of their approvals takes. A set with any member unapproved or held waits whole: none of its
-    members queues. At most one squash of a zone queues, a request squash counting as its ref's zone
-    (request_squash_ref): the earliest-approved queues and the later ones wait, a set whole. The zones go with the
-    queue: land_batch takes each member's zone from it."""
+    land-hold CHANGE), which counts as unapproved. Squashes that land together (_unit) queue at the place the latest of
+    their approvals takes, a set in set order and a feature's producers first; while any of them waits, none queues. At
+    most one squash of a zone queues, a request squash counting as its ref's zone (request_squash_ref): the
+    earliest-approved queues and the later ones wait, those that land together whole. The zones go with the queue:
+    land_batch takes each member's zone from it."""
     approved = _approved(ports, team)
-    places = {}
+    features = FeatureStore(ports, team).read()
+    units = {}
     for zone in approved:
-        held = folders_membership.landing_set(ports, team, zone)
-        zones = (zone,) if held is None else tuple(held["zones"])
-        if held is None or not landing_set_unapproved.set_unapproved(ports, team, held):
-            places[zones] = max(approved[member] for member in zones)
+        if unit := _unit(ports, team, features, approved, zone):
+            units[frozenset(unit)] = unit
     queue, taken = {}, set()
-    for zones in sorted(places, key=places.__getitem__):
-        real = {_real_zone(ports, team, zone) for zone in zones}
+    for unit in sorted(units.values(), key=lambda unit: max(approved[zone] for zone in unit)):
+        real = {_real_zone(ports, team, zone) for zone in unit}
         if real & taken:
             continue
         taken |= real
-        queue.update({approved[zone][1]: zone for zone in zones})
+        queue.update(_ordered(features, approved, unit))
     return queue
+
+
+def feature_queue(ports: LandingPorts, team: Team, what: str, change_id: str, zone: str) -> dict[str, str] | None:
+    """For zone's squash change_id in an open feature (SPEC v5.5 §17A step 4), everything that lands with it, as a
+    batch queue, producers first; refused (exit 5), naming what waits, while any of it does. None when it is in no
+    open feature."""
+    features = FeatureStore(ports, team).read()
+    parents, changes, waits = feature_unit(features, change_id)
+    if not parents:
+        return None
+    approved = _approved(ports, team)
+    ready = {approved_id for _, approved_id in approved.values()}
+    waits += [f"{change} waits for its approval" for change in sorted(changes - ready)]
+    unit = None if waits else _unit(ports, team, features, approved, zone)
+    if unit is None:
+        die(ports, f"{what}: feature {', '.join(parents)} lands whole: {'; '.join(waits) or 'a linked squash waits'}")
+    return _ordered(features, approved, unit)
+
+
+def _unit(ports: LandingPorts, team: Team, features: dict, approved: dict, zone: str) -> list[str] | None:
+    """The zones that land with zone, itself among them: every member of its landing set (landing_set, §17), in set
+    order, and every zone whose squash holds a child of its features (feature_unit, §17A). None when any of them
+    waits."""
+    zone_of = {change_id: name for name, (_, change_id) in approved.items()}
+    unit, todo = {}, [zone]
+    while todo:
+        zone = todo.pop(0)
+        if zone in unit:
+            continue
+        held = folders_membership.landing_set(ports, team, zone)
+        if held is not None and landing_set_unapproved.set_unapproved(ports, team, held):
+            return None
+        for member in (zone,) if held is None else held["zones"]:
+            _, changes, waits = feature_unit(features, approved[member][1])
+            if waits or not changes <= zone_of.keys():
+                return None
+            unit[member] = None
+            todo.extend(sorted(zone_of[change_id] for change_id in changes))
+    return list(unit)
+
+
+def _ordered(features: dict, approved: dict, unit: list[str]) -> dict[str, str]:
+    """The unit as {change_id: zone}: in the order given (a set's), or, with a feature in it, in approval order with
+    producers first."""
+    zone_of = {approved[zone][1]: zone for zone in unit}
+    changes = list(zone_of)
+    if any(feature_unit(features, change_id)[0] for change_id in changes):
+        changes.sort(key=lambda change_id: (approved[zone_of[change_id]][0], change_id))
+    return {change_id: zone_of[change_id] for change_id in producers_first(features, changes)}
 
 
 def _approved(ports: LandingPorts, team: Team) -> dict[str, tuple]:

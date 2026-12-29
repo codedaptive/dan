@@ -7,6 +7,8 @@ from errno import ENOENT
 from pathlib import Path
 
 from dan.landing.checks.selected_nothing_cause import selected_nothing_cause
+from dan.landing.features.producers_stand import producers_stand
+from dan.landing.features.revision_key import revision_key
 from dan.landing.folders.paths import zone_folder_paths
 from dan.landing.folders.roots import missing_root_files
 from dan.landing.folders.timings import zit_log_lines, zit_slow_tests
@@ -27,16 +29,21 @@ from dan.ports.team import LandingTeam as Team
 from dan.zone.storage import children
 
 
-def standing_zit_pass(ports: LandingPorts, team: Team, zone: str, tip: str) -> str | None:
+def standing_zit_pass(
+    ports: LandingPorts, team: Team, zone: str, tip: str, revisions: dict[str, str] | None = None,
+) -> str | None:
     """The commit P of landed.log's last G4 row for zone/<zone> (a row with "passed") when that row passed and the
     files changed from P to tip touch nothing G4 ran on, the zone folder's paths (zone_folder_paths: the whole tree
-    for orc) (SPEC v5.5 §1 principle 7, §6 step 5); else None, also when git cannot say what changed."""
+    for orc) (SPEC v5.5 §1 principle 7, §6 step 5) and the producer revisions of a run merged with producers still
+    stand against the row's (producers_stand, §17A step 5); else None, also when git cannot say what changed."""
     row = next((row for row in reversed(read_landing_rows(team, ports=ports))
                 if zit_verdict(row, zone) is not None), None)
     if not row or not zit_verdict(row, zone):
         return None
     changed = changed_since(ports, team, row["commit"], tip)
     if changed is None or touches_zone({zone: zone_folder_paths(ports, team, zone)}, changed, zone):
+        return None
+    if not producers_stand(ports, team, zone, row.get("revision", ""), revisions or {}):
         return None
     return row["commit"]
 
@@ -47,19 +54,24 @@ def zone_run_tip(ports: LandingPorts, folder: Path) -> str:
     return ports.history_report(["rev-parse", "HEAD"], folder).stdout.strip()
 
 
-def plain_zit_run(ports: LandingPorts, team: Team, folder: Path, zone: str, merge: str | None) -> bool:
+def plain_zit_run(
+    ports: LandingPorts, team: Team, folder: Path, zone: str, merge: str | None,
+    feature: tuple[str, dict[str, str]] | None = None,
+) -> bool:
     """G4 without ccjin: zit_passes. A zone run alone first asks standing_zit_pass for its tip (the folder's HEAD):
     a standing pass is carried and nothing runs (SPEC v5.5 §6 step 5); else zit_passes runs and its G4 row (the tip,
-    passed) goes to landed.log. A set run (merge) only runs zit_passes."""
+    passed) goes to landed.log. A set run (merge) only runs zit_passes. A run in a producer folder (feature: the
+    zone's tip and the producer revisions) is carried and logged for that tip, with the revisions' key."""
     if merge:
         return zit_passes(ports, team, folder, zone)
-    tip = zone_run_tip(ports, folder)
-    carried = standing_zit_pass(ports, team, zone, tip)
+    tip, revisions = feature or (zone_run_tip(ports, folder), {})
+    carried = standing_zit_pass(ports, team, zone, tip, revisions)
     if carried:
         print(f"zit {zone}: carried from {carried}: nothing in the zone's reach changed")
         return True
     passed = zit_passes(ports, team, folder, zone)
-    team.log({"time": now(ports), "zit": f"zone/{zone}", "commit": tip, "passed": passed})
+    team.log({"time": now(ports), "zit": f"zone/{zone}", "commit": tip, "passed": passed,
+              **({"revision": revision_key(revisions)} if revisions else {})})
     return passed
 
 

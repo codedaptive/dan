@@ -1,9 +1,13 @@
 import json
 
+from dan.landing.features.cut_child import cut_child
+from dan.landing.features.cut_parent import cut_parent
+from dan.landing.features.refuse_existing import refuse_existing
+from dan.landing.features.store import FeatureStore
 from dan.landing.folders.cut import wo_cut_folder
 from dan.landing.folders.guards import require_landing
 from dan.landing.folders.membership import warn_missing_partners
-from dan.landing.shared.commands import die
+from dan.landing.shared.commands import CONFLICT, die
 from dan.model.errors import JjError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -55,19 +59,49 @@ def cut_zone(ports: LandingPorts, team: Team, zone: str, wo: str, staff_as_orc: 
 
 def cmd_wo_cut(ports: LandingPorts, team, a):
     """A ccwuji request folder (§3) whose record keeps the request's goal and done (§4 step 1: cut_task, which refuses a cut without them before anything is made; a staff session's
-    cut needs neither and keeps those given). Prints the path, its only stdout."""
+    cut needs neither and keeps those given). Prints the path, its only stdout. A feature's parent (§17A step 1) gets
+    no folder."""
     require_landing(ports, "wo-cut", team)
     staff_as_orc = getattr(a, "staff_as_orc", False)
     partners = getattr(a, "with_", None)
+    parent, paths = getattr(a, "parent", None), getattr(a, "paths", None)
+    zone, wo = _cut_names(ports, a)
     goal, done, recut = getattr(a, "goal", None), getattr(a, "done", None), False
+    if zone is not None:
+        refuse_existing(ports, FeatureStore(ports, team).read(), wo)
     if not staff_as_orc:
-        goal, done, recut = cut_task(ports, team, a.wo, goal, done)
+        goal, done, recut = cut_task(ports, team, wo, goal, done)
+    if zone is None:
+        cut_parent(ports, team, wo, goal, done)
+        return
     try:
-        zone, partners = _cut_zone_and_partners(ports, team, a.zone, a.wo, staff_as_orc, recut, partners)
-        path = wo_cut_folder(ports, team, zone, a.wo, getattr(a, "paths", None), partners, goal, done)
+        if parent:
+            zone = cut_zone(ports, team, zone, wo, staff_as_orc)
+            path = cut_child(ports, team, zone, wo, parent, getattr(a, "depends_on", None), paths, goal, done)
+        else:
+            zone, partners = _cut_zone_and_partners(ports, team, zone, wo, staff_as_orc, recut, partners)
+            path = wo_cut_folder(ports, team, zone, wo, paths, partners, goal, done)
     except (JjError, ValueError) as e:
-        die(ports, f"wo-cut {a.wo}: {e}", 3 if (getattr(e, "answer", None) or {}).get("exit") == 3 else 1)
+        die(ports, f"wo-cut {wo}: {e}", 3 if (getattr(e, "answer", None) or {}).get("exit") == 3 else 1)
     ports.emit(path)
+
+
+def _cut_names(ports: LandingPorts, a) -> tuple[str | None, str]:
+    """(zone, wo) of one wo-cut form (SPEC v5.5 §17A step 1): `ZONE WO`; `WO --parent P --group ZONE
+    [--depends-on WO ...]`, a feature child; or `P` alone, a feature's parent, which has no zone."""
+    parent, group, depends_on = (getattr(a, name, None) for name in ("parent", "group", "depends_on"))
+    partners = getattr(a, "with_", None)
+    if parent:
+        if a.wo or not group or partners:
+            die(ports, "wo-cut: cut a feature child as WO --parent P --group ZONE [--depends-on WO ...]", CONFLICT)
+        return group, a.zone
+    if group or depends_on:
+        die(ports, "wo-cut: --group and --depends-on need --parent", CONFLICT)
+    if a.wo:
+        return a.zone, a.wo
+    if partners or getattr(a, "paths", None):
+        die(ports, "wo-cut: a feature's parent holds no folder: it takes no --with or --paths", CONFLICT)
+    return None, a.zone
 
 
 def _cut_zone_and_partners(ports: LandingPorts, team, zone, wo, staff_as_orc, recut, partners):

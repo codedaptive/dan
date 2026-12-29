@@ -2,6 +2,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -15,7 +16,7 @@ from dan.program.wujiflow import workflow
 
 
 def real_join_case(tmp_path, monkeypatch, addfinalizer, *, jin=0, partner=False, indexed=True, partner_test=False,
-                   neighbour=False):
+                   neighbour=False, feature=False):
     web_zone = partner or neighbour
     binary = shutil.which("ccwuji")
     if binary is None:
@@ -31,6 +32,21 @@ def real_join_case(tmp_path, monkeypatch, addfinalizer, *, jin=0, partner=False,
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     monkeypatch.setenv("PATH", os.environ["PATH"])
     monkeypatch.delenv("MAKEFILES", raising=False)
+    if feature:
+        home = tmp_path / "home"
+        home.mkdir()
+        monkeypatch.setenv("HOME", str(home))
+        monkeypatch.setenv("PYTHONDONTWRITEBYTECODE", "1")
+        monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
+        monkeypatch.setenv("CODETEAM_QUEUE_DIR", str(tmp_path / "queue"))
+        monkeypatch.setenv("CODETEAM_BUILDQ_IDLE_EXIT", "5")
+        launcher = tmp_path / "start-runner"
+        runner = Path(__file__).resolve().parents[4] / "bin/codeteam-buildq"
+        launcher.write_text(f"#!{sys.executable}\nimport subprocess\n"
+                            f"subprocess.Popen([{str(runner)!r}], start_new_session=True, "
+                            f"stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n")
+        launcher.chmod(0o755)
+        monkeypatch.setenv("CODETEAM_BUILDQ_LAUNCH", str(launcher))
     repo = tmp_path / "repo"
     repo.mkdir()
 
@@ -52,23 +68,58 @@ def real_join_case(tmp_path, monkeypatch, addfinalizer, *, jin=0, partner=False,
     if partner_test:
         (repo / "app/test_partner.py").write_text(
             "from web.partner import partner\n\ndef test_partner():\n    assert partner() == 2\n")
+    if feature:
+        for zone in ("app", "web", "db", "worker", "docs"):
+            tests = repo / zone / "tests/integration"
+            tests.mkdir(parents=True)
+            (tests / "test_scratch.py").write_text(
+                "from pathlib import Path\n\ndef test_scratch():\n"
+                "    assert (Path(__file__).resolve().parents[2] / 'base.txt').read_text() == 'base\\n'\n")
+            (repo / zone / "base.txt").write_text("base\n")
+        (repo / "Makefile").write_text(
+            f'zone-test-one:\n\t@echo "$(DIR)" >> "{tmp_path / "make-runs"}"\n'
+            f'\t@"{sys.executable}" -m pytest -q -p no:cacheprovider "$(DIR)"\n'
+            f'clean:\n\t@test ! -e "{tmp_path / "fail-clean"}"\n')
     git(repo, "add", ".")
     git(repo, "commit", "-m", "base")
     old = git(repo, "rev-parse", "HEAD")
+    if feature:
+        git(repo, "branch", "integration", "main")
     remote = tmp_path / "origin.git"
     git(tmp_path, "init", "--bare", str(remote))
     git(repo, "remote", "add", "origin", str(remote))
     git(repo, "push", "origin", "main")
     manifest = tmp_path / "team.toml"
+    extra_zones = ("web", "db", "worker", "docs") if feature else (("web",) if web_zone else ())
     manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path}"\nbase = "main"\n'
                         f'[land]\nenabled = true\njin = {jin}\ntest_globs = ["test_*.py"]\n'
-                        '[[lanes]]\nname = "app"\npath = "app"\ndeps = []\n'
-                        + ('[[lanes]]\nname = "web"\npath = "web"\ndeps = []\n' if web_zone else ''))
+                        + (f'zone_remote = "{remote}"\nroot_files = ["Makefile"]\n'
+                           'test = "make --no-print-directory zone-test-one DIR={dir}"\ncheck = ""\n'
+                           if feature else '')
+                        + ''.join(f'[[lanes]]\nname = "{zone}"\npath = "{zone}"\ndeps = []\n'
+                                  for zone in ("app", *extra_zones)))
     ports = open_landing(Path(__file__).resolve().parents[4] / "bin")
     ports.history = workflow(proc=ports.proc, files=ports.files, clock=ports.clock, binary=binary)
-    ports.jin = FakeJin(ports.clock, {"own": Check((), lambda _: True)})
+    if not feature:
+        ports.jin = FakeJin(ports.clock, {"own": Check((), lambda _: True)})
     team = ports.team(manifest)
-    zones = {"app": ["app"], **({"web": ["web"]} if web_zone else {})}
+    if feature:
+        from dan.landing.main.cli import main
+
+        def command(*args):
+            return main(lambda: ports, [str(manifest), *args])
+
+        def change(zone, wo):
+            tree = tmp_path / "wo" / zone / wo
+            path = f"{zone}/{wo}.{'md' if zone == 'docs' else 'py'}"
+            (tree / path).write_text(f"{wo} change\n" if zone == "docs" else f"value = '{wo}'\n")
+            ports.history.wuji.save(tree, (path,), f"{wo} change")
+            record_tool_check(ports, team, tree, wo, [], 0)
+            return tree
+
+        return SimpleNamespace(repo=repo, git=git, ports=ports, team=team, old=old, manifest=manifest,
+                               remote=remote, command=command, change=change)
+    zones = {zone: [zone] for zone in ("app", *extra_zones)}
     ports.history.wuji.initialize(repo, "main", "integration", zones)
     ports.history.wuji.zone_folder(repo, "app", tmp_path / "zwt/app")
     web = tmp_path / "zwt/web"

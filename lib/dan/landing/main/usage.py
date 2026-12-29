@@ -18,6 +18,20 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              one, holds both)
                [--with ZONE|ZONE/REQUEST ...]  on a merge of the zone's tip with each partner's
                                              side; exit 3, making nothing, when a partner conflicts
+  codeteam-land MANIFEST wo-cut P               a feature's parent order, which gets no folder (--goal and --done)
+  codeteam-land MANIFEST wo-cut WO --parent P --group ZONE [--depends-on WO ...]   a feature child, on a merge of
+                                             its zone's tip with each producer's side only (exit 2: arguments that
+                                             fit no form; 3: record-exists (WO is already a feature's
+                                             order), id-clash (it differs from one only in case), bad-dependency (no
+                                             sibling, withdrawn or a cycle), side-unavailable (a producer with no
+                                             commit ccwuji can merge) or group-taken (P already has a child in ZONE
+                                             that is not withdrawn); 4: not-found, no open feature P)
+  codeteam-land MANIFEST wo-withdraw WO --reason TEXT   take a child that is cut or joined out of its feature;
+                                             its folder stays (exit 3: transition-not-allowed; 4: not-found)
+  codeteam-land MANIFEST add-dependency WO --depends-on WO --at T --actor X [--evidence E]   give a child one more
+                                             producer, without a recut; one it names already is unchanged (exit 3:
+                                             bad-dependency, transition-not-allowed, bad-id, bad-time or
+                                             evidence-missing; 4: not-found)
   codeteam-land MANIFEST set NAME ZONE:WO ZONE:WO ... | set NAME --end   name a landing set (at least
                                              two members in distinct zones, each in no other set; exit 2
                                              otherwise); members get their partners at their cut (wo-cut --with);

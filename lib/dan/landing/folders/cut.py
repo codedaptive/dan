@@ -17,7 +17,8 @@ from dan.ports.team import LandingTeam as Team
 
 
 def wo_cut_folder(ports: LandingPorts, team: Team, zone: str, wo: str, paths: list[str] | None,
-                  partners: list[str] | None = None, goal: str | None = None, done: str | None = None) -> Path:
+                  partners: list[str] | None = None, goal: str | None = None, done: str | None = None, *,
+                  feature: dict | None = None, sides: list[str] | None = None) -> Path:
     """A request folder from the zone's folder, and its record. It starts with an APFS clone (clonefile) of whichever
     of the zone folder's DerivedData and cargo-target exist, so that build output takes no new space until written;
     where the volume cannot clone, it starts without them. After a clone, the files unchanged from the zone folder take
@@ -37,7 +38,9 @@ def wo_cut_folder(ports: LandingPorts, team: Team, zone: str, wo: str, paths: li
     (ccwuji_folder_retry), so a cut beside another folder op waits for it, holding no codeteam lock, instead of
     failing. A retry finding the request folder already made (an earlier try's `folder request` ran and a later
     `need` met the lock) widens it to the record's paths instead of adding it again. Partners arrive resolved
-    and checked; record the partner merge as both base and zone boundary."""
+    and checked; record the partner merge as both base and zone boundary. A feature child (SPEC v5.5 §17A step 2)
+    gives its record's parent, dependencies and partners as feature, and its producers' ZONE@COMMIT words as sides: the
+    folder sits on the merge of those commits, and its record gets no partner advisory."""
     ensure_ccwuji_repo(ports, team)
     zone_folder, bookmark = ensure_zone_folder(ports, team, zone, wait=True)
     path = team.root / "wo" / zone / wo
@@ -52,11 +55,13 @@ def wo_cut_folder(ports: LandingPorts, team: Team, zone: str, wo: str, paths: li
         rec["partners"] = partners
         if advisories := partner_advisories(ports, team, zone, wo, partners):
             rec["partner_advisories"] = advisories
+    rec.update(feature or {})
     rec.update({key: value for key, value in (("goal", goal), ("done", done)) if value is not None})
     record = team.wo_file(wo)
     prior = ports.files.read_bytes(record) if ports.files.exists(record) else None
     team.save_wo(rec)
-    revisions = [bookmark, *map(ports.wuji_partner, partners)] if partners else bookmark
+    merged = sides or [ports.wuji_partner(word) for word in partners or []]
+    revisions = [bookmark, *merged] if merged else bookmark
 
     def attempt() -> None:
         if ports.files.exists(path):
@@ -73,7 +78,7 @@ def wo_cut_folder(ports: LandingPorts, team: Team, zone: str, wo: str, paths: li
         raise
     for line in rec.get("partner_advisories", []):
         ports.emit(f"wo-cut {wo}: {line}", file=ports.stderr())
-    if partners and (merge := ports.wuji_base(path)):
+    if merged and (merge := ports.wuji_base(path)):
         rec["base"] = rec["zone_boundary"] = merge
         team.save_wo(rec)
     clone_build_output(ports, zone_folder, path)

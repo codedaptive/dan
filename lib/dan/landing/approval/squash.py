@@ -9,6 +9,7 @@ import dan.landing.moves.paused as moves_paused
 from dan.landing.approval.refuse_rework_on_integration import refuse_rework_on_integration
 from dan.landing.checks.refuse_squash_layout import refuse_squash_layout
 from dan.landing.docs_pass.versions import DOC_LEVEL, LEVELS
+from dan.landing.features.bind_squash import bind_squash
 from dan.landing.folders.guards import jj_failures, require_landing
 from dan.landing.folders.zones import existing_zone_folder, widen_zone_folder
 from dan.landing.moves.change_lock import change_lock
@@ -44,7 +45,8 @@ def cmd_squash(ports: LandingPorts, team, a):
     squash or rework records them under its change ID (record_fixes), after the IDs its zone holds from a withdrawn
     squash, and its publish closes them. A squash or rework that returns widens the zone folder to its zone's paths at
     zone/<zone>'s tip once both locks are released (widen_zone_folder, wait=True): each try only tries the two locks
-    and releases them before waiting out a held ccwuji lock. After the lock, the landing tool approves a docs-seat
+    and releases them before waiting out a held ccwuji lock. After the lock, the squash is recorded on the zone's
+    feature children it holds (bind_squash, §17A). Then the landing tool approves a docs-seat
     squash itself (docs_seat_squash, from the member subjects read under the lock); otherwise a rework carries the
     approval read under the lock before it (carry_squash_approval)."""
     require_landing(ports, "squash", team)
@@ -79,6 +81,7 @@ def cmd_squash(ports: LandingPorts, team, a):
             _exit_on_conflict(ports, a.zone, e)
             exit_on_paused(ports, f"squash {a.zone}", e)
             raise
+    bind_squash(ports, team, a.zone, made)
     widen_zone_folder(ports, team, a.zone, folder, wait=True)
     record_fixes(ports, team, made.change_id, fixes, a.zone, made.commit_id)
     ports.emit(f"{'rework' if change else 'squash'} {made.change_id} {made.commit_id}")

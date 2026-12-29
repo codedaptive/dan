@@ -6,9 +6,12 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from dan.landing.checks.proof import gate, result_ids
+from dan.landing.features.revision_key import revision_key
+from dan.landing.features.zone_producers import zone_producers
 from dan.landing.folders.bring_zit_folder_back import bring_zit_folder_back
 from dan.landing.folders.guards import jj_failures, require_landing
 from dan.landing.folders.paths import zone_folder_paths
+from dan.landing.folders.producer_folder import producer_folder
 from dan.landing.folders.restore_zone_folder import restore_zone_folder
 from dan.landing.folders.set_zit_folder_head import set_zit_folder_head
 from dan.landing.folders.validation import plain_zit_run, zone_run_tip
@@ -45,9 +48,16 @@ def cmd_zit(ports: LandingPorts, team, a):
 
 def _run(ports: LandingPorts, team: Team, folder: Path, zone: str) -> tuple[bool, str, str | None, str | None]:
     """One run: its start step, the tests and its end step. Return whether it passed, the zone commit it started on,
-    a set run's merge, and why the folder could not be brought back, if it could not."""
+    a set run's merge, and why the folder could not be brought back, if it could not. A zone holding feature children
+    with producers is tested in a request folder of its own, cut on exactly their sides (producer_folder), and still
+    lands its own commit (SPEC v5.5 §17A step 3)."""
     record = ports.zone_set(team, zone)
     partners = [member["zone"] for member in record["members"] if member["zone"] != zone] if record else []
+    words = {} if record else zone_producers(ports, team, zone)
+    if words:
+        revisions = {name: word.partition("@")[2] for name, word in words.items()}
+        with jj_failures(ports, f"zit {zone}"), producer_folder(ports, team, zone, [*words.values()]) as (cut, tip):
+            return _gate(ports, team, cut, zone, (None, ()), {}, (tip, revisions)), tip, None, None
     owed: dict[Callable[[LandingPorts, Path], None], JjError | None] = {}
     passed = False
     try:
@@ -114,20 +124,25 @@ def _folder_lock(
     return ccwuji_folder_retry(ports, attempt, f"zit {zone}")
 
 
-def _gate(ports: LandingPorts, team: Team, folder: Path, zone: str, merged: tuple, owed: dict) -> bool:
+def _gate(
+    ports: LandingPorts, team: Team, folder: Path, zone: str, merged: tuple, owed: dict,
+    feature: tuple[str, dict[str, str]] | None = None,
+) -> bool:
     merge, tips = merged
     try:
         if jin2(team.m):
-            commit = merge or zone_run_tip(ports, folder)
+            commit = feature[0] if feature else merge or zone_run_tip(ports, folder)
             answer = gate(ports, team, folder, level="zit", timing=("zone integration tests", commit, zone))
             passed = answer["exit"] == 0
             row = {"time": now(ports), "zit": f"zone/{zone}", "commit": commit, "result_ids": result_ids(answer),
                    "passed": passed, "exit": answer["exit"]}
             if tips:
                 row["with"] = dict(tips)
+            if feature:
+                row["revision"] = revision_key(feature[1])
             team.log(row)
         else:
-            passed = plain_zit_run(ports, team, folder, zone, merge)
+            passed = plain_zit_run(ports, team, folder, zone, merge, *((feature,) if feature else ()))
     finally:
         _settle(ports, team, folder, zone, owed)
     return passed

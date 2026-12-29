@@ -9,8 +9,17 @@ def parser():
     ap.add_argument("manifest")
     sp = ap.add_subparsers(dest="cmd", required=True)
     p = sp.add_parser("wo-cut")
-    p.add_argument("zone")
-    p.add_argument("wo")
+    p.add_argument("zone", metavar="zone|wo", help="the zone; alone, or with --parent, the work order")
+    p.add_argument("wo", nargs="?", help="the work order; none for a feature's parent or with --parent")
+    p.add_argument("--parent", help="cut a feature child of this parent order")
+    p.add_argument("--group", help="the feature child's zone")
+    p.add_argument(
+        "--depends-on",
+        action="extend",
+        nargs="+",
+        metavar="WO",
+        help="the sibling children the feature child needs: it is cut on their sides",
+    )
     p.add_argument("--staff-as-orc", action="store_true")
     p.add_argument(
         "--paths",
@@ -39,6 +48,15 @@ def parser():
         "(required unless --staff-as-orc or its live record, or with none its retired "
         "one, holds both goal and done)",
     )
+    p = sp.add_parser("wo-withdraw")
+    p.add_argument("wo")
+    p.add_argument("--reason", required=True)
+    p = sp.add_parser("add-dependency")
+    p.add_argument("wo")
+    p.add_argument("--depends-on", required=True, metavar="WO")
+    p.add_argument("--at", required=True)
+    p.add_argument("--actor", required=True)
+    p.add_argument("--evidence")
     sp.add_parser("queue")
     p = sp.add_parser("queue-run")
     p.add_argument("--once", action="store_true")

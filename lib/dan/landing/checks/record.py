@@ -8,6 +8,7 @@ from pathlib import Path
 
 from dan.buildq.read_json import read_json
 from dan.landing.checks.context import tool_check_base, tool_check_key
+from dan.landing.features.child_revision import child_revision
 from dan.landing.folders.changes import uncommitted
 from dan.landing.records.lines import append_row
 from dan.landing.shared.commands import git, now
@@ -17,7 +18,8 @@ from dan.ports.team import LandingTeam as Team
 
 def record_tool_check(ports: LandingPorts, team: Team, top: Path, wo: str | None, paths: list[str], code: int) -> None:
     """Append {"tree": top's HEAD^{tree}, "own_diff": own_diff_hash against tool_check_base, given the record's paths,
-    "exit": code, "commit": HEAD, "time": now()} to the work order's tool-check record (append_tool_check) under
+    "exit": code, "commit": HEAD, "time": now()} (and a feature child's "revision", child_revision) to the work
+    order's tool-check record (append_tool_check) under
     tool_check_key(team, top, wo). A path-limited check counts only if its paths cover every non-deleted file in
     the request's own diff. Nothing is recorded when the key names no work order record (team.wo_file; a zone folder
     or the integration folder), or when the folder holds an uncommitted change inside the record's paths (uncommitted,
@@ -38,6 +40,7 @@ def record_tool_check(ports: LandingPorts, team: Team, top: Path, wo: str | None
             "exit": code,
             "commit": git_stdout(ports, top, "rev-parse", "HEAD"),
             "time": now(ports),
+            **child_revision(ports, team, rec),
         }
         append_tool_check(ports, team, key, row)
     except (OSError, RuntimeError) as e:

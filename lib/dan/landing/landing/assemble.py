@@ -11,11 +11,13 @@ import dan.landing.landing.merge as landing_merge
 import dan.landing.landing.waiting as landing_waiting
 import dan.landing.publication.reset as publication_reset
 from dan.landing.checks.layout_refused import LayoutRefused
+from dan.landing.features.store import FeatureStore
 from dan.landing.folders.guards import jj_failures
 from dan.landing.land_files import (
     LANDING_FILE,
     POSITIONS_FILE,
 )
+from dan.landing.landing.lands_with import lands_with
 from dan.landing.positions.guard import record_positions, recorded_positions
 from dan.landing.shared.commands import CONFLICT, GATE, die, now, out
 from dan.landing.shared.without_dead_g7 import without_dead_g7
@@ -58,7 +60,8 @@ def land_batch(
 
     Each member's zone comes from `zones` ({change_id: zone}, the queue's or a record's) when given, else from the zone
     whose squash out it is now (_member_zone); a member no squash out holds is skipped alone. A member whose zone is in
-    a landing set (landing_set, §17) carries "v55_set": the set's name. When a set member is skipped or conflicts, the
+    a landing set (landing_set, §17) or an open feature (§17A) carries "v55_set": the set's name, or "feature
+    <parents>", and is a set member here and after. When a set member is skipped or conflicts, the
     set goes back whole (_set_out): once any of its members had landed, integration is reset once onto the batch's
     base (without `landed`; with it, as below), since a back-out reaches only that far (§11, To before a set), so every landed member comes off and the
     waiting record is removed; the landed members not in the set then land again, in their order, before the later
@@ -77,14 +80,14 @@ def land_batch(
     folder, rec, members, base = None, None, list(kept), level.get("base")
     gone: dict[str, tuple[str, str]] = {}
     queue = list(change_ids)
+    features = FeatureStore(ports, team).read()
     while queue:
         change_id = queue.pop(0)
         zone = _member_zone(ports, team, change_id, zones)
         if zone is None:
             ports.emit(f"skipped {change_id}: it waits for the next batch")
             continue
-        held = folders_membership.landing_set(ports, team, zone)
-        name = None if held is None else held["name"]
+        name = lands_with(ports, team, features, zone, change_id)
         if name in gone:
             folders_membership.set_left_out(ports, team, name, gone[name], change_id, zone)
             continue

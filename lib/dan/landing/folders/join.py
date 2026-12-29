@@ -5,6 +5,10 @@ from contextlib import ExitStack, nullcontext
 from pathlib import Path
 
 from dan.landing.checks.proof import request_gate
+from dan.landing.features.producer_partners import producer_partners
+from dan.landing.features.record_join import record_join
+from dan.landing.features.require_producers import require_producers
+from dan.landing.features.store import FeatureStore
 from dan.landing.folders.changes import uncommitted
 from dan.landing.folders.checks import carry_tool_check, require_tool_check
 from dan.landing.folders.guards import jj_failures, require_landing
@@ -13,6 +17,7 @@ from dan.landing.folders.join_state import JoinState
 from dan.landing.folders.kept_moving import kept_moving
 from dan.landing.folders.rebase import pass_stands
 from dan.landing.folders.rebase_touches_inputs import rebase_touches_inputs
+from dan.landing.folders.release_consumer import release_consumer
 from dan.landing.folders.sync_warning import sync_warning
 from dan.landing.moves.change_lock import change_lock
 from dan.manifest.reader import runs_ccjin
@@ -43,6 +48,7 @@ def cmd_join(ports: LandingPorts, team, a):
         ports.emit(f"join {a.wo}: {line}", file=ports.stderr())
     if dirty := uncommitted(ports, rec, except_records=not runs_ccjin(team)):
         die(ports, f"join {a.wo}: uncommitted changes in {rec['tree']}; commit them (ccwuji save) first\n{dirty[:800]}")
+    require_producers(ports, team, rec)
     row = require_tool_check(ports, team, rec)
     bookmark = rec["bookmark"]
     result = _join_under_locks(ports, team, rec, row)
@@ -66,13 +72,18 @@ def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict):
     wo, bookmark = rec["wo"], rec["bookmark"]
     seen = _join_view(ports, team, rec)
     with jj_failures(ports, f"join {wo}"), ExitStack() as locks:
-        partners = _lock_partners(ports, team, rec, locks, seen, wo)
-        state, current = _prepare_join(ports, team, rec, wo, bookmark, partners)
-        before = _partner_status(ports, rec["tree"]) if partners and not current else None
+        partners, revisions = _lock_partners(ports, team, rec, locks, seen, wo)
         try:
-            if current:
-                return _join_with_proof(ports, team, rec, row, state)
-            return _join_with_pass(ports, team, rec, row, state, before)
+            if revisions:
+                state = release_consumer(ports, team, rec, row, revisions)
+                result = _join_once(ports, team, rec, state)
+            else:
+                state, current = _prepare_join(ports, team, rec, wo, bookmark, partners)
+                result = (_join_with_proof(ports, team, rec, row, state) if current
+                          else _join_with_pass(ports, team, rec, row, state))
+            if result.status == "joined":
+                record_join(ports, team, rec, revisions)
+            return result
         except JjError as error:
             ports.exit_on_paused(f"join {wo}", error)
             answer = error.answer
@@ -87,13 +98,16 @@ def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict):
 def _lock_partners(
     ports: LandingPorts, team: Team, rec: dict, locks: ExitStack,
     seen: tuple[list[str], list[str], tuple | None], wo: str,
-) -> list[str]:
+) -> tuple[list[str], dict[str, str]]:
     for zone in seen[1]:
         locks.enter_context(change_lock(ports, team, zone))
     partners, zones, landing_set = _join_view(ports, team, rec)
     if (partners, zones, landing_set) != seen:
         die(ports, f"join {wo}: the landing set changed during the join; nothing was rewritten; join again", GATE)
-    return partners
+    if "parent" in rec:
+        require_producers(ports, team, rec)
+        return producer_partners(ports, team, rec, partners)
+    return partners, {}
 
 
 def _prepare_join(
@@ -153,7 +167,8 @@ def _join_with_proof(ports: LandingPorts, team: Team, rec: dict, row: dict, stat
     kept_moving(team, rec, state, result)
 
 
-def _join_with_pass(ports: LandingPorts, team: Team, rec: dict, row: dict, state: JoinState, before: dict | None):
+def _join_with_pass(ports: LandingPorts, team: Team, rec: dict, row: dict, state: JoinState):
+    before = _partner_status(ports, rec["tree"]) if state.partners else None
     checked = row.get("commit", "")
     for attempt in range(JOIN_TRIES):
         result = _join_once(ports, team, rec, state)
@@ -184,9 +199,12 @@ def _partner_status(ports: LandingPorts, tree: str) -> dict | None:
 
 
 def _join_view(ports: LandingPorts, team: Team, rec: dict) -> tuple[list[str], list[str], tuple | None]:
-    """Resolved safe partners, sorted lock zones and set identity for comparison under the locks."""
-    partners = ports.request_partners(team, rec["zone"], rec["wo"])
-    record = ports.zone_set(team, rec["zone"])
+    """Resolved safe partners, sorted lock zones and set identity for comparison under the locks. A feature child
+    reads only its producers, never a set."""
+    feature = "parent" in rec
+    partners = (FeatureStore(ports, team).partners(rec["wo"]) if feature
+                else ports.request_partners(team, rec["zone"], rec["wo"]))
+    record = None if feature else ports.zone_set(team, rec["zone"])
     if record:
         partners = ports.set_partners(team, rec["zone"], record["members"], partners, joining=True)
     members = [member["zone"] for member in record["members"]] if record else []

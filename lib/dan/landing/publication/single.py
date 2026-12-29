@@ -12,6 +12,7 @@ import dan.landing.publication.reset as publication_reset
 import dan.landing.publication.rows as publication_rows
 from dan.landing.findings.squash import file_squash_fix_forwards
 from dan.landing.documents.queue import queue_docs_job
+from dan.landing.features.record_landed import record_landed
 from dan.landing.land_files import (
     LANDING_FILE,
     POSITIONS_FILE,
@@ -98,6 +99,7 @@ def publish_landing(
         move_live_checkout(ports, team, expected, target)
         publication_journal.pack_refs(ports, team)
     approval_storage.mark_approval_published(ports, team, rec["zone"], rec["commit"])
+    record_landed(ports, team, rec["change_id"], target)
     row = publication_rows.published_row(ports, rec, target, folder)
     publication_journal.append_published_row(ports, team, row)
     queue_docs_job(ports, team, rec, target, row, folder)
