@@ -48,6 +48,32 @@ def test_plan_legs(zone_ports, tmp_path, bin_dan_sources, rel, owned, group, kin
     assert plan_legs(tmp_path / rel, rel, owned, group, kinds, ports=zone_ports) == expected
 
 
+@pytest.mark.parametrize("rel,owned,expected", [
+    pytest.param("crates/atlas/tests/api", True, ([('cargo', 'crates/atlas', ('api',))], [], []), id="api-owned"),
+    pytest.param("crates/atlas/tests/api", False, ([('cargo', 'crates/atlas', ('api',))], [], []), id="api-direct"),
+    pytest.param("crates/atlas/tests", True, ([('cargo', 'crates/atlas', ('api', 'db', 'other'))], [], []), id="all-targets"),
+    pytest.param("crates/atlas", True, ([], [], []), id="package-root"),
+    pytest.param("crates/atlas/embedded", True, ([], [], []), id="own-manifest"),
+    pytest.param("crates/atlas/tests/helpers", True, ([], [], []), id="rust-sources-no-target"),
+    pytest.param("crates/atlas/tests/fixtures", True, ([], [], []), id="empty-fixtures"),
+])
+def test_plan_legs_nested_cargo(zone_ports, cargo_tree, rel, owned, expected):
+    assert plan_legs(cargo_tree / rel, rel, owned, "unit", False, ports=zone_ports) == expected
+
+
+@pytest.mark.parametrize("manifest,expected", [
+    pytest.param('[package]\nname = "zz-root"\n', [("cargo", ".", ("api",))], id="root-package"),
+    pytest.param('[workspace]\nmembers = ["crates/*"]\n', [], id="root-virtual-workspace"),
+])
+def test_plan_legs_root_cargo(zone_ports, tmp_path, manifest, expected):
+    fake_tree(zone_ports.files, tmp_path, {
+        "Cargo.toml": manifest, "Package.swift": "",
+        "tests/api/main.rs": "#[test] fn api() {}", "tests/other.rs": "#[test] fn other() {}",
+    })
+    assert plan_legs(tmp_path / "tests/api", "tests/api", True, "unit", False, ports=zone_ports) == (
+        expected, [], [])
+
+
 def test_plan_legs_symlinked_root(zone_ports, tmp_path):
     fake_tree(zone_ports.files, tmp_path, {
         "lib/dan/test_a.py": "",

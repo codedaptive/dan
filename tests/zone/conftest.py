@@ -37,6 +37,24 @@ def kinds_tree(tmp_path, zone_ports):
 
 
 @pytest.fixture
+def cargo_tree(tmp_path, zone_ports):
+    return fake_tree(zone_ports.files, tmp_path, {
+        "team.toml": '[land]\nroot_files = []',
+        "Cargo.toml": '[workspace]\nmembers = ["crates/*"]\n',
+        "crates/atlas/Cargo.toml": '[package]\nname = "zz-renamed"\n',
+        "crates/borealis/Cargo.toml": '[package]\nname = "yy-renamed"\n',
+        "crates/atlas/tests/api/main.rs": '#[test] fn api() {}',
+        "crates/atlas/tests/db/main.rs": '#[tokio::test] async fn db() {}',
+        "crates/atlas/tests/other.rs": '#[test] fn other() {}',
+        "crates/atlas/tests/helpers/x.rs": '#[test] fn helper() {}',
+        "crates/atlas/tests/fixtures/data.json": '{}',
+        "crates/atlas/tests/fixtures/mod.rs": 'fn helper() {}',
+        "crates/atlas/embedded/Cargo.toml": '[package]\nname = "embedded"\n',
+        "crates/borealis/tests/sibling.rs": '#[test] fn sibling() {}',
+    })
+
+
+@pytest.fixture
 def zone_ports(tmp_path):
     from dan.program.zone_rules import ZoneRules
     from dan.zone.ports import Ports

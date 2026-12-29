@@ -5,12 +5,14 @@ from pathlib import Path
 
 from dan.zone._pytest_args import _pytest_args
 from dan.zone._pytest_files import _pytest_files
+from dan.zone.cargo_legs_merged import cargo_legs_merged
 from dan.zone.comma_dir_refused import comma_dir_refused
 from dan.zone.jin_team import jin_team
 from dan.zone.lane_run_tmpdir import lane_run_tmpdir
 from dan.zone.narrowed_no_run import narrowed_no_run
 from dan.zone.plan_legs import plan_legs
 from dan.zone.proof import prove
+from dan.zone.real_rel import real_rel
 from dan.zone.run_group import test_group
 from dan.zone.run_planned import run_planned
 from dan.zone.swift_suites import run_swift, swift_plan
@@ -62,8 +64,9 @@ def cmd_test_one(args, *, ports):
 
 
 def _planned(paths, root, group, kinds, *, ports):
-    runs, skipped, words = [], [], []
+    runs, skipped, words, planned = [], [], [], []
     for rel, owned in paths:
+        planned.append(os.path.normpath(real_rel(root / rel, rel, ports=ports)[1]))
         legs, path_skipped, path_words = plan_legs(root / rel, rel, owned, group, kinds, ports=ports)
         runs += legs
         skipped += path_skipped
@@ -77,4 +80,4 @@ def _planned(paths, root, group, kinds, *, ports):
     for (folder, why), files in other_group.items():
         print(f"skipped {len(files)} test file(s) in {folder}: the {why} group's, and this run is {group}; "
               f"run them with CODETEAM_TEST_GROUP={why}")
-    return list(dict.fromkeys(runs)), list(dict.fromkeys(words))
+    return cargo_legs_merged(list(dict.fromkeys(runs)), planned), list(dict.fromkeys(words))

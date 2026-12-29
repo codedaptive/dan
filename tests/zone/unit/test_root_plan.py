@@ -71,6 +71,13 @@ def test_root_plan(zone_ports, tmp_path, rel, group, kinds, files, expected):
     assert root_plan(tmp_path / rel, rel, group, kinds, ports=zone_ports) == expected
 
 
+@pytest.mark.parametrize("rel,expected", [
+    pytest.param("crates/atlas/tests/api", ([('cargo', 'crates/atlas', ('api',))], [], True, []), id="nested-cargo"),
+])
+def test_root_plan_nested_cargo(zone_ports, cargo_tree, rel, expected):
+    assert root_plan(cargo_tree / rel, rel, "unit", False, ports=zone_ports) == expected
+
+
 def test_root_plan_symlinked_root(zone_ports, tmp_path):
     fake_tree(zone_ports.files, tmp_path, {"lib/dan/test_a.py": ""})
     zone_ports.files.ensure_folder(tmp_path / "bin")

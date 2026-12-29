@@ -8,7 +8,8 @@ tests/unit/test_a.py, the same file spelled twice) runs alone at its own place. 
 interpreter, as in a plain `pytest <folder>` run: sys.modules, sys.path, os.environ and module globals carry over
 between them. One file runs as `<pytest> <file>`; two or more as `<pytest> --continue-on-collection-errors <files>`,
 so one file that fails to import does not hide the rest. A "py" folder is its own pytest run, a "script" run
-`<python> <path>`, anything else `bash <path>`, in planned order.
+`<python> <path>`, a "cargo" run `bin/cargo test` on its package's named test targets, anything else `bash <path>`,
+in planned order.
 
 Each run is one leg; a leg that counts prints one ok or FAIL line, ending with its wall seconds so a slow report can
 be put down to a leg, then one summary line whose totals count legs, not tests. A pytest leg that ran no test
@@ -54,18 +55,18 @@ def stream_leg(cmd: list[str], root: Path, env: dict[str, str], *, ports) -> tup
     return ports.proc.wait(pid), lines
 
 
-def _legs(runs: list[tuple[str, str]]) -> list[tuple[str, list[str]]]:
-    """(kind, paths) per process in planned order: one leg per folder's pytest files at its first file's place, and a
-    file whose basename is already in its folder's batch in a leg of its own at its own place."""
+def _legs(runs: list[tuple]) -> list[tuple]:
+    """(kind, paths) per process in planned order: one leg per folder's pytest files at its first file's place, a file
+    whose basename is already in its folder's batch alone at its own place, and a cargo leg with its targets too."""
     legs, batches = [], {}
-    for kind, rel in runs:
+    for kind, rel, *targets in runs:
         if kind != "py" or not rel.endswith(".py"):
-            legs.append((kind, [rel]))
+            legs.append((kind, [rel], *targets))
             continue
         folder, name = os.path.split(os.path.normpath(rel))
         if folder not in batches:
             batches[folder] = []
-            legs.append((kind, batches[folder]))  # the leg holds the batch list, so later files of the folder join it
+            legs.append((kind, batches[folder]))
         if name in {os.path.basename(f) for f in batches[folder]}:
             legs.append((kind, [rel]))
         else:
@@ -73,7 +74,11 @@ def _legs(runs: list[tuple[str, str]]) -> list[tuple[str, list[str]]]:
     return legs
 
 
-def _command(kind: str, paths: list[str], pytest: list[str], py: str) -> list[str]:
+def _command(kind: str, paths: list[str], pytest: list[str], py: str, tool: Path,
+             targets: tuple[str, ...] = ()) -> list[str]:
+    if kind == "cargo":
+        return [str(tool / "bin/cargo"), "test", "--manifest-path", f"{paths[0]}/Cargo.toml",
+                *(word for name in targets for word in ("--test", name))]
     if kind != "py":
         return [py, *paths] if kind == "script" else ["bash", *paths]
     return [*pytest, *(["--continue-on-collection-errors"] if len(paths) > 1 else []), *paths]
@@ -116,9 +121,9 @@ def _finish(ok: int, failed: list[str], no_runs: list[tuple[str, int, float]], p
     return 1 if real_failures else NO_RUN if len(failed) else 0
 
 
-def run_planned(runs: list[tuple[str, str]], pytest: list[str], py: str, root: Path, env: dict[str, str],
+def run_planned(runs: list[tuple], pytest: list[str], py: str, root: Path, env: dict[str, str],
                 target: str, *, ports) -> int:
-    """Run the planned (kind, path) legs in planned order: one pytest process per folder's files (a file whose
+    """Run the planned legs in planned order: one pytest process per folder's files (a file whose
     basename its folder's batch already holds runs alone), every other run one each. Prints one ok or FAIL line for
     each leg that counts with the leg's wall seconds, then the totals of legs ok and failed. A pytest leg that ran no
     test prints neither; when no pytest leg ran a test, each whose tests a filter deselected to none prints a "ran no
@@ -126,8 +131,8 @@ def run_planned(runs: list[tuple[str, str]], pytest: list[str], py: str, root: P
     NO_RUN if no pytest leg ran a test and some leg is such a no-run, else 0 (also when nothing counted, after "no
     tests")."""
     ok, failed, no_runs, pytest_ran = 0, [], [], False
-    for kind, paths in _legs(runs):
-        cmd = _command(kind, paths, pytest, py)
+    for kind, paths, *targets in _legs(runs):
+        cmd = _command(kind, paths, pytest, py, ports.root, *targets)
         print(f"test-one: run {shlex.join(cmd)}", flush=True)
         rc, lines, seconds = _run_leg(kind, cmd, root, env, ports=ports)
         if kind == "py" and not ports.rules.lane_leg_ran(rc, lines):
