@@ -35,6 +35,7 @@ def run_entry(script, folder, env, event):
 def test_session_passes_platform(tmp_path, monkeypatch, platform):
     import sys
     import dan.program.hooks as hooks
+    from dan.seat.read_codex_turn import read_codex_turn
 
     class SysProxy:
         def __getattr__(self, name):
@@ -48,7 +49,9 @@ def test_session_passes_platform(tmp_path, monkeypatch, platform):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(hooks, "sys", SysProxy())
 
-    assert hooks.session().platform == platform
+    ctx = hooks.session()
+    assert ctx.platform == platform
+    assert ctx.read_codex_turn is read_codex_turn
 
 
 def test_worktree_entries(checkout):

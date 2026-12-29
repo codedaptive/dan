@@ -1,0 +1,16 @@
+"""Record a Codex seat's thread on SessionStart, in the seat folder where the launcher reads it."""
+import json
+
+from dan.ports.team_session_key import team_session_key
+
+
+def codex_thread(ctx) -> None:
+    payload = json.loads(ctx.stdin.read())
+    if not payload.get("session_id"):
+        return
+    record = {"harness": "codex", "thread_id": payload["session_id"], "source": payload.get("source")}
+    if payload.get("transcript_path"):
+        record["rollout"] = payload["transcript_path"]
+    folder = team_session_key(ctx.ports.team, ctx.env).home
+    ctx.ports.files.ensure_folder(folder)
+    ctx.ports.files.write(folder / ".thread.json", json.dumps(record))

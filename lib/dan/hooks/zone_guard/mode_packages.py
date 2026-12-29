@@ -1,3 +1,5 @@
+from dan.hooks.patch_paths import patch_paths
+from dan.hooks.tool_kind import tool_kind
 from dan.hooks.zone_guard.check_command import check_command
 from dan.hooks.words.config import CCWUJI_ROUTE, PKG_ROUTE
 from dan.model.errors import Denied
@@ -14,14 +16,19 @@ from dan.hooks.zone_guard.staff_refusal import staff_refusal
 _FAULT_TOOLS = frozenset({"Read", "Glob", "Grep", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet"})
 
 
-def _edit_why(ctx, name, inp, cwd):
-    path, how = inp.get("file_path") or inp.get("notebook_path") or inp.get("path") or "", f"{name} of"
+def _path_why(ctx, path, cwd, how):
     jin = jin_write(ctx, path, cwd, how)
     if jin or not path:
         return jin
     p = resolve(ctx, path, cwd)
     why = staff_refusal(ctx, p)
     return f"{how} {why}" if why else None
+
+
+def _edit_why(ctx, name, inp, cwd):
+    paths = (patch_paths(inp.get("command") or "") if tool_kind(name) == "patch"
+             else [inp.get("file_path") or inp.get("notebook_path") or inp.get("path") or ""])
+    return next((why for path in paths if (why := _path_why(ctx, path, cwd, f"{name} of"))), None)
 
 
 def _fault_allows(name: object) -> bool:
@@ -41,9 +48,10 @@ def _why(ctx, name, inp, cwd):
             case ["mcp", server, "moot_file_memory"] if "moot" in server:
                 return None
 
-    if name in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
+    kind = tool_kind(name)
+    if kind in ("write", "patch"):
         return _edit_why(ctx, name, inp, cwd)
-    if name != "Bash":
+    if kind != "shell":
         from dan.hooks.zone_guard.memory_call_refusal import memory_call_refusal
         return memory_call_refusal(ctx, name, inp, cwd)
     try:
@@ -54,11 +62,11 @@ def _why(ctx, name, inp, cwd):
 
 
 def mode_packages(ctx, d):
-    """Pretool for sessions outside the full lane check. Bash writes (including redirects) and editor writes
-    respect workshop and request docs protections. The designer is exempt; the docs seat is exempt for workshop
-    files and request SPEC files, not request INTERFACE files. Bash also checks package
-    managers, du, df, landing verbs and direct test runners; editors also protect Jin receipts. Beat the lead
-    record first and exit 2 with the reason on refusal or unreadable input."""
+    """Pretool for sessions outside the full lane check. Bash writes (including redirects), editor writes and
+    apply_patch writes respect workshop and request docs protections. The designer is exempt; the docs seat is exempt
+    for workshop files and request SPEC files, not request INTERFACE files. Bash also checks package managers, du, df,
+    landing verbs and direct test runners; editors and apply_patch also protect Jin receipts. Beat the lead record
+    first and exit 2 with the reason on refusal or unreadable input."""
     lead_beat(ctx, d)
     ctx.state.AGENT_ID = d.get("agent_id") or ""
     ctx.state.AGENT_TYPE = d.get("agent_type") or ""
