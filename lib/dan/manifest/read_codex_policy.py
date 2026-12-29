@@ -3,6 +3,7 @@ from __future__ import annotations
 import errno
 import tomllib
 from pathlib import Path
+from typing import Protocol
 
 from dan.manifest.codex_policy import CodexPolicy
 from dan.model.codex_launch_refused import CodexLaunchRefused
@@ -11,6 +12,10 @@ from dan.model.errors import FileError, TextError
 _SHOWN = "~/.codeteam/codex-launch-policy.toml"
 _STRING_PINS = ("name", "base_url", "wire_api")
 _OPTIONAL_PINS = {"env_key", "requires_openai_auth"}
+
+
+class _PolicyReader(Protocol):
+    def read_text(self, path: Path, /) -> str: ...
 
 
 def _nonblank(value: object) -> bool:
@@ -42,7 +47,7 @@ def _policy(document: dict) -> CodexPolicy:
     return CodexPolicy(provider, providers[provider])
 
 
-def read_codex_policy(files, home: Path) -> CodexPolicy | None:
+def read_codex_policy(files: _PolicyReader, home: Path) -> CodexPolicy | None:
     """Return the host's Codex launch policy under home, or None when the policy file does not exist."""
     try:
         document = tomllib.loads(files.read_text(home / ".codeteam" / "codex-launch-policy.toml"))
