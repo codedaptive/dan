@@ -9,13 +9,12 @@ from dan.paths.fault_log import fault_log_path
 from dan.ports.scheduler import Transport
 
 from .codex_bin import codex_bin
+from .codex_launch_thread import codex_launch_thread
 from .codex_pane_transport import CodexPaneTransport
 from .codex_queue_transport import CodexQueueTransport
 from .codex_seat import codex_seat
 from .codex_seat_text import codex_seat_text
-from .codex_thread_id import codex_thread_id
 from .orc_send import orc_send
-from .prepare_point import launch_context
 from .wakes import wakes
 
 if TYPE_CHECKING:
@@ -32,9 +31,7 @@ def _oldest_typable(rec: dict, msgs: list) -> list:
 def seat_transport(rt: Runtime, s: Session, rec: dict, msgs: list) -> tuple[Transport | None, list, str, bool]:
     if not codex_seat(rt, s.key):
         return rt.transport, msgs, rt.message_text(s, msgs), False
-    ctx = launch_context(rt.files, rt.team.dir / "launch" / f"{s.key}.sh")
-    thread = codex_thread_id(rt.files, ctx, s.key)
-    first_due = not thread and not rec.get("first_mail_typed")
+    ctx, thread, first_due = codex_launch_thread(rt, s.key, rec)
     if first_due:
         msgs = _oldest_typable(rec, msgs)
         if not msgs:
