@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from dan.manifest._codex_config_extras import _codex_config_extras
 from dan.manifest.codex_policy import CodexPolicy
 
@@ -19,6 +21,10 @@ def _hooks_key(team: str, hooks: object) -> str | None:
     return f'hooks.state."{stray[0]}"' if stray else None
 
 
+def _is_exact(table: object, pinned: Mapping[str, object]) -> bool:
+    return table == pinned and all(type(table[key]) is type(value) for key, value in pinned.items())
+
+
 def _codex_config_keys(team: str, config: dict, policy: CodexPolicy, team_root: str) -> tuple[str, str] | None:
     routing = [key for key in _ROUTING if key in config]
     if routing:
@@ -26,7 +32,7 @@ def _codex_config_keys(team: str, config: dict, policy: CodexPolicy, team_root: 
     if config.get("model_provider") != policy.provider:
         return "config-provider", "model_provider"
     providers = config.get("model_providers")
-    if not isinstance(providers, dict) or providers.get(policy.provider) != policy.pinned:
+    if not isinstance(providers, dict) or not _is_exact(providers.get(policy.provider), policy.pinned):
         return "config-provider", f"model_providers.{policy.provider}"
     others = sorted(set(providers) - {policy.provider})
     if others:
