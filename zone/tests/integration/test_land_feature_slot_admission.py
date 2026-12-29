@@ -145,11 +145,10 @@ def test_wo_cut_attempt_feature_slot(slot_case, case):
     before = c.ccwko("feature", "parent")
     result = c.land("wo-cut", "--attempt-of", predecessor, "successor")
     if case in ("open", "stale", "foreign-parent", "wrong-group", "ambiguous", "missing"):
+        assert result.returncode == 3, result.stderr
+        assert ("attempt-still-open" if case == "open" else "group-taken") in result.stderr
         if case == "missing":
-            assert result.returncode != 0, result.stderr
-        else:
-            assert result.returncode == 3, result.stderr
-        assert ("attempt-still-open" if case == "open" else "holder" if case == "missing" else "group-taken") in result.stderr
+            assert "holder" in result.stderr
         assert c.ccwko("feature", "parent") == before
         return
     assert result.returncode == 0, result.stderr
