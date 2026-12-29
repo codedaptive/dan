@@ -1951,7 +1951,11 @@ before writing, including on a dry run; missing approvals are reported by harnes
    `regenerate_launch`, `resume_here` and init's install gate). The `claude -p` child of a Codex seat (model-routing
    rule 4a) is loop's: the Codex CLI asks for the child, hooks' `agent_effort_guard` sees that
    start and hands a Claude-model start under a Codex seat to loop's launcher, `lib/dan/team/team_claude_child.py`,
-   which runs `check_launch` with harness `claude`, the model check (rule 2) and rule 4b. The guard still blocks the
+   which runs `check_launch` with harness `claude`, the model check (rule 2) and rule 4b. The landed launcher checks
+   that its parent is a Codex seat, probes the configured Claude binary, and starts it detached in the supplied working
+   folder as `claude -p --model <model> -- <prompt>`. It returns a child id and absolute report-file path without
+   waiting; a refused model starts nothing, and an unavailable binary or failed spawn is logged and posted as a NOTE
+   to the orchestrator. The guard still blocks the
    Codex-native start (exit 2), since no Claude model runs inside Codex; its message tells the agent that the child
    was started as `claude -p`, with the child's id and the file its report is written to, or, when the launcher
    refuses or `claude` is unavailable, that reason. The agent reads the report from that file. It is built alongside Codex
