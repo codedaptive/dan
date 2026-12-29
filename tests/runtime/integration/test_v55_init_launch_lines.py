@@ -13,6 +13,10 @@ from dan.runtime.init.regenerate_launch import regenerate_launch
         pytest.param("claude-opus-5-5", ("orc", "helper", "app"), "", "claude", "", id="all-managed-seats"),
         pytest.param("claude-opus-5-5", ("orc", "app"), "Codex", "claude", 'harness = "codex"', id="codex-assistant"),
         pytest.param("claude-opus-5-5", (), "Codex", "codex", "", id="codex-team-default"),
+        pytest.param("claude-opus-5-5", ("orc", "app"), "agy", "claude", 'harness = "agy"', id="agy-assistant"),
+        pytest.param("claude-opus-5-5", (), "agy", "agy", "", id="agy-team-default"),
+        pytest.param("claude-opus-5-5", ("orc", "app"), "grok", "claude", 'harness = "grok"', id="grok-assistant"),
+        pytest.param("claude-opus-5-5", (), "grok", "grok", "", id="grok-team-default"),
         pytest.param(
             "gemini-helium-high",
             ("orc", "app"),
@@ -61,7 +65,7 @@ path = "."
     shared_files.ensure_folder(home / "launch")
     old = f"'{tool / 'bin/codeteam-statusline'}' '{home / 'questions.md'}'"
     for seat in ("orc", "helper", "app"):
-        if seat in written or refusal != "Codex":
+        if seat in written or refusal not in ("Codex", "agy", "grok"):
             shared_files.write_text(home / "launch" / f"{seat}.sh", f"#!/bin/sh\n{old}\n")
     external = home / "launch" / "visitor.sh"
     shared_files.write(external, b"external script\r\n")
@@ -80,10 +84,11 @@ path = "."
         assert f"launch {seat}: wrote {path}" in output
     assert shared_files.read_bytes(external) == b"external script\r\n"
     if refusal:
-        assert any("WARN:" in line and refusal in line and "helper" in line for line in output)
+        assert any("WARN:" in line and refusal.lower() in line.lower() and "helper" in line for line in output)
         assert not any(line.startswith("launch helper: wrote") for line in output)
-        if refusal == "Codex":
+        if refusal in ("Codex", "agy", "grok"):
             for seat in set(("orc", "helper", "app")) - set(written):
+                assert any("WARN:" in line and refusal.lower() in line.lower() and seat in line for line in output)
                 assert not shared_files.exists(home / "launch" / f"{seat}.sh")
         else:
             assert shared_files.read_text(home / "launch" / "helper.sh") == f"#!/bin/sh\n{old}\n"

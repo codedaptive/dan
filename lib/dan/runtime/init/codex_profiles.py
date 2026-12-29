@@ -4,13 +4,14 @@ from collections.abc import Iterable
 
 from dan.manifest.codex_profile_stem import codex_profile_stem
 from dan.ports.session import Session
+from dan.runtime.init.codex_home import codex_home
 from dan.runtime.init.codex_toml import codex_toml
 from dan.runtime.launch import Launch
 
 
 def codex_profiles(session: Session, t, team, seats: Iterable[str]) -> None:
     files = session.ports.files
-    folder = t.home / "codex" / "profiles"
+    folder = codex_home(t) / "profiles"
     files.ensure_folder(folder)
     for seat in seats:
         role = Launch.launch_target(session, t, team, seat)[3]

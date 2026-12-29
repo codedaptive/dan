@@ -10,8 +10,9 @@ from dan.runtime.scripts import Scripts
 
 def regenerate_launch(session: Session, t, team: dict, sessions: dict) -> None:
     for n in [*t.staff(), *team["lanes"]]:
-        if harness_of(t.m, n) == "codex":
-            Output.warn(session, f"launch {n}: Codex seat, no launch script written")
+        harness = harness_of(t.m, n)
+        if harness != "claude":
+            Output.warn(session, f"launch {n}: {harness.capitalize()} seat, no launch script written")
             continue
         cwd, display, agent, role, mode, model = Launch.launch_target(session, t, team, n)
         try:

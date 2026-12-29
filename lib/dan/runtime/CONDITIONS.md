@@ -57,5 +57,5 @@
 - The native owner forwards TERM, INT and HUP to the running child. `lib/dan/contracts/test_session.py::test_owned_running_signal`
 - Standing worktrees keep lane order and v5.5 adds sorted zone directories only. `tests/runtime/integration/test_v55_setup.py::test_zone_folders`
 - Init and the trust command approve the team root with the launch folders, per folder, nothing global — tests/runtime/tests/unit/test_trust_launch_dirs.py::test_cmd_trust_launch_dirs, tests/runtime/test_init_trust_folders.py::test_trust_step_director_includes
-- Launch refuses a Codex seat by name before writing its script — `tests/runtime/test_v55_launch_refusal.py::test_cmd_launch_refuses_codex_target`
-- A Codex seat never resumes a Claude transcript — `tests/runtime/test_v55_launch.py::test_resume_requires_local_transcript`
+- Launch refuses a Codex, agy or grok seat by name before writing its script — `tests/runtime/test_v55_launch_refusal.py::test_cmd_launch_refuses_codex_target`
+- A Codex, agy or grok seat never resumes a Claude transcript — `tests/runtime/test_v55_launch.py::test_resume_requires_local_transcript`
