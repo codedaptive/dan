@@ -19,6 +19,9 @@ class FakeTerminalsInput:
         status = self._deliver(t, text + "\r")
         return TerminalSent(t.turn, t.status and t.status.state, status and status.state == "working")
 
+    def type_text(self, terminal: str, text: str, machine: str | None = None) -> None:
+        self._deliver(self.get(terminal, machine), text)
+
     def keys(self, terminal: str, keys: list[str], machine: str | None = None) -> None:
         codes = {"enter": "\r", "esc": "\x1b"}
         self._deliver(self.get(terminal, machine), "".join(codes.get(k, k) for k in keys))
