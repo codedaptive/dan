@@ -79,6 +79,7 @@ def _launch(self, s, st, fresh, pane, resume, codex):
            "restart_pending": None, "restart_marked_at": None, "restart_unreadable_reported": None,
            "stop_screen_hold": None,
            "seat_resume": None,
+           "first_mail_typed": None,
            "idle_clear": None,
            "identity": None, "identity_owed": True, "unknown_owner": None, "unrecorded_before_change": None,
            "unknown_owner_since": None, "stop_retry_at": None, "stop_refusals": 0,
