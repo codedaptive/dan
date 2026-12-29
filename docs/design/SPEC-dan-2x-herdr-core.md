@@ -1730,7 +1730,11 @@ unchanged by anything here.
   - **Which folder is which** (Coord-loop #20370). `-C` (and grok's `--cwd`) is the seat's launch folder, where
     it works: a lane seat's worktree. The seat's `.thread.json` and session directory live in its seat home
     (`workcrews/<lane>` for a lane seat), not in the launch folder. `CODEX_HOME` is neither: it is the team's
-    `<team folder>/codex-home`, shared by the team's Codex seats.
+    `<team folder>/codex-home`, shared by the team's Codex seats. On start, the scheduler records the resolved
+    harness and the launch target's session directory in the seat's state, so transcript readers can select the Codex
+    source and locate its thread record.
+  - The Codex launch script prepends Dan's `lib` directory to the seat's `PYTHONPATH`, preserving a nonempty existing
+    seat value after it.
 - **The profile and policy** follow §33 step 1: the host policy `~/.codeteam/codex-launch-policy.toml`, the team's
   `config.toml` allowlist, the hashed read-only profile snapshot re-checked just before start, never a direct login or
   another provider. The policy file has the team config's shape, `model_provider` plus one
