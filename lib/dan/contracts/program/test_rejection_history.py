@@ -1,4 +1,3 @@
-# codechi:test zit
 import pytest
 
 from dan.adapters.files import LocalFiles
