@@ -1077,7 +1077,11 @@ stop, `halt`, the loop's own terminal, the forced stop, the kill after a wait an
   designer. hc's terminal record has a pid and no birth token (shared's question 4), which is why the address, not
   the pid, is the identity.
 - **Runtime's tools** that type to a seat or read its screen (`codeteam-continue`, `codeteam-type-all`) take the
-  seat's recorded address from its record and use the terminals port, as the loop does.
+  seat's recorded address from its record and use the terminals port, as the loop does. Both tools select the screen
+  reader by the seat's harness. Claude seats keep their existing checks; non-Claude seats, including Codex, are held:
+  `codeteam-type-all` sends neither the requested command nor Escape, and `codeteam-continue` sends no `continue`.
+  For an unknown harness, type-all leaves the seat unreached with the lookup error; continue skips the affected
+  recorded team or individual herdr seat. An unmatched herdr seat uses the team's default harness.
   - **Continue's team sessions.** `codeteam-continue` opens terminals separately for each team that is not stopped,
     using `dan-<product>` from the manifest's product word or, when absent, its file stem. `HC_SESSION` does not
     select the team's session. A team whose hc does not answer contributes no live hc seats; a manifest or team

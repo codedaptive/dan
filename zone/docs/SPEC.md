@@ -112,7 +112,11 @@ waits and retries as for a busy seat. A terminal lookup failure, missing termina
 port for a recorded live address, or herdr agent-list failure leaves the affected
 seat not reached with the reason. Recorded seats with no live address or an ended
 terminal are omitted. A real run exits 1 if any seat remains unreached or is
-refused; a dry run makes one pass and exits 0.
+refused; a dry run makes one pass and exits 0. The tool selects its screen checks by harness: Claude seats retain
+those checks, while non-Claude seats, including Codex, are held and receive neither the command nor Escape. A harness
+lookup error leaves the seat unreached with the error. `codeteam-continue` likewise holds non-Claude seats and never
+sends them `continue`; an unknown harness skips the affected recorded team or individual herdr seat, while an
+unmatched herdr name uses the team's default harness.
 
 ## Zone moves after a publish
 
