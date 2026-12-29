@@ -65,3 +65,9 @@ The §9c API with #941 is on ccwkolib develop 5048ea8 (compile and integration p
 
 §17A item 9 records the verified 5048ea8 exits: duplicate child cut exits 3 `record-exists`; a new dependency on a
 closed or withdrawn child exits 3 `transition-not-allowed`; a repeated edge exits 0 unchanged.
+
+## Amendment 6 (2026-12-29, Kong #20163, Orc #20165)
+
+§8 step 1 merged in approval order, which nothing ordered, so a consumer approved first could land before its
+producer. Now a feature's children in a batch are ordered producers first by their recorded dependencies; approval
+order governs only everything else.
