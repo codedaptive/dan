@@ -14,7 +14,9 @@ if TYPE_CHECKING:
     from .team import Team
 
 
-def launch_claude_child(team: Team, parent_seat: str, model: str, prompt: str, cwd: Path) -> ClaudeChildLaunch:
+def launch_claude_child(
+    team: Team, parent_seat: str, model: str, prompt: str, cwd: Path, deadline: float | None = None
+) -> ClaudeChildLaunch:
     """Spawn the child detached and return without waiting. A refused or unavailable launch is answered, not raised."""
     flags = ["-p", "--model", model, "--", prompt]
     env = dict(team.ports.env)
@@ -23,7 +25,8 @@ def launch_claude_child(team: Team, parent_seat: str, model: str, prompt: str, c
     except ValueError as error:
         return ClaudeChildLaunch(False, None, None, str(error))
     claude = team.ports.seats.launch_target(team.team_json(), seat.key).claude_bin
-    if found := team.probe_factory(team.proc, "claude", path=claude).probe():
+    probe = team.probe_factory(team.proc, "claude", path=claude)
+    if found := probe.probe() if deadline is None else probe.probe(timeout=deadline):
         return _report_unavailable(team, f"{found.driver} unavailable: {found.reason}")
     child_id = team.ports.clock.new_sid()
     folder = team.dir / "claude-children"
