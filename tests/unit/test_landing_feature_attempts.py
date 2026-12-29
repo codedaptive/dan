@@ -1,5 +1,4 @@
 from copy import deepcopy
-from types import SimpleNamespace
 
 import pytest
 
@@ -7,6 +6,11 @@ from dan.fakes.promotion import FakePolicy
 from dan.landing.features.record_landed import record_landed
 from dan.landing.features.store import FeatureStore
 from dan.model.feature import Feature
+
+
+pytestmark = pytest.mark.skipif(
+    not hasattr(Feature, "current_attempt"), reason="Shared Feature.current_attempt is not available"
+)
 
 
 @pytest.fixture
@@ -30,11 +34,6 @@ def attempts(landing_case):
     ports.feature_policy = FakePolicy([{"name": "attempts", "request": [
         {"operation": "feature", "parent": "parent"}], "expected": [{"answer": answer}]}])
     ports.promotion_store = team.dir / "promotion"
-    if not hasattr(Feature, "current_attempt"):
-        view = ports.feature_policy.feature("parent", store=ports.promotion_store)
-        current = {"old": "new", "middle": "new", "new": "new", "consumer": "consumer"}
-        ports.feature_policy = SimpleNamespace(feature=lambda parent, *, store: SimpleNamespace(
-            children=view.children, current_attempt=current.__getitem__))
     team.save_record(team.dir / "v55-features.json", {"parent": {**answer, "corrected": True}})
     return ports, team, FeatureStore(ports, team), children
 

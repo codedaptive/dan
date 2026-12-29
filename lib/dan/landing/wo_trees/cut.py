@@ -137,6 +137,11 @@ def _cut_names(ports: LandingPorts, a) -> tuple[str | None, str]:
 
 def _cut_zone_and_partners(ports: LandingPorts, team, zone, wo, staff_as_orc, recut, partners):
     zone = cut_zone(ports, team, zone, wo, staff_as_orc, recut)
+    if recut:
+        rec = team.wo(wo)
+        if "correction" in rec and "workspace" not in rec:
+            die(ports, f"wo-cut {wo}: its correction cut did not finish; run wo-cut --attempt-of "
+                       f"{rec['attempt_of']} {wo}")
     if partners:
         partners = ports.cut_partners(team, zone, wo, partners)
     warn_missing_partners(ports, team, zone, partners or [])

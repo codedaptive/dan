@@ -97,7 +97,7 @@ def _record(ports: LandingPorts, team: Team, wo: str) -> tuple[dict, bool]:
 
 def _cut_folder(ports: LandingPorts, team: Team, entry, group: str, done: str, rec: dict, fields: dict) -> None:
     """The successor's folder, record and, for a feature child, its place in the feature, unless all are there. A
-    top-level record is written only after its order is registered, so one with no record is registered first."""
+    top-level successor with no record is registered first; a record with no folder was registered already."""
     intent, successor = entry.intent, entry.outcome.successor
     made = bool(rec) and ports.files.exists(team.root / "wo" / group / successor)
     if made and (not intent.parent or FeatureStore(ports, team).child(successor)):
@@ -111,14 +111,17 @@ def _cut_folder(ports: LandingPorts, team: Team, entry, group: str, done: str, r
     refuse_existing(ports, FeatureStore(ports, team).read(), successor)
     warn_missing_partners(ports, team, group, [])
     if not rec:
-        _register(ports, fields["attempt_of"], entry, group, done)
+        _register(ports, team, entry, group, done, fields)
     wo_cut_folder(ports, team, group, successor, None, None, intent.goal, done, feature=fields)
 
 
-def _register(ports: LandingPorts, predecessor: str, entry, group: str, done: str) -> None:
-    """The successor's ccwko order."""
-    intent = entry.intent
+def _register(ports: LandingPorts, team: Team, entry, group: str, done: str, fields: dict) -> None:
+    """The successor's ccwko order, then the work order record that keeps it was made. The record names no workspace,
+    so join refuses it until its folder is cut; a folder add that fails puts this record back."""
+    intent, successor = entry.intent, entry.outcome.successor
     ports.feature_policy.cut(
-        entry.outcome.successor, store=ports.promotion_store, group=group, goal=intent.goal, done_when=done,
+        successor, store=ports.promotion_store, group=group, goal=intent.goal, done_when=done,
         at=stamp(ports.clock.now(), Stamp.UTC), actor=ports.actor, depends_on=intent.dependencies,
-        attempt_of=predecessor)
+        attempt_of=fields["attempt_of"])
+    team.save_wo({"wo": successor, "zone": group, "tree": str(team.root / "wo" / group / successor),
+                  "goal": intent.goal, "done": done, **fields})

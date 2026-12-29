@@ -7,6 +7,7 @@ from unittest.mock import Mock
 import pytest
 
 from dan.landing.wo_trees.cut import cmd_wo_cut
+from dan.model.errors import JjError
 from dan.model.process import Result
 
 
@@ -15,7 +16,7 @@ def attempt_case(landing_case):
     ports, team = landing_case
     team.m["land"] = {"enabled": True, "seed_index": False}
     team.zones = {"app": ["app"]}
-    team.save_wo({"wo": "previous", "zone": "app", "goal": "Saved goal", "done": "Saved done"})
+    team.save_wo({"wo": "previous", "zone": "app", "goal": "Previous goal", "done": "Saved done"})
     ports.files.ensure_folder(team.repo / ".git")
     ports.files.write_text(team.dir / "ccwuji-setup.json", "{}")
     ports.proc.programs["git"] = lambda _: (0, Result(0, b"zone-tip\n"))
@@ -48,17 +49,19 @@ def attempt_case(landing_case):
 
 @pytest.mark.parametrize(
     "case", ["absent", "unauthorized", "ambiguous", "issue", "authorized-refer", "replay",
-             "successor-mismatch", "consumed-different", "unrelated-live", "unrelated-retired"]
+             "successor-mismatch", "consumed-different", "unrelated-live", "unrelated-retired",
+             "retired-predecessor"]
 )
 def test_cmd_wo_cut_attempt_of(attempt_case, capsys, case):
     ports, team, entry, path = attempt_case.ports, attempt_case.team, attempt_case.entry, attempt_case.path
-    if case in ("absent", "unauthorized", "ambiguous"):
-        message = {"absent": "no rejection for previous", "unauthorized": "submission-a not authorized",
+    if case in ("absent", "ambiguous"):
+        message = {"absent": "no rejection for previous",
                    "ambiguous": "multiple candidates: submission-a, submission-b"}[case]
         ports.rejection_history.entry_for_order.side_effect = ValueError(message)
     else:
-        if case == "authorized-refer":
+        if case in ("unauthorized", "authorized-refer"):
             entry.outcome.disposition = "refer"
+        if case == "authorized-refer":
             entry.authorization = ("designer", "2026-12-29T12:00:00Z")
         if case == "consumed-different":
             entry.consumed_by = "saved-successor"
@@ -70,6 +73,12 @@ def test_cmd_wo_cut_attempt_of(attempt_case, capsys, case):
 
         ports.rejection_history.entry_for_order.side_effect = lookup
 
+    retired = None
+    if case == "retired-predecessor":
+        ports.files.remove(team.wo_file("previous"))
+        retired = team.wo_file("previous").with_suffix(".retired.json")
+        team.save_record(retired, {"wo": "previous", "zone": "app", "goal": "Previous goal", "done": "Saved done"})
+        retired_bytes = ports.files.read_bytes(retired)
     existing = None
     if case in ("unrelated-live", "unrelated-retired"):
         existing = team.wo_file("saved-successor")
@@ -86,8 +95,10 @@ def test_cmd_wo_cut_attempt_of(attempt_case, capsys, case):
         diagnostic = capsys.readouterr().err.lower()
         if case == "ambiguous":
             assert "submission-a" in diagnostic and "submission-b" in diagnostic
-        elif case in ("absent", "unauthorized"):
+        elif case == "absent":
             assert message in diagnostic
+        elif case == "unauthorized":
+            assert "authoriz" in diagnostic
         assert not ports.files.exists(path)
         if existing is not None:
             assert ports.files.read_text(existing) == '{"wo":"saved-successor","zone":"app","goal":"Unrelated","done":"Other"}'
@@ -99,6 +110,10 @@ def test_cmd_wo_cut_attempt_of(attempt_case, capsys, case):
     else:
         cmd_wo_cut(ports, team, args)
         assert ports.files.exists(path)
+        if retired is not None:
+            assert ports.files.read_bytes(retired) == retired_bytes
+            assert not ports.files.exists(team.wo_file("previous"))
+            assert not ports.files.exists(team.root / "wo/app/previous")
         record = team.wo("saved-successor")
         assert (record["wo"], record["zone"], record["goal"], record["done"]) == (
             "saved-successor", "app", "Saved goal", "Saved done"
@@ -129,19 +144,27 @@ def test_cmd_wo_cut_attempt_of(attempt_case, capsys, case):
 
 @pytest.mark.parametrize("holder,admitted", [
     ("closed", True), ("withdrawn", True), ("cut", False), ("other-current", False),
+    ("checkout-retry", True),
 ])
 def test_cmd_wo_cut_attempt_feature_slot(attempt_case, capsys, holder, admitted):
     ports, team, entry, path = attempt_case.ports, attempt_case.team, attempt_case.entry, attempt_case.path
     entry.intent.parent = "parent"
+    entry.intent.dependencies = ("producer",)
     ports.rejection_history.entry_for_order.return_value = entry
+    ports.git_history.init(str(team.repo))
+    commit = ports.git_history.commit(team.repo, "producer", allow_empty=True)
+    ports.git_history.create_branch(team.repo, "zone/producer-zone", commit)
+    ports.proc.programs["git"] = lambda inv: (0, Result(0, b"" if "diff" in inv.argv else b"zone-tip\n"))
     previous = {"id": "previous", "parent": "parent", "group": "app",
-                "state": "closed" if holder == "other-current" else holder,
+                "state": "closed" if holder in ("other-current", "checkout-retry") else holder,
                 "dependencies": [], "unmet_dependencies": [], "cleanup_pending": False}
-    children = [previous]
+    children = [previous, {"id": "producer", "parent": "parent", "group": "producer-zone", "state": "closed",
+                           "dependencies": [], "unmet_dependencies": [], "cleanup_pending": False, "joined": commit}]
     if holder == "other-current":
         children.append({**previous, "id": "other", "state": "cut", "attempt_of": "previous"})
     current = "other" if holder == "other-current" else "saved-successor"
-    view = SimpleNamespace(children=[SimpleNamespace(id=child) for child in ("previous", current)],
+    view = SimpleNamespace(children=[SimpleNamespace(id=child, attempt_of=None if child == "previous" else "previous")
+                                     for child in ("previous", current)],
                            current_attempt=lambda child: current if child == "previous" else child)
     ports.feature_policy.feature = Mock(return_value=view)
     feature_file = team.dir / "v55-features.json"
@@ -149,10 +172,28 @@ def test_cmd_wo_cut_attempt_feature_slot(attempt_case, capsys, holder, admitted)
                                               "parent_ready": False, "corrected": holder == "other-current"}})
     predecessor = team.wo("previous")
     args = Namespace(attempt_of="previous", zone="app", wo="saved-successor")
+    if holder == "checkout-retry":
+        ports.history.zit_lock = lambda *args, **kwargs: nullcontext()
+        ports.try_exclusive = lambda *args, **kwargs: nullcontext(True)
+
+        def checkout(repo, zone, target, *args, **kwargs):
+            if ports.history.add_request_folder.call_count == 1:
+                raise JjError("checkout failed")
+            ports.files.ensure_folder(target)
+
+        ports.history.add_request_folder.side_effect = checkout
+        with pytest.raises(SystemExit) as refusal:
+            cmd_wo_cut(ports, team, args)
+        assert refusal.value.code != 0
+        assert not ports.files.exists(path)
+        assert ports.feature_policy.cut.call_count == 1
+        ports.rejection_history.consume.assert_not_called()
     if admitted:
         cmd_wo_cut(ports, team, args)
         assert ports.files.exists(path)
         assert team.wo("saved-successor")["parent"] == "parent"
+        assert team.wo("saved-successor")["dependencies"] == ["producer"]
+        assert ports.feature_policy.cut.call_args.kwargs["depends_on"] == ["producer"]
         assert ports.feature_policy.cut.call_args.kwargs["parent"] == "parent"
         assert ports.feature_policy.cut.call_args.kwargs["group"] == "app"
         assert ports.feature_policy.cut.call_args.kwargs["attempt_of"] == "previous"
@@ -160,6 +201,7 @@ def test_cmd_wo_cut_attempt_feature_slot(attempt_case, capsys, holder, admitted)
         saved = json.loads(ports.files.read_text(feature_file))["parent"]["children"]
         assert saved[0] == previous
         assert saved[-1]["id"] == "saved-successor"
+        assert saved[-1]["dependencies"] == ["producer"]
     else:
         with pytest.raises(SystemExit) as refusal:
             cmd_wo_cut(ports, team, args)
