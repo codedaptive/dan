@@ -480,6 +480,11 @@ removal is attempted after the link operation.
 - `bounded_lock` accepts optional `orchestrator`, `team` and `send` arguments. After recording a stalled lock it attempts a repeated-fault notice when both orchestrator and send are supplied; a notice failure does not replace the timeout. Repeated-fault detection matches the reason and, when a team is supplied, the team derived from the record's folder; with no team it matches the tool machine-wide instead. It alerts on a second matching record within an hour, at most once per reason per rolling hour, and names the tool's owner (or `Dan` if no owner is known). `raise_repeated_fault` accepts an optional `record`: when supplied it finds the record by ID, or by its fields when it has no ID, and judges the matching log records in file order up to and including that record; later lines cannot change its verdict, and an absent record sends no notice and returns false. Without a record it judges the newest matching record in time order. `bounded_lock` supplies the record it just appended.
 - Wuji's held-lock wait reports one `lock-wait` fault, when a fault log is configured, after its `bound` seconds (1800 by default), measured from the first held answer. Other than the save-push deadline, the wait continues after reporting. Save-push instead has one 600-second default deadline from the call's start, including held-lock retries; each child gets the remaining time, and expiry raises `WujiRefused` with outcome `timeout`.
 
+### Codex seat launch
+
+- Before creating a Codex seat's pane, the loop prepares its profile using the seat's role, model and working folder, the team's Codex home and installed plugin, and the Codex binary and hooks hash from the install record. A preparation refusal leaves the seat unstarted rather than falling back to Claude. The loop records and logs the refusal, suppressing repeated reports of the same reason in an episode.
+- The Codex launch script executes the prepared Codex argv instead of Claude's argv and exports the resolved `CODEX_HOME`. A recorded Codex thread is used for resume; without one the launch is fresh. The loop does not put queued mail into the Codex launch script's first prompt.
+
 ### Scheduler repeated faults and mirror-overrun cursor
 
 - When a Codex seat's home is refused during turn lookup or plugin-root lookup, the lookup returns `None` and the tick continues. The scheduler attempts to record a `codex-home-refused` seat fault on the first refusal in an episode and logs the refusal's own reason in the loop log. Further refusals on that seat's record do not repeat the attempt; a successful home lookup clears the episode marker. A successfully recorded fault participates in the repeated-fault notice below.
@@ -506,6 +511,7 @@ for that check in HEAD. See `zone/tests/test_codeteam_jin_receipts_passing.py`.
 
 - `install_record(path=None, *, files) -> dict` reads the record that `codeteam install` writes (SPEC v5.5 §25). With no `path` it reads
   `DEFAULT_PATH = "~/.codeteam/install.toml"`, and `~` is expanded each time it is called; `path` may be a `str` or a `Path`.
+  The loop reads the team's `[v2] install_record` manifest value as that path when supplied, or the host default otherwise.
   The file is TOML: `[harness]` holds harness settings, `[branches]` holds the strings `develop`, `candidate` and
   `main`, `[mirror]` holds the string `remote`, the default mirror remote, and `[codex]` may hold `hooks_sha256`.
 - It returns `{"exists": bool, "harness": {name: bool}, "harness_bin": {name: {"path": str, "version": str}},
