@@ -281,6 +281,7 @@
 ## promotion
 
 - `PromotionPolicy.evaluate(transition, parent, revision, scope, policy, results, *, revisions=None)` returns an `Evaluation`, whose `eligible` is the verdict — lib/dan/contracts/test_promotion.py::test_evaluate
+- `PromotionPolicy.record_result(order, result, *, store=None)` records one result at `result.revision`; per-name producer revisions belong to `evaluate` — lib/dan/contracts/test_promotion.py::test_evaluate
 - A refusal raises `PolicyFault` carrying its outcome, never an `Evaluation` — lib/dan/contracts/test_promotion.py::test_evaluate, tests/unit/test_dan_adapters_ccwko.py::test_evaluate_fault
 - `LandingPorts` carries `promotion: PromotionPolicy`, a program-wired port (not an init argument) that the landing program fills; landing evaluates promotion only through it and never imports an adapter. Until the program wires it, reading it raises `AttributeError` — tests/unit/test_dan_ports_landing_promotion.py
 - `LandingPorts.uid` is an int, or None where `os.getuid` does not exist (Windows) — tests/unit/test_dan_ports_landing_promotion.py::test_landing_ports_uid_is_optional
@@ -291,3 +292,7 @@
 - An old fact whose retire failed after the new fact was filed has one outcome in that list — tests/unit/test_dan_team_memory_moot.py::test_decide_retire_outcome, tests/unit/test_dan_team_memory_moot.py::test_set_milestone_status_retire_outcome
 - A failure before or at filing raises `TeamMemoryError` and retires nothing — tests/unit/test_dan_team_memory_moot.py::test_decide_before_filing_failure
 - `CodexQueue.deliver(thread, text) -> bool` (dan.ports.codex_queue) delivers one message to a Codex thread and says whether it was delivered (herdr-core §17.3) — lib/dan/contracts/test_codex_queue.py
+
+## CLI probe
+
+- `CliProbe.probe(timeout=30)` takes a per-call timeout in seconds, default 30, and returns `None` when the CLI is available or `DriverUnavailable` when it cannot run — lib/dan/contracts/test_agy.py::test_agy_probe, lib/dan/contracts/test_grok.py::test_grok_probe

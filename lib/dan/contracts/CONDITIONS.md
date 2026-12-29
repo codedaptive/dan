@@ -237,7 +237,7 @@
 
 ## promotion
 
-- The suite runs `Ccwko` and `FakePolicy` over every evaluate step of the fixtures in `$CCWKO_FIXTURES`; it skips, never passes, without fixtures, on a `Ccwko` leg without the binary, and on a step with an `order` — lib/dan/contracts/test_promotion.py::test_evaluate
+- The suite runs result recording and evaluation against `Ccwko` and `FakePolicy` over the fixtures in `$CCWKO_FIXTURES`, including ordered evaluation with producer revisions; the real result case records a single revision before evaluating per-name revisions. It skips, never passes, without fixtures and on a `Ccwko` leg without the binary. The fake skips lifecycle-only fixtures with no promotion operation; an order is no reason to skip — lib/dan/contracts/test_promotion.py::test_evaluate
 - A fixture with no evaluate step gives one case per leg that skips with a reason — lib/dan/contracts/test_promotion.py::test_evaluate
 
 ## team memory retire outcomes

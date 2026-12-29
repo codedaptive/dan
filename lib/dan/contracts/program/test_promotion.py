@@ -75,12 +75,12 @@ _revision_cut = {"operation": "cut", "id": "wo-revision", "group": "lib", "goal"
                  "done_when": "done", "at": "2026-12-26T09:00:00Z", "actor": "dan"}
 _revision_result = {"operation": "result", "id": "wo-revision", "result_id": "z-revision", "name": "zone-test",
                     "outcome": "pass", "revision": "r1", "scope": "lib", "at": "2026-12-26T10:00:00Z",
-                    "actor": "dan", "evidence": ["proof"], "revision_of": _revisions}
+                    "actor": "dan", "evidence": ["proof"]}
 _revision_evaluate = {"operation": "evaluate", "transition": "zone", "parent": "develop-1.0", "revision": "r1",
                       "scope": "lib", "order": "wo-revision", "revision_of": _revisions}
 _on_revision_cut = {"state": "cut", "history_entries": 1}
 _fixtures.extend([
-    {"name": "dan_producer_revisions_record_and_evaluate",
+    {"name": "dan_result_then_evaluate_with_producer_revisions",
      "policy": {"transitions": {"zone": {"default": ["zone-test"]}}}, "results": [],
      "request": [_revision_cut, _revision_result, _revision_evaluate],
      "expected": [_on_revision_cut, _on_revision_cut, _zone_answer("r1", "pass", "z-revision")]},

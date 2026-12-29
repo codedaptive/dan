@@ -230,10 +230,14 @@
 ## promotion
 
 - `FakePolicy(fixtures)` (dan.fakes.promotion) looks each answer up in the shared fixture files and evaluates nothing — lib/dan/contracts/test_promotion.py::test_evaluate
-- `promotion_cases(fixture)` turns one fixture file into one case per evaluate step: a step's `policy` replaces the file's, its `results` follow the file's, and its `revision_of` gives the revisions — lib/dan/contracts/test_promotion.py::test_evaluate
+- `promotion_cases(fixture)` gives cases for result and evaluate steps. A result case stores the result at its own revision, with no revisions map. For an evaluate step, the step's `policy` replaces the fixture's, its `results` follow the fixture's, and its `revision_of` gives the producer revisions — lib/dan/contracts/test_promotion.py::test_evaluate
 
 ## team memory
 
 - `FakeTeamMemory(retire_failures=...)` returns those outcomes from `decide` and `set_milestone_status` — lib/dan/contracts/test_team_memory.py::test_fake_retire_outcomes
 - With no `retire_failures`, both return `[]` — lib/dan/contracts/test_team_memory.py::test_decisions, lib/dan/contracts/test_team_memory.py::test_milestone_status
 - `FakeCodexQueue(*, result=True)` (dan.fakes.codex_queue) records each attempted delivery and returns its configured result — lib/dan/contracts/test_codex_queue.py
+
+## CLI probe
+
+- `FakeAgy.probe` and `FakeGrok.probe` take the same timeout parameter and keep their configured availability — lib/dan/contracts/test_agy.py::test_agy_probe, lib/dan/contracts/test_grok.py::test_grok_probe
