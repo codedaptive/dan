@@ -166,7 +166,7 @@ def promotion_policy(request, promotion_case, tmp_path):
         fixture = case
     if request.param == "fake":
         policy = FakePolicy([fixture] if isinstance(case, tuple) or "seed" in case or case.get("cut_replay")
-                            or case.get("stored_results") else _fixtures)
+                            or case.get("stored_results") else _fixtures, stores=(tmp_path / "empty-store",))
     else:
         binary = os.environ.get("CCWKO_BINARY", local_binary(os.path.expanduser, os.path.exists, "ccwko"))
         available = (os.path.isfile(binary) and os.access(binary, os.X_OK)) if os.path.isabs(binary) else shutil.which(binary)
@@ -177,6 +177,7 @@ def promotion_policy(request, promotion_case, tmp_path):
         policy = Ccwko(ProcAdapter(), LocalFiles(), binary)
     store = tmp_path / "store"
     if isinstance(case, dict) and case.get("stored_results"):
+        (tmp_path / "empty-store").mkdir()
         return policy, case
     if isinstance(case, dict) and case.get("cut_replay"):
         if request.param == "ccwko":

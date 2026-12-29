@@ -39,8 +39,9 @@ def _call_key(call: Mapping) -> str:
 
 
 class FakePolicy:
-    def __init__(self, fixtures: Iterable[dict]) -> None:
+    def __init__(self, fixtures: Iterable[dict], *, stores: Iterable[Path] = ()) -> None:
         fixtures = list(fixtures)
+        self._stores = {str(store) for store in stores}
         self._table = {_case_key(case): case["expected"]
                        for fixture in fixtures for case in promotion_cases(fixture)}
         self._stored: dict[tuple[str | None, str | None], list[dict]] = {}
@@ -73,7 +74,7 @@ class FakePolicy:
         if key in self._orders:
             results = tuple(map(PolicyResult.from_json, self._stored.get(key, [])))
             return StoredResults("results" if results else "empty", results)
-        if any(place == key[0] for place, _ in self._orders):
+        if key[0] in self._stores or any(place == key[0] for place, _ in self._orders):
             return StoredResults("absent-order", detail=f"order not found: {order}")
         return StoredResults("missing-store", detail=f"no store folder: {store}")
 
