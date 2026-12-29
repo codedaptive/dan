@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from dan.contracts.program.cut_replay_cases import CUT_REPLAY_CASES
+from dan.contracts.cut_replay_cases import CUT_REPLAY_CASES
 from dan.model.policy_fault import PolicyFault
 from dan.model.policy_result import PolicyResult
 
