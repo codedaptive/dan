@@ -9,7 +9,11 @@ from dan.zone.scope_dirs import scope_dirs
 
 
 def bind_zone_tool(ports):
-    zone_ports = SimpleNamespace(files=ports.files, rules=ZoneRules(ports.files), env={})
+    def tracked_files(repo, *, paths=()):
+        return ports.git_index.files(repo, paths=paths)
+
+    zone_ports = SimpleNamespace(files=ports.files, rules=ZoneRules(ports.files), env={},
+                                 git=SimpleNamespace(files=tracked_files))
     ports.zone_ports = lambda: zone_ports
     ports.zone_tool = lambda: SimpleNamespace(scope_dirs=partial(scope_dirs, ports=zone_ports),
                                               plan_legs=partial(plan_legs, ports=zone_ports),
