@@ -22,3 +22,9 @@ crate, so this stays within Bob's "existing scoped Make targets".
 Land's interface is `make zone-test-one DIR=<nested folder>`; the cargo leg is zone-tool's implementation of it.
 `root_plan` answers the nested folder as a package (`whole` true), and land drops the nested step when the enclosing
 crate is selected, so there is no duplicate run.
+
+## Amendment 2 (2026-12-28, Director-Dan2x #18702, zonetool general:11125)
+
+The no-target case follows Bob's constraint (#18643: no unrelated siblings), which governs over the "else `--tests`"
+in the first text and in decision 10b1d704: an owned nested folder with no test target of its own gets no leg and is
+reported empty. `--tests` would run every integration target in the package, siblings included.
