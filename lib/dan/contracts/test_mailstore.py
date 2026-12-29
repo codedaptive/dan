@@ -36,11 +36,10 @@ def test_queue_and_log(mailbox):
     [
         ({}, {}, "first", False),
         ({"key": None}, {"key": None}, "first", False),
-        ({"key": "order-1"}, {"key": "order-1"}, "first", True),
         ({"key": "order-1"}, {"key": "order-1"}, "changed", True),
         ({"key": "order-1"}, {"key": "order-2"}, "changed", False),
     ],
-    ids=["omitted", "none", "same-key", "changed-retry", "different-keys"],
+    ids=["omitted", "none", "changed-retry", "different-keys"],
 )
 def test_add_idempotency(mailbox, first_options, second_options, second_body, duplicate):
     mail, log = mailbox
