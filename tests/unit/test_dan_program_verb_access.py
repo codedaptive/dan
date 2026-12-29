@@ -7,7 +7,7 @@ import pytest
 
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
-from dan.program.verb_access import handoff_readable, verb_access
+from dan.program.verb_access import verb_access
 
 
 def _access_setup(config, repo):
@@ -184,6 +184,24 @@ def test_verb_access(caller, seat, scope, kind, action, repo, config, tokens, bo
             assert "is not a seat" not in result
 
 
+@pytest.mark.parametrize("action,target", [
+    pytest.param("read", None, id="read-implicit-own"),
+    pytest.param("read", "seat", id="read-explicit-own"),
+    pytest.param("read-write", None, id="read-write-implicit-own"),
+    pytest.param("read-write", "seat", id="read-write-explicit-own"),
+])
+def test_verb_access_missing_policy_subagent_own_handoff(action, target):
+    files, machine, manifest = _access_setup("policy-missing", "read-write")
+    result = verb_access(
+        manifest, {"CODETEAM_SESSION": "seat", "CODETEAM_TEAM": "sample"},
+        "repo", "handoff", action, machine_toml=machine,
+        manifest_path=Path("/scratch/team.toml"), files=files, target=target, agent="spec-guard",
+    )
+    assert isinstance(result, str) and result
+    assert "memory-access.toml" in result
+    assert "missing" in result
+
+
 @pytest.mark.parametrize("seats", [
     pytest.param({"orchestrator": "Orc-Y", "coordinator": "Coord-X"}, id="seats-renamed"),
     pytest.param(None, id="seats-removed"),
@@ -214,43 +232,3 @@ def test_verb_access_reads_no_alias(seats):
                 assert all(isinstance(answer, str) and answer for answer in answers)
             if seat == "orc" and (scope, kind, action) == ("repo", "decision", "read-write"):
                 assert answers == [None, None]
-
-
-@pytest.mark.parametrize("policy,seat,environ,tokens", [
-    pytest.param(False, "seat", {"CODETEAM_TEAM": "sample"}, None, id="no-policy-readable"),
-    pytest.param(True, "seat", {"CODETEAM_TEAM": "sample"}, None, id="policy-own-readable"),
-    pytest.param(False, "", {"CODETEAM_TEAM": "sample"}, ("CODETEAM_SESSION is unset or empty",), id="empty-seat"),
-    pytest.param(False, "unknown", {"CODETEAM_TEAM": "sample"},
-                 ("unknown", "[[assistants]]", "/scratch/team.toml"), id="unknown-seat"),
-    pytest.param(False, "seat", {"CODETEAM_TEAM": "other"},
-                 ("CODETEAM_TEAM=other is not team sample of /scratch/team.toml",), id="other-team"),
-    pytest.param(True, "design", {"CODETEAM_TEAM": "sample"}, ("grants none",), id="policy-none"),
-    pytest.param(True, "seat", {"CODETEAM_TEAM": "sample", "CODETEAM_SESSION": "design"}, None,
-                 id="seat-overrides-environ"),
-])
-def test_handoff_readable(policy, seat, environ, tokens):
-    files = FakeFiles("/scratch/catalog/products/sample", clock=FakeClock())
-    machine = Path("/scratch/machine.toml")
-    manifest_path = Path("/scratch/team.toml")
-    manifest = {
-        "product": "sample",
-        "assistants": [{"name": "seat", "agent": "spec-guard"}],
-        "lanes": [{"name": "design", "agent": "docs"}],
-    }
-    if policy:
-        files.write_text(machine, '[memory.policy]\ncatalog = "/scratch/catalog"\n')
-        files.write_text(
-            Path("/scratch/catalog/products/sample/memory-access.toml"),
-            '[memory-access.spec-guard]\nrepo = "read-write"\ncentral = "none"\nhandoff = "own"\n'
-            '[memory-access.docs]\nrepo = "none"\ncentral = "none"\nhandoff = "none"\n',
-        )
-    else:
-        files.write_text(machine, '[memory.central]\nbackend = "moot"\n')
-    result = handoff_readable(manifest, seat, environ=environ, machine_toml=machine,
-                              manifest_path=manifest_path, files=files)
-    if tokens is None:
-        assert result is None
-    else:
-        assert isinstance(result, str) and result
-        for token in tokens:
-            assert token in result
