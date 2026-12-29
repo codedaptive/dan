@@ -16,6 +16,7 @@ from test_landing_backout_record import _batch, _git
 @pytest.mark.parametrize("outcome", ["landed", "published", "failed"])
 def test_landing_request_observation(tmp_path, monkeypatch, outcome):
     ports, team, repo, folder, waiting, _ = _batch(tmp_path, monkeypatch, 0, jin=False)
+    _git(repo, "worktree", "remove", str(folder))
     waiting.unlink()
     _git(repo, "config", "codeteam.publishPush", "false")
     team.m["local_only"] = True
@@ -57,15 +58,17 @@ def test_landing_request_observation(tmp_path, monkeypatch, outcome):
     if outcome == "published":
         target = _git(repo, "rev-parse", "refs/heads/main")
         assert target == landed
-        assert record["published"]["commit"] == target
-        assert record["published"]["change_id"] == change
-        assert record["published"]["time"]
-        assert record["published"]["read_back"] == "local"
+        assert "published" in record
+        assert record["published"].get("commit") == target
+        assert record["published"].get("change_id") == change
+        assert record["published"].get("time")
+        assert record["published"].get("read_back") == "local"
     else:
         assert _git(repo, "rev-parse", "refs/heads/main") == base
         assert "published" not in record
         assert "landed_commit" not in record and "landed_at" not in record
-        assert all(record["failure"][key] for key in ("step", "reason", "evidence"))
+        assert "failure" in record
+        assert all(record["failure"].get(key) for key in ("step", "reason", "evidence"))
 
 
 @pytest.mark.parametrize("case", ["read-back-mismatch"])
@@ -80,6 +83,7 @@ def test_zone_push_pending_observation(zone_push_case, capsys, case):
     assert exit_code(cmd_zone_push, c.ports, c.team, SimpleNamespace(zone="app")) == 7
     assert not retired.exists()
     record = json.loads(c.team.wo_file("APP").read_text())
-    assert record["joined"]
-    assert record["push_pending"]["commit"] == tip
+    assert record.get("joined")
+    assert "push_pending" in record
+    assert record["push_pending"].get("commit") == tip
     assert "published" not in record
