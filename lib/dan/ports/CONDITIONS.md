@@ -290,3 +290,4 @@
 - `TeamMemory.decide` and `set_milestone_status` return `list[RetireOutcome]`, `[]` when every retire succeeded — lib/dan/contracts/test_team_memory.py::test_decisions, lib/dan/contracts/test_team_memory.py::test_milestone_status
 - An old fact whose retire failed after the new fact was filed has one outcome in that list — tests/unit/test_dan_team_memory_moot.py::test_decide_retire_outcome, tests/unit/test_dan_team_memory_moot.py::test_set_milestone_status_retire_outcome
 - A failure before or at filing raises `TeamMemoryError` and retires nothing — tests/unit/test_dan_team_memory_moot.py::test_decide_before_filing_failure
+- `CodexQueue.deliver(thread, text) -> bool` (dan.ports.codex_queue) delivers one message to a Codex thread and says whether it was delivered (herdr-core §17.3) — lib/dan/contracts/test_codex_queue.py

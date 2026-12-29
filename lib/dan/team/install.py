@@ -5,27 +5,30 @@ which harnesses the user approved and the develop/candidate/main branch names.
 A missing file gives the defaults; a broken one raises ValueError naming the path.
 """
 from dan.manifest import reader
+from dan.manifest.install_record_write import DEFAULT_PATH
 from pathlib import Path
 
 
-DEFAULT_PATH = "~/.codeteam/install.toml"
-KNOWN_HARNESSES = ("claude_code",)
+KNOWN_HARNESSES = ("claude_code", "codex")
 DEFAULT_BRANCHES = {"develop": "develop", "candidate": "candidate", "main": "main"}
 
 
-def install_record(path: str | Path | None = None, *, files) -> dict:
-    """Return the record at `path` (default DEFAULT_PATH) with defaults filled in."""
+def install_record(path: str | Path | None = None, *, files, team: str | None = None) -> dict:
+    """Return the record at `path` (default DEFAULT_PATH) with defaults filled in.
+
+    `hooks_sha256` is `team`'s Codex hooks hash, or None with no team or no entry for it.
+    """
     file = Path(files.expanduser(str(path) if path is not None else DEFAULT_PATH))
     if not files.exists(file):
-        return _record(file, False, {})
+        return _record(file, False, {}, team)
     try:
         data = reader.loads(files.read_text(file))
     except reader.TOMLDecodeError as error:
         raise ValueError(f"{file}: not valid TOML: {error}") from error
-    return _record(file, True, data)
+    return _record(file, True, data, team)
 
 
-def _record(file: Path, exists: bool, data: dict) -> dict:
+def _record(file: Path, exists: bool, data: dict, team: str | None) -> dict:
     harness = _table(file, data, "harness")
     branches = _table(file, data, "branches")
     for name, value in harness.items():
@@ -38,7 +41,15 @@ def _record(file: Path, exists: bool, data: dict) -> dict:
             key: _name(file, branches, "branches", key, default)
             for key, default in DEFAULT_BRANCHES.items()
         },
+        "hooks_sha256": None if team is None else _hooks_sha256(file, data, team),
     }
+
+
+def _hooks_sha256(file: Path, data: dict, team: str) -> str | None:
+    value = _table(file, _table(file, data, "codex"), "hooks_sha256").get(team)
+    if value is not None and not isinstance(value, str):
+        raise ValueError(f"{file}: [codex.hooks_sha256] {team} must be a string")
+    return value
 
 
 def _table(file: Path, data: dict, section: str) -> dict:

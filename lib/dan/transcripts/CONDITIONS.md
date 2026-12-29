@@ -15,3 +15,4 @@
 - Earlier session IDs are preserved across restarts — v2/tests/test_seat_sid_history.py::test_earlier_sids
 - Agent listings respect the start timestamp and replay additions and removals in order — v2/tests/test_initial_agents.py::test_initial_agents
 - Sidechain records never establish the main seat’s turn state — tests/unit/test_dan_transcripts.py::test_record_state
+- `CodexTurn(ctx, prompt, error, model, reply, cost, quota, answer_at=None, turn_end_at=None)` (dan.transcripts.codex_turn) is the immutable result of one Codex turn; `cost` is a reported number or `None`, never derived from token counts — tests/unit/test_dan_seat_codex_turn.py

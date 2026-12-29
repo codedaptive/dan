@@ -1,12 +1,16 @@
 # codechi:test zut
 import re
 from contextlib import nullcontext
+from pathlib import Path
 
 import pytest
 
 from dan.model.model_refused import ModelRefused
 from dan.model.validate_launch import validate_launch
 from test_dan_model_route import AIMODEL, BAD_MODEL_HARNESSES, BAD_MODELS, GPT_ERROR, HARNESSES
+
+
+SNAPSHOT = "/tmp/dan-toy-seat-" + "a" * 64 + ".toml"
 
 
 @pytest.mark.parametrize(
@@ -49,10 +53,18 @@ from test_dan_model_route import AIMODEL, BAD_MODEL_HARNESSES, BAD_MODELS, GPT_E
         pytest.param("claude", ["--model", "claude-opus-5-5", "--model"], {}, {}, "missing model", (None, "--model (second)", ()), id="claude-second-bare"),
         pytest.param("claude", ["--model", "claude-opus-5-5"], {}, {}, None, None, id="claude-launch-opus"),
         pytest.param("claude", ["--model", "gpt-6.3-astra", "--settings", '{"model":"gpt-6.3-astra"}'], {}, {"routing": AIMODEL}, None, None, id="claude-valid-settings"),
+        pytest.param("codex", ["-p", SNAPSHOT, "-m", "gpt-6.3-astra"], {}, {"routing": AIMODEL, "snapshot": SNAPSHOT}, None, None, id="checked-snapshot"),
+        pytest.param("codex", ["-m", "gpt-6.3-astra", "-p", "/tmp/other.toml"], {}, {"routing": AIMODEL, "snapshot": SNAPSHOT}, "", (None, "-p", ()), id="different-snapshot"),
+        pytest.param("codex", ["-m", "gpt-6.3-astra", "-p", SNAPSHOT], {}, {"routing": AIMODEL}, "", (None, "-p", ()), id="unchecked-snapshot"),
+        pytest.param("codex", ["-m", "gpt-6.3-astra", "-p" + SNAPSHOT], {}, {"routing": AIMODEL, "snapshot": SNAPSHOT}, "", (None, "-p" + SNAPSHOT, ()), id="attached-profile"),
+        pytest.param("codex", ["-m", "gpt-6.3-astra", "-p", SNAPSHOT], {}, {"routing": AIMODEL, "snapshot": Path(SNAPSHOT)}, "", (None, "-p", ()), id="non-string-snapshot"),
+        pytest.param("codex", ["-m", "gpt-6.3-astra", "-p", SNAPSHOT, "-p", "/tmp/other.toml"], {}, {"routing": AIMODEL, "snapshot": SNAPSHOT}, "", (None, "-p", ()), id="second-profile"),
+        *[pytest.param("codex", ["-m", "gpt-6.3-astra", flag, SNAPSHOT], {}, {"routing": AIMODEL, "snapshot": SNAPSHOT}, "", (None, flag, ()), id=f"snapshot-other-override-{flag}")
+          for flag in ("--profile", "-c", "--config", "--oss", "--local-provider")],
     ],
 )
 def test_validate_launch(harness, argv, env, options, reason, fields):
-    with nullcontext() if reason is None else pytest.raises(ValueError, match=re.escape(reason)) as caught:
+    with nullcontext() if reason is None else pytest.raises(ValueError, match=re.escape(reason) if reason else None) as caught:
         assert validate_launch(harness, argv, env, **options) is None
     if fields is not None:
         assert isinstance(caught.value, ModelRefused)

@@ -108,13 +108,13 @@
 - A conflicting merge identifies paths, prevents tree writes and can be aborted — lib/dan/contracts/test_git.py::test_conflict[adapter]
 - Pick, revert, amend, reset and squash preserve their distinct index and history effects — lib/dan/contracts/test_git.py::test_replay[adapter]
 - A local validation clone can fetch, drop tracking refs and receive or delete check refs — lib/dan/contracts/test_git.py::test_check_clone[adapter]
-- A history git call whose folder is missing or not a directory (FileNotFoundError, or NotADirectoryError such as Windows WinError 267) raises GitError 'no folder at <repo>' — lib/dan/tests/test_no_folder.py::test_git_resolve_reports_no_folder
+- A history git call whose folder is missing or not a directory (FileNotFoundError, or NotADirectoryError such as Windows WinError 267) raises GitError 'no folder at <repo>' — lib/dan/contracts/test_no_folder.py::test_git_resolve_reports_no_folder
 
 ## wuji
 
 - Wuji checks its release before setup and creation, and installs Dan's guard — lib/dan/contracts/test_wuji.py::test_setup
 - A missing tool or unusable JSON raises JjError without a refusal answer — lib/dan/contracts/test_wuji.py::test_transport_error
-- A ccwuji call whose cwd is missing, or raises NotADirectoryError where the cwd is not a directory, raises JjError 'no folder at <cwd>' — lib/dan/tests/test_no_folder.py::test_wuji_command_reports_no_folder_for_file
+- A ccwuji call whose cwd is missing, or raises NotADirectoryError where the cwd is not a directory, raises JjError 'no folder at <cwd>' — lib/dan/contracts/test_no_folder.py::test_wuji_command_reports_no_folder_for_file
 - Only a zero-byte request index lock with no holder is removed before saving — lib/dan/contracts/test_wuji.py::test_stale_index
 - Nonblocking after-publish returns a held lock to the caller — lib/dan/contracts/test_wuji.py::test_busy
 - Request verbs omit the team actor and land evidence identifies codeteam-land — lib/dan/contracts/test_wuji.py::test_publication
@@ -246,3 +246,4 @@
 - `completeness` is never read, and a reply with no `meta` key reads normally — tests/unit/test_dan_team_memory_moot.py::test_decide_retire_outcome[meta-incomplete], tests/unit/test_dan_team_memory_moot.py::test_decide_retire_outcome[refused-withdrawn]
 - A retire that succeeds gets no read-back — tests/unit/test_dan_team_memory_moot.py::test_decide_retire_outcome[retire-succeeds]
 - The files adapter's `decide` and `set_milestone_status` return `[]` — lib/dan/contracts/test_team_memory.py::test_decisions, lib/dan/contracts/test_team_memory.py::test_milestone_status
+- `CodexQueueAdapter(proc, binary="codex")` (dan.adapters.codex_queue) delivers one message with `codex queue --thread <thread> --message <text>` through the process port and the configured binary; it inherits the caller's environment, so the caller supplies the team's `CODEX_HOME`; an unsuccessful delivery returns `False` — lib/dan/contracts/test_codex_queue.py

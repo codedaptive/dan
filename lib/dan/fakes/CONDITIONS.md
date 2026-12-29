@@ -236,3 +236,4 @@
 
 - `FakeTeamMemory(retire_failures=...)` returns those outcomes from `decide` and `set_milestone_status` — lib/dan/contracts/test_team_memory.py::test_fake_retire_outcomes
 - With no `retire_failures`, both return `[]` — lib/dan/contracts/test_team_memory.py::test_decisions, lib/dan/contracts/test_team_memory.py::test_milestone_status
+- `FakeCodexQueue(*, result=True)` (dan.fakes.codex_queue) records each attempted delivery and returns its configured result — lib/dan/contracts/test_codex_queue.py

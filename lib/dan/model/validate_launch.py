@@ -1,5 +1,6 @@
 import json
 
+from .codex_overrides import CODEX_OVERRIDES
 from .model_refused import ModelRefused
 from .route import route
 from .validate_settings import validate_settings
@@ -21,13 +22,13 @@ def _inline_settings(value, routing):
 def _check_other_flag(harness, flag):
     if flag in ("--agents", "--model-override", "--model-provider", "--fallback", "--review-model"):
         raise ModelRefused("unresolved override", model=None, source=flag)
-    if harness == "codex" and flag in ("--config", "-c", "--profile", "-p", "--oss", "--local-provider"):
+    if harness == "codex" and flag in (*CODEX_OVERRIDES, "--profile", "-p"):
         raise ModelRefused("resolve Codex configuration before dispatch", model=None, source=flag)
     if flag.startswith(("-m", "-c", "-p")):
         raise ModelRefused("ambiguous launch flag", model=None, source=flag)
 
 
-def _options(harness, argv):
+def _options(harness, argv, snapshot):
     words = iter(argv)
     for word in words:
         if word == "--":
@@ -35,12 +36,15 @@ def _options(harness, argv):
         flag, equals, value = word.partition("=")
         if flag in ("--model", "-m", "--fallback-model") or (harness == "claude" and flag == "--settings"):
             yield flag, value if equals else next(words, None)
+        elif word == "-p" and snapshot and next(words, None) == snapshot:
+            snapshot = None
         else:
             _check_other_flag(harness, flag)
 
 
 def validate_launch(harness: str, argv: list[str] | tuple[str, ...], env: dict, *,
-                    role: str | None = None, parent: str | None = None, routing: dict | None = None) -> None:
+                    role: str | None = None, parent: str | None = None, routing: dict | None = None,
+                    snapshot: str | None = None) -> None:
     def check_flag(flag, model, fallback=None):
         try:
             route(harness, model, fallback=fallback, role=role, parent=parent, routing=routing)
@@ -49,7 +53,7 @@ def validate_launch(harness: str, argv: list[str] | tuple[str, ...], env: dict, 
 
     if harness not in ("claude", "codex"):
         raise ValueError("use the dedicated agy launcher")
-    selected, fallback, inline = _launch_models(_options(harness, argv), check_flag)
+    selected, fallback, inline = _launch_models(_options(harness, argv, snapshot if harness == "codex" else None), check_flag)
     if selected is not None and fallback is not None and routing and "fallback_families" in routing:
         check_flag("--fallback-model", selected, fallback=fallback)
     validate_settings(env, routing=routing)

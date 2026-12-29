@@ -1,0 +1,65 @@
+# codechi:test zut
+import hashlib
+from contextlib import nullcontext
+
+import pytest
+
+from dan.manifest.check_codex_launch import check_codex_launch
+from dan.model.codex_launch_refused import CodexLaunchRefused
+
+
+@pytest.mark.parametrize("config_change,profile_change,policy_change,stale,reason", [
+    pytest.param(b'', b'', None, False, None, id="matching-policy"),
+    pytest.param(b'[marketplaces.dan-toy]\nsource = "/TEAM/toy"\n', b'', None, False, None, id="team-marketplace"),
+    pytest.param(b'[features]\nmulti_agent = true\n', b'', None, False, None, id="features"),
+    pytest.param(b'[agents]\nmax_threads = 4\n', b'', None, False, None, id="agents"),
+    pytest.param(b'[marketplaces.other]\nsource = "/TEAM/other"\n', b'', None, False, "config-key", id="other-marketplace"),
+    pytest.param(b'unexpected = true\n', b'', None, False, "config-key", id="unknown-config-key"),
+    pytest.param(b'model_provider = "other"\n', b'', None, False, "config-provider", id="policy-provider"),
+    pytest.param(b'', b'', b'base_url = "https://other.invalid/v1"\n', False, "config-provider", id="policy-base-url"),
+    pytest.param(b'', b'', b'wire_api = "other"\n', False, "config-provider", id="policy-wire-api"),
+    pytest.param(b'', b'', b'env_key = "OTHER_KEY"\n', False, "config-provider", id="policy-env-key"),
+    pytest.param(b'', b'', b'X-Proxy-Auth = "OTHER_HEADER"\n', False, "config-provider", id="policy-header"),
+    pytest.param(b'[model_providers.other]\nbase_url = "https://other.invalid"\n', b'', None, False, "config-second-provider", id="second-provider"),
+    pytest.param(b'', b'model_reasoning_effort = "high"\n', None, False, None, id="matching-effort"),
+    pytest.param(b'', b'model_reasoning_effort = "low"\n', None, False, "profile-key", id="different-effort"),
+    pytest.param(b'', b'', None, True, "profile-flag", id="snapshot-hash-changed"),
+    pytest.param(b'', b'', None, "missing-trust", "codex-trust-stale", id="team-trust-hash-missing"),
+    pytest.param(b'', b'', None, "wrong-trust", "codex-trust-stale", id="team-trust-hash-mismatch"),
+])
+def test_check_codex_launch(config_change, profile_change, policy_change, stale, reason):
+    profile = (profile_change + b'developer_instructions = "seat text"\n'
+               b'[plugins."ccdan@dan-toy"]\nenabled = true\n')
+    policy = (b'model_provider = "cliproxy_lan"\n'
+              b'[model_providers.cliproxy_lan]\n'
+              b'base_url = "http://proxy.invalid/v1"\n'
+              b'wire_api = "responses"\n'
+              b'env_key = "PROXY_KEY"\n'
+              b'[model_providers.cliproxy_lan.env_http_headers]\n'
+              b'X-Proxy-Auth = "PROXY_HEADER"\n')
+    if config_change.startswith(b'model_provider = '):
+        config = policy.replace(b'model_provider = "cliproxy_lan"\n', config_change, 1)
+    else:
+        config = policy + config_change if config_change.startswith(b'[') else config_change + policy
+    if policy_change:
+        key = policy_change.split(b' = ', 1)[0] + b' = '
+        old = next(line for line in policy.splitlines(keepends=True) if line.startswith(key))
+        policy = policy.replace(old, policy_change)
+    checked = profile + b'\n' if stale is True else profile
+    snapshot = f'/TEAM/toy/dan-toy-seat-{hashlib.sha256(checked).hexdigest()}.toml'
+    argv = ["codex", "-C", "/TEAM/toy", "-p", snapshot, "-m", "gpt-6.3-astra"]
+    trusted_hash = {"missing-trust": None, "wrong-trust": "0" * 64}.get(
+        stale, "0cbcae5314557c56e57b28e180f747b18ed858897d7489bcfc7e7ab3c58c6ac6")
+    with nullcontext() if reason is None else pytest.raises(CodexLaunchRefused) as caught:
+        assert check_codex_launch(
+            "toy", "seat", profile, config, argv, policy=policy,
+            environ={"PROXY_KEY": "set", "PROXY_HEADER": "set", "OTHER_KEY": "set", "OTHER_HEADER": "set"},
+            hooks_file=b'{"hooks": {}}',
+            trusted_hooks_sha256=trusted_hash,
+            team_root="/TEAM/toy", effort="high",
+        ) is None
+    if reason is not None:
+        assert caught.value.seat == "seat"
+        assert caught.value.reason == reason
+        if reason == "codex-trust-stale":
+            assert "approval" in str(caught.value).lower()
