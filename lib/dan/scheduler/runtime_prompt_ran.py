@@ -2,6 +2,7 @@
 from .last_enqueue import last_enqueue
 from .last_typed import last_typed
 from .transcript_state import transcript_state
+from .turn_source import TurnSource
 
 
 def prompt_ran(self, rec, p=None):
@@ -14,15 +15,17 @@ def prompt_ran(self, rec, p=None):
     p = p or self.transcript(rec)
     if not p or not rec.get("awaiting_turn"):
         return
+    if isinstance(p, TurnSource) and TurnSource.tracked_refresh(rec):
+        rec["awaiting_turn"] = not p.between_turns(self.files)
+        return
     since = (rec.get("delivered_at") or 0) - 2
     last_prompt = transcript_state(self.files, p)[1]
     if last_prompt and last_prompt >= since:
-        rec["awaiting_turn"] = False         # a recent [codeteam] prompt appears in the transcript
-    if rec.get("awaiting_turn"):
-        enq = last_enqueue(self.files, p)
-        if enq and enq >= since:
-            rec["awaiting_turn"] = False     # a recent enqueue indicates a prompt joined Claude Code's queue
-    if rec.get("awaiting_turn"):
-        typed = last_typed(self.files, p)
-        if typed and typed >= since:
-            rec["awaiting_turn"] = False     # a runtime command ran: /compact once its compaction has ended
+        rec["awaiting_turn"] = False
+    elif not isinstance(p, TurnSource):
+        rec["awaiting_turn"] = not any(at and at >= since for at in _other_prompts(self.files, p))
+
+
+def _other_prompts(files, path):
+    yield last_enqueue(files, path)
+    yield last_typed(files, path)

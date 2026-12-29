@@ -1,6 +1,7 @@
 """The epoch of a transcript's last queue enqueue."""
-from dan.team.read_tail import read_tail
 from dan.timefmt.epoch import epoch
+
+from .turn_source import TurnSource
 
 
 def last_enqueue(files, path, tail=400_000):
@@ -9,7 +10,7 @@ def last_enqueue(files, path, tail=400_000):
     it shows a delivered prompt was taken in (2026-11-06: PersistenceKit's #10011 was queued behind a six-minute
     turn, then typed twice more)."""
     import json
-    for line in reversed(read_tail(files, path, tail) or []):
+    for line in reversed(TurnSource.lines(files, path, tail) or []):
         if '"queue-operation"' not in line or '"enqueue"' not in line:
             continue
         try:

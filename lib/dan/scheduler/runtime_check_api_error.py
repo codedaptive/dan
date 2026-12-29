@@ -5,6 +5,7 @@ from dan.manifest.seats import seat_name
 from .ended_on_api_error import ended_on_api_error
 from .last_request_model import last_request_model
 from .model_family import model_family
+from .turn_source import TurnSource
 
 
 def check_api_error(self, key, rec, end):
@@ -28,19 +29,21 @@ def check_api_error(self, key, rec, end):
     path = self.transcript(rec)
     if not (path and ended_on_api_error(self.files, path)):
         return
+    turn = path.turn(self.files) if isinstance(path, TurnSource) else None
+    line = turn.error if turn else end.msg
     stall = rec.get("api_stall")
     if stall is None:
-        rec["api_stall"] = {"since": self.clock.now(), "line": end.msg, "resumed": False, "failed_noted": False,
+        rec["api_stall"] = {"since": self.clock.now(), "line": line, "resumed": False, "failed_noted": False,
                             "family": model_family(last_request_model(self.files, path))}
-        rec["api_error"] = end.msg
-        msg = f"{s.display}'s last turn ended on an API error: {end.msg}"
+        rec["api_error"] = line
+        msg = f"{s.display}'s last turn ended on an API error: {line}"
         self.log(msg)
-        self.herdr.notify(f"codeteam {self.team.product}: {s.display} hit an API error", end.msg)
+        self.herdr.notify(f"codeteam {self.team.product}: {s.display} hit an API error", line)
         _note(self, key, msg + ". It takes mail as usual; codeteam reports this only once.")
     elif stall["resumed"] and not stall["failed_noted"]:
         stall["failed_noted"] = True
         msg = (f"{s.display}: the resume line codeteam typed after its API error did not take; its turn ended on an "
-               f"API error again ({end.msg}). codeteam types no second line; mail still reaches it")
+               f"API error again ({line}). codeteam types no second line; mail still reaches it")
         self.log(msg + ("" if key == "orc" else "; NOTE to the orchestrator"))
         _note(self, key, msg + ".")
 

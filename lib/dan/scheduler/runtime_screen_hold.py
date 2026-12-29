@@ -24,18 +24,22 @@ def screen_hold(self, s: Session, st: dict, esc_ok: bool = False, leave_view: bo
     "unknown screen": a Codex seat shows a readable screen its readers do not recognise. A trust prompt among these
     is logged once per episode and never gets a key."""
     rec = st.setdefault(s.key, {})
-    screen, codex = screen_for_seat(self, s)
+    try:
+        screen, codex = screen_for_seat(self, s)
+    except ValueError as e:
+        self.log(f"{s.display}: {e}; holding its mail")
+        return "invalid harness"
     text = self.screen(s, rec)
-    if codex and text is not None:
-        _note_trust_prompt(self, s, rec, codex.trust_prompt(text))
-    if text and screen.exit_dialog(text):
-        _exit_dialog(self, s, st, rec, text)
-        return "exit dialog"
-    prompt = screen.permission_prompt(text) if text is not None else None
-    if prompt is not None:
-        _permission_prompt(self, s, st, rec, prompt)
-        return "permission prompt"
     if text is not None:
+        if codex:
+            _note_trust_prompt(self, s, rec, codex.trust_prompt(text))
+        if text and screen.exit_dialog(text):
+            _exit_dialog(self, s, st, rec, text)
+            return "exit dialog"
+        prompt = screen.permission_prompt(text)
+        if prompt is not None:
+            _permission_prompt(self, s, st, rec, prompt)
+            return "permission prompt"
         self.permission_no(s, st, None)
         if codex and not codex.known(text):
             return "unknown screen"

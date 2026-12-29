@@ -5,6 +5,8 @@ from datetime import datetime
 
 from dan.transcripts.record_text import blocks
 
+from .turn_source import TurnSource
+
 _TASK_ID = re.compile(rb"<tool-use-id>(.*?)</tool-use-id>")
 
 
@@ -14,12 +16,11 @@ def background_tasks(files, path, since) -> list[str]:
     is not the assistant's and either carries a <task-notification> naming its tool-use id (a user message, a
     queue-operation or an attachment record) or holds its tool_result with is_error true (a call refused at once,
     which never gets a notification). A missing or unreadable transcript has none."""
-    if not path:
+    if not path or isinstance(path, TurnSource):
         return []
     running = {}
     try:
         for raw in files.binary_lines(path):
-            # Transcripts reach 300 MB: only the lines that can start or end a task are decoded.
             if b"run_in_background" in raw or b"task-notification" in raw or b"is_error" in raw:
                 _apply(raw, since, running)
     except OSError:

@@ -3,6 +3,7 @@ import datetime as dt
 
 from .last_mids import last_mids
 from .last_turn_end import last_turn_end
+from .turn_source import TurnSource
 
 
 def refresh_in_progress(rt, rec) -> bool:
@@ -22,8 +23,10 @@ def refresh_in_progress(rt, rec) -> bool:
     p = rt.transcript(rec)
     if not p:
         return False
-    # Store timestamps have second precision. The previous turn can have ended earlier in that same second.
+    ended_at = last_turn_end(rt.files, p)
+    if ended_at is None:
+        return not isinstance(p, TurnSource) or p.turn(rt.files) is not None
     delivered = dt.datetime.fromisoformat(last["delivered_at"]).timestamp()
     if last["id"] in last_mids(rec):
         delivered = rec.get("delivered_at") or delivered
-    return (last_turn_end(rt.files, p) or 0) <= delivered
+    return ended_at <= delivered

@@ -1,4 +1,7 @@
 # codechi:test zit
+import json
+from unittest.mock import Mock
+
 import pytest
 
 from dan.fakes.clock import FakeClock
@@ -7,7 +10,7 @@ from dan.testing.scheduler_codex import APPROVAL, IDLE, LOGIN, TRUST, CodexTermi
 from dan.testing.scheduler_panes import FakeHerdr
 from dan.testing.scheduler_put_seat import put_seat
 from dan.team.team import Team
-from loop_support import make_runtime
+from loop_support import make_runtime, starts_turns
 
 
 @pytest.mark.parametrize("seat_key, seat_harness, team_harness, codex", [
@@ -18,23 +21,52 @@ from loop_support import make_runtime
     pytest.param("a", None, "codex", True, id="team-codex"),
     pytest.param("a", None, "claude", False, id="team-claude"),
     pytest.param("a", None, None, False, id="default-claude"),
+    pytest.param("a", "codex", "claude", "collision", id="lane-before-assistant"),
 ])
 def test_screen_for_seat(tmp_path, team_inputs, seat_key, seat_harness, team_harness, codex):
     from dan.scheduler.screen_for_seat import screen_for_seat
 
     team = Team(*team_inputs(tmp_path, lanes=["a"], assistants={"helper": {}}, env={"HOME": str(tmp_path)}))
-    seat = team.session(seat_key)
     if team_harness is not None:
         team.data.manifest["harness"] = team_harness
     if seat_harness is not None:
         rows = team.data.manifest["lanes" if seat_key == "a" else "assistants"]
-        next(row for row in rows if row["name"] == seat.key)["harness"] = seat_harness
+        next(row for row in rows if row["name"] == seat_key)["harness"] = seat_harness
+    if codex == "collision":
+        team.data.manifest["assistants"].append({"name": "a", "harness": "claude"})
     rt = make_runtime(team, log=lambda _: None, herdr=FakeHerdr({}))
+    seat = team.session(seat_key)
 
     screen, reader = screen_for_seat(rt, seat)
 
     assert screen is (FakeCodexScreen if codex else rt.ports.screen)
     assert reader is (FakeCodexScreen if codex else None)
+
+
+def test_tick_holds_invalid_harness_and_delivers_to_peer(tmp_path, team_inputs):
+    team = Team(*team_inputs(tmp_path, lanes=["a", "b"], env={"HOME": str(tmp_path)}))
+    team.data.manifest["harness"] = "claude"
+    next(row for row in team.data.manifest["lanes"] if row["name"] == "a")["harness"] = "unknown"
+    bad, peer = team.session("a"), team.session("b")
+    terminals = CodexTerminal(IDLE)
+    store = FakeStore()
+    logs = []
+    rt = make_runtime(team, log=logs.append, herdr=FakeHerdr({bad.agent: "blocked", peer.agent: "idle"}),
+                      store=store, terminals=terminals, clock=FakeClock(1_800_000_000))
+    terminals.report(put_seat(rt, bad, "a"), "blocked")
+    terminals.report(put_seat(rt, peer, "b"), "idle")
+    bad_mid = store.add("general", "Orc", "REQUEST", bad.display, bad.key, "bad seat mail")
+    peer_mid = store.add("general", "Orc", "REQUEST", peer.display, peer.key, "peer mail")
+    starts_turns(terminals)
+
+    rt.tick()
+
+    assert team.load_state()[bad.key]["status"] == "blocked"
+    assert store.get(bad_mid)["state"] == "queued"
+    assert store.get(peer_mid)["state"] == "delivered"
+    assert any(bad.display in line and "unknown" in line for line in logs)
+    assert any("peer mail" in text for text in terminals.sent)
+    assert all("bad seat mail" not in text for text in terminals.sent)
 
 
 @pytest.mark.parametrize("harness, expected", [
@@ -131,3 +163,56 @@ def test_deliver_timed_approval_no(tmp_path, team_inputs, select_no, confirmed):
     assert store.get(mid)["state"] == "queued"
     assert terminals.sent == (["3", "enter"] if confirmed else ["3"])
     assert bool(store.pending("orc")) is confirmed
+
+
+@pytest.mark.parametrize("team_harness, seat_config, harness", [
+    pytest.param("codex", {}, "codex", id="codex"),
+    pytest.param("claude", {}, "claude", id="claude"),
+    pytest.param("claude", {"harness": "codex"}, "codex", id="seat-codex-overrides-team-claude"),
+])
+def test_start_first_prompt_mail(tmp_path, team_inputs, team_harness, seat_config, harness):
+    team = Team(*team_inputs(
+        tmp_path, env={"HOME": str(tmp_path)},
+        manifest={"harness": team_harness, "codex_model": "gpt-5.4", "effort": "high"},
+        assistants={"writer": seat_config},
+        record={"exists": True, "harness": {"codex": True, "claude_code": True}},
+    ))
+    seats = team.ports.seats
+    seats.codex_bin = str(tmp_path / "installed" / "codex")
+    seats.snapshot = Mock(return_value=str(tmp_path / "checked-profile.toml"))
+    seats.policy = str(tmp_path / "host-policy.toml")
+    seats.team_config = str(tmp_path / "team-config.toml")
+    seats.check_codex_launch = Mock()
+    store = FakeStore()
+    transport = Mock()
+    transport.queue.return_value = True
+    terminals = CodexTerminal(IDLE)
+    rt = make_runtime(team, log=[].append, store=store, transport=transport, terminals=terminals)
+    seat = team.session("writer")
+    assert seat.harness == harness
+    mid = store.add("general", "Orc", "REQUEST", seat.display, seat.key, "first prompt work")
+    state = team.load_state()
+
+    assert rt.start(seat, state)
+    script = team.ports.files.read_text(team.dir / "launch" / "writer.sh")
+    if harness == "codex":
+        assert store.get(mid)["state"] == "queued"
+        assert team.load_state()["writer"]["startup_mids"] == []
+        assert "first prompt work" not in script
+        address = state[seat.key]["address"]
+        terminals.report(address, "idle", app="codex")
+        session_dir = seats.launch_target(team.team_json(), seat.key).session_dir
+        rt.files.ensure_folder(session_dir)
+        rt.files.write_text(session_dir / ".thread.json", json.dumps({"thread_id": "thread-123"}))
+        rt.deliver(seat, [mid], state)
+        assert store.get(mid)["state"] == "delivered"
+        assert state[seat.key]["deliveries"][-1]["path"] == "codex queue"
+        transport.queue.assert_called_once()
+        thread_id, text = transport.queue.call_args.args
+        assert thread_id == "thread-123"
+        assert text.startswith(f"[codeteam] #{mid} REQUEST from Orc to {seat.display}:\nfirst prompt work")
+        transport.deliver.assert_not_called()
+    else:
+        assert store.get(mid)["state"] == "delivered"
+        assert team.load_state()["writer"]["startup_mids"] == [mid]
+        assert "first prompt work" in script

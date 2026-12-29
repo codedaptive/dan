@@ -2,11 +2,14 @@
 import os
 
 from .follow_clear import follow_clear
+from .turn_source import TurnSource
 
 
 def transcript(self, rec):
     """The session's Claude Code transcript (~/.claude/projects/<dir>/<sid>.jsonl; a resume appends to it). After the
     loop's /clear (rec["cleared_at"]) Claude Code may go on in a new file: follow_clear looks for it first."""
+    if rec.get("harness") == "codex":
+        return TurnSource.for_seat(self.files, rec, self.log)
     if rec.get("cleared_at"):
         followed = follow_clear(self.files, rec, self.clock.now())
         if followed:

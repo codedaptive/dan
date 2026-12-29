@@ -41,7 +41,7 @@ def refresh_at_point(self, status, st, now, held, sessions, between=()):
                 continue
         if any(m["kind"] == RUNTIME and m["body"].startswith("/compact") for m in self.store.pending(k)):
             continue
-        st.setdefault(k, {}).update(queue_compaction(self.store, s, now), refresh_ctx=ctx)
+        st.setdefault(k, {}).update(queue_compaction(self.store, s, now, rec.get("harness")), refresh_ctx=ctx)
         self.log(f"{s.display}: context warning at {ctx} tokens; /compact and the resume line queued")
         queued.append(k)
     return queued
