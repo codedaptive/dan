@@ -1815,7 +1815,10 @@ unchanged by anything here.
   shell-loop guard. PostToolUse runs the context guard and records provenance for Bash and patches; Stop and
   SubagentStop run their zone guards, and SubagentStop also records reviews. The wrapper translates hook answers
   into Codex's event form. The thread recorder writes `.thread.json` only when SessionStart supplies a session ID,
-  recording that ID, the Codex harness, source, and transcript path when supplied.
+  recording that ID, the Codex harness, source, and transcript path when supplied. If the session ID is missing,
+  the recorder logs `codex-thread: missing session_id` and writes no record. If `CODETEAM_SESSION` is missing, the
+  direct thread hook and the mapped wrapper for that hook print `codex-thread: CODETEAM_SESSION is missing` to stderr
+  and exit successfully without writing a record.
 - MCP servers (ccting, mootx01) are added to the team's `CODEX_HOME` (§33 step 6).
 
 ### 17.6 Trust
