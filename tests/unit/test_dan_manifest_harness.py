@@ -11,6 +11,12 @@ from dan.team.install import install_record
 @pytest.mark.parametrize("manifest,seat,expected", [
     pytest.param({}, "orc", "claude", id="default-orc"),
     pytest.param({"harness": "codex"}, "orc", "codex", id="team-orc"),
+    pytest.param({"harness": "agy"}, "orc", "agy", id="team-agy"),
+    pytest.param({"harness": "grok"}, "orc", "grok", id="team-grok"),
+    pytest.param({"harness": "claude", "assistants": [{"name": "reviewer", "harness": "agy"}]},
+                 "reviewer", "agy", id="assistant-agy"),
+    pytest.param({"harness": "codex", "lanes": [{"name": "shared", "harness": "grok"}]},
+                 "shared", "grok", id="lane-grok"),
     pytest.param({"harness": "codex", "assistants": [{"name": "reviewer"}]},
                  "reviewer", "codex", id="assistant-inherits-team"),
     pytest.param({"harness": "codex", "lanes": [{"name": "shared"}]},
