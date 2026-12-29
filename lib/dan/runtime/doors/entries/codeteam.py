@@ -5,6 +5,8 @@ Setup
   codeteam launch    MANIFEST [orc | staff | all | NAME ...] [--dry-run]
   codeteam status    MANIFEST
   codeteam trust     MANIFEST                  mark every launch folder trusted in ~/.claude.json
+  codeteam codex-trust-copy MANIFEST APPROVAL_PROFILE [--install-path PATH]
+                             copy the approved Codex hook trust into $CODEX_HOME/config.toml
   codeteam roles     MANIFEST                  re-render every role file
   codeteam repin     MANIFEST PIN [--ref REF]  move a pin branch to REF's tip
   codeteam sleep     MANIFEST NAME             clean, then stop one session (it goes dark)
@@ -93,7 +95,8 @@ from dan.runtime.commands import Commands
 def codeteam(root: Path, argv: list[str]) -> None:
     args = Commands.parse(__doc__, argv)
     prepare_session_environment(
-        ssh=args.cmd not in {"status", "seat-files", "watch", "preflight-lookup", "plan-check", "decide", "milestone"}
+        ssh=args.cmd not in {"status", "seat-files", "watch", "preflight-lookup", "plan-check", "decide", "milestone",
+                             "codex-trust-copy"}
     )
     ports = runtime_ports(checkout=root)
     session = open_session(ports, __doc__)
