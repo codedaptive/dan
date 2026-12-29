@@ -11,6 +11,8 @@ from dan.paths.env_name import env_name
 from dan.ports.team import TeamPorts
 from dan.program.session import open_session, runtime_ports
 from dan.runtime.backup_remote import backup_remote
+from dan.runtime.codex_launch_argv import codex_launch_argv
+from dan.runtime.codex_profile_write import codex_profile_write
 from dan.team.constants import CODETEAM2, CT_HOME
 from dan.team.team import Team
 from dan.team.install import install_record
@@ -46,7 +48,7 @@ def open_team(manifest, *, session=None):
     legacy = loop_manifest(session)(path)
     ports = TeamPorts(files, clock, LegacySeats(session, legacy), Path.home() / ".claude/tasks", _warn)
     try:
-        record = install_record(files=files)
+        record = install_record(legacy.m.get("v2", {}).get("install_record"), files=files)
     except Exception as error:
         record = error.with_traceback(None)
     config = Path(os.environ.get(env_name("CODETEAM_CLAUDE_JSON"), Path.home() / ".claude.json")).expanduser()
@@ -55,6 +57,8 @@ def open_team(manifest, *, session=None):
     team.mirror = Mirror(legacy.repo, legacy.m, legacy.prefix, legacy.exchange, legacy.integration,
                          legacy.base, legacy.lab)
     team.backup_remote = partial(backup_remote, session.ports, legacy)
+    team.codex_profile_write = partial(codex_profile_write, files)
+    team.codex_launch_argv = codex_launch_argv
     return team
 
 

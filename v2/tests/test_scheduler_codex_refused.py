@@ -21,6 +21,8 @@ from loop_support import make_runtime
 @pytest.mark.parametrize("case", ["policy-missing", "unreadable-install"])
 def test_start_codex_refusal(tmp_path, team_inputs, case):
     record = install_record_stand_in("/synthetic/codex")
+    if not record.get("codex_hooks_sha256"):
+        record["codex_hooks_sha256"] = "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
     if case == "unreadable-install":
         record = ValueError("synthetic-install-error")
     team = Team(*team_inputs(tmp_path, lanes=["a"], record=record,
@@ -39,7 +41,8 @@ def test_start_codex_refusal(tmp_path, team_inputs, case):
     files.write_text(codex_home / "plugins/cache/dan-team/ccdan/1.0.0/hooks/hooks.json", "{}")
     panes, logs = FakeHerdr({}), []
     rt = make_runtime(team, log=logs.append, herdr=panes)
-    rt.ports = replace(rt.ports, files=files, clock=team.ports.clock, child_env=partial(dict, HOME=str(home)))
+    rt.ports = replace(rt.ports, files=files, clock=team.ports.clock,
+                       child_env=partial(dict, HOME=str(home), CODEX_HOME=str(codex_home)))
     rt.files, rt.clock = files, team.ports.clock
     assert rt.start(session, {}) is False
     assert panes.pane_calls == []
