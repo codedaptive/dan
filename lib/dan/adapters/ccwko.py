@@ -4,6 +4,8 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import TypeVar
 
+from dan.model.correction_input import CorrectionInput
+from dan.model.correction_result import CorrectionResult
 from dan.model.errors import ProcessError
 from dan.model.feature import Feature
 from dan.model.files import FilePath
@@ -82,12 +84,23 @@ class Ccwko:
             words.extend(["--supersedes", result.supersedes])
         self._ask_promotion(words, store, lambda answer: None)
 
+    def correction(self, input: CorrectionInput) -> CorrectionResult:
+        folder = self.files.temporary_folder(prefix="ccwko-")
+        try:
+            path = Path(folder) / "input.json"
+            self.files.write_text(path, json.dumps(input.to_json()))
+            return self._ask_promotion(["correction", "--input", str(path)], None, CorrectionResult.from_answer)
+        finally:
+            self.files.discard_folder(folder)
+
     def cut(self, child: str, *, store: FilePath, group: str, goal: str, done_when: str, at: str, actor: str,
             parent: str | None = None, depends_on: Sequence[str] = (),
-            evidence: Sequence[str] = ()) -> dict:
+            evidence: Sequence[str] = (), attempt_of: str | None = None) -> dict:
         words = ["cut", child, "--group", group, "--goal", goal, "--done-when", done_when]
         if parent is not None:
             words.extend(["--parent", parent])
+        if attempt_of is not None:
+            words.extend(["--attempt-of", attempt_of])
         words.extend(_repeated("--depends-on", depends_on))
         return self._change(words, store, at, actor, evidence)
 

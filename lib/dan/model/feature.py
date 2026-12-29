@@ -17,3 +17,21 @@ class Feature:
             case {"parent": str(parent), "children": [*children], "parent_ready": bool(parent_ready)}:
                 return cls(parent, tuple(map(FeatureChild.from_answer, children)), parent_ready)
         raise PolicyFault("unreadable-json")
+
+    def current_attempt(self, child: str) -> str:
+        if all(item.id != child for item in self.children):
+            raise PolicyFault("not-found")
+        successors: dict[str, str] = {}
+        for item in self.children:
+            if item.attempt_of is None:
+                continue
+            if item.attempt_of in successors:
+                raise PolicyFault("unreadable-json")
+            successors[item.attempt_of] = item.id
+        seen = {child}
+        while child in successors:
+            child = successors[child]
+            if child in seen:
+                raise PolicyFault("unreadable-json")
+            seen.add(child)
+        return child
