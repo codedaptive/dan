@@ -3,6 +3,7 @@ import json
 import os
 import time
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -11,6 +12,7 @@ from codeteam2.program import loop_session, open_team
 from dan.adapters.native_cli_probe import NativeCliProbe
 from dan.adapters.proc import ProcAdapter
 from dan.adapters.team import LegacySeats
+from dan.team import team_claude_child
 from dan.team.team_compose import compose_team
 from dan.team.team_claude_child import launch_claude_child
 
@@ -52,14 +54,26 @@ def test_launch_claude_child(tmp_path, monkeypatch, case, model):
                             seats_factory=LegacySeats, probe_factory=NativeCliProbe)
     (team.data.home / "team.json").write_text('{"lanes": {}}')
     prompt = 'literal $HOME; $(not-a-command) "quoted"'
+    check_launch = Mock(wraps=team_claude_child.check_launch)
+    monkeypatch.setattr(team_claude_child, "check_launch", check_launch)
+    spawn = Mock(wraps=team.proc.spawn_detached)
+    monkeypatch.setattr(team.proc, "spawn_detached", spawn)
 
     launch = launch_claude_child(team, "orc", model, prompt, cwd)
+
+    if case != "missing":
+        check_launch.assert_called_once()
+        assert check_launch.call_args.args[1] == ["-p", "--model", model, "--", prompt]
+        assert check_launch.call_args.kwargs.get("parent") == "codex"
 
     if case != "accepted":
         assert launch.started is False
         assert not launch.child_id
         if case == "refused":
             assert "refused model gpt-5.4" in launch.reason
+            assert launch.report_file is None
+            assert not (team.dir / "claude-children").exists()
+            spawn.assert_not_called()
             return
         assert str(claude) in launch.reason
         assert any(str(claude) in message for message in messages)
