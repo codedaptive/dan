@@ -118,6 +118,31 @@ lookup error leaves the seat unreached with the error. `codeteam-continue` likew
 sends them `continue`; an unknown harness skips the affected recorded team or individual herdr seat, while an
 unmatched herdr name uses the team's default harness.
 
+### Shared Codex seat interfaces
+
+`dan.manifest.harness_of(manifest, seat)` selects the seat's harness, then the team's, defaulting to `claude`;
+only `claude` and `codex` are accepted, and an unknown value raises `ValueError` naming the seat.
+`codex_profile_stem(team, seat, profile)` returns `dan-<team>-<seat>-<sha256>` using the profile bytes.
+`check_codex_launch` checks the host policy, environment, profile, team config, hooks hash and launch arguments; it
+raises `CodexLaunchRefused`, a `ValueError` carrying the seat, reason and detail, on refusal. The profile must have
+string developer instructions and enable only the team's plugin; its optional reasoning effort must match the
+resolved effort. The launch must use one model flag and one separate `-p` naming the absolute hashed snapshot, with
+no configuration overrides. `validate_launch` permits that `-p` only when its path equals the supplied snapshot.
+
+`install_record_write(path=None, *, files, team, hooks_sha256)` creates the install record and parent as needed,
+sets `[harness] codex = true` and the team's entry under `[codex.hooks_sha256]`, and preserves other keys and team
+entries. An invalid TOML record or a required entry that is not a table raises `ValueError` naming the path.
+`manifest_team_name(manifest, path)` returns the nonempty product string or the caller-supplied path's stem; it does
+not read the file.
+
+`CodexQueue.deliver(thread, text)` reports success as a boolean. `CodexQueueAdapter(proc, binary="codex")` runs
+`codex queue --thread <thread> --message <text>` through the process port with a 30-second timeout, inheriting the
+caller's environment; a process error or nonzero exit returns false. The caller supplies the team's `CODEX_HOME`.
+`read_codex_turn(files, path, tail=400_000)` reads a bounded rollout tail and returns a `CodexTurn`, or `None` when
+it cannot read the file. `read_codex_rollout(data)` parses rollout bytes into context, prompt time, error, model,
+reply, reported cost and quota, answer time and turn-end time. Answer and turn-end times are absent for an unfinished
+turn; on completion the answer time is the final answer's timestamp, falling back to the completion timestamp.
+
 ## Zone moves after a publish
 
 - A zone whose move onto base failed stays listed for retry and is moved again at each
