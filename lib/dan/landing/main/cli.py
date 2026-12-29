@@ -14,8 +14,8 @@ def parser():
     p.add_argument(
         "--attempt-of",
         metavar="PREDECESSOR",
-        help="cut the saved successor of this rejected work order; takes only [[ZONE] SUCCESSOR], and a repeat of "
-        "a finished cut needs SUCCESSOR",
+        help="cut the saved successor of this rejected work order; takes only [ZONE] SUCCESSOR, and SUCCESSOR is "
+        "required",
     )
     p.add_argument("--parent", help="cut a feature child of this parent order")
     p.add_argument("--group", help="the feature child's zone")

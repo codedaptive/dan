@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from copy import deepcopy
+from dataclasses import replace
 
 from dan.landing.features.current_children import current_children
 from dan.landing.features.producer_side import producer_side
@@ -34,9 +35,11 @@ class FeatureStore:
                 continue
             view = self.ports.feature_policy.feature(parent, store=self.ports.promotion_store)
             local = {child["id"] for child in feature["children"]}
+            if any(child.id not in local for child in view.children):
+                view = replace(view, children=tuple(child for child in view.children if child.id in local))
             feature["current"] = {
                 child.id: current for child in view.children
-                if child.id in local and (current := view.current_attempt(child.id)) in local and current != child.id}
+                if (current := view.current_attempt(child.id)) in local and current != child.id}
 
     @contextmanager
     def edit(self) -> Iterator[dict]:

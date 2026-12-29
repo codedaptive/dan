@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 from dan.landing.features.check_producers import check_producers
@@ -13,17 +14,16 @@ from dan.landing.moves.locks import file_lock
 from dan.model.policy_fault import PolicyFault
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
-from dan.timefmt.stamp import Stamp, stamp
 
 
 def cut_child(ports: LandingPorts, team: Team, zone: str, wo: str, parent: str, depends_on: list[str] | None,
               paths: list[str] | None, goal: str | None, done: str | None, *, attempt_of: str | None = None,
-              correction: dict | None = None) -> Path:
+              correction: dict | None = None, register: Callable[[list[str]], None] | None = None) -> Path:
     """Cut the feature child wo in zone on a merge of the zone's newest commit with each of its producers' sides, and
     only those (SPEC v5.5 §17A steps 1 and 2). A parent has one child not withdrawn in each zone: a lock on the parent
     and zone is held from that check until the child is recorded. Nothing is recorded in the feature when the folder is
-    not made. With attempt_of, wo is registered with the feature policy before its folder is made and takes that
-    child's slot; correction is added to its work order record."""
+    not made. With attempt_of, wo takes that child's slot, register is called with its producers once the feature
+    admits it and before its folder is made, and correction is added to its work order record."""
     store = FeatureStore(ports, team)
     with file_lock(ports, team.dir / f"v55-child-cut-{parent}-{zone}.lock"):
         children, current, producers = _admit(ports, store, zone, wo, parent, depends_on, attempt_of)
@@ -35,8 +35,11 @@ def cut_child(ports: LandingPorts, team: Team, zone: str, wo: str, parent: str, 
                                       "that holds exactly its side's work", "side-unavailable")
             partners.append(f"{children[name]['group']}/{name}")
             sides.append(word)
-        if attempt_of is not None:
-            _register(ports, wo, parent, attempt_of, group=zone, goal=goal, done_when=done, depends_on=producers)
+        if register is not None:
+            try:
+                register(producers)
+            except PolicyFault as fault:
+                refuse_feature(ports, f"wo-cut {wo}: {fault.outcome} {fault.detail}".rstrip(), fault.outcome)
         feature = {"parent": parent, "dependencies": producers, "partners": partners, **(correction or {})}
         path = wo_cut_folder(ports, team, zone, wo, paths, None, goal, done, feature=feature, sides=sides)
         with store.edit() as features:
@@ -46,19 +49,6 @@ def cut_child(ports: LandingPorts, team: Team, zone: str, wo: str, parent: str, 
             if attempt_of is not None:
                 features[parent]["corrected"] = True
     return path
-
-
-def _register(ports: LandingPorts, wo: str, parent: str, attempt_of: str, **order) -> None:
-    """The successor's order in the feature policy. One already recorded for this predecessor is success."""
-    try:
-        ports.feature_policy.cut(wo, store=ports.promotion_store, parent=parent, attempt_of=attempt_of,
-                                 at=stamp(ports.clock.now(), Stamp.UTC), actor=ports.actor, **order)
-    except PolicyFault as fault:
-        if fault.outcome == "record-exists" and any(
-                child.id == wo and child.attempt_of == attempt_of
-                for child in ports.feature_policy.feature(parent, store=ports.promotion_store).children):
-            return
-        refuse_feature(ports, f"wo-cut {wo}: {fault.outcome}", fault.outcome)
 
 
 def _admit(ports: LandingPorts, store: FeatureStore, zone: str, wo: str, parent: str,
