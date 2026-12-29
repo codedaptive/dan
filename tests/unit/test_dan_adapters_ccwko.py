@@ -198,6 +198,36 @@ def test_cut_refusal(code, answer, outcome, raw):
     assert raw in error.value.detail
 
 
+@pytest.mark.parametrize("code,answer,expected", [
+    pytest.param(0, {"ok": True, "record": {"id": "child", "group": "lib", "parent": "feature",
+                 "goal": "ship", "done_when": "done", "attempt_of": "previous",
+                 "dependencies": ["one", "two"]}},
+                 ("child", "lib", "feature", "ship", "done", "previous", ("one", "two")), id="all-fields"),
+    pytest.param(0, {"ok": True, "record": {"id": "child", "group": "lib", "parent": None,
+                 "goal": "ship", "done_when": "done", "attempt_of": None, "dependencies": []}},
+                 ("child", "lib", None, "ship", "done", None, ()), id="null-optionals"),
+    pytest.param(0, {"ok": True, "record": {"id": "child", "group": "lib", "goal": "ship", "done_when": "done"}},
+                 ("child", "lib", None, "ship", "done", None, ()), id="absent-optionals"),
+    pytest.param(4, {"ok": False, "error": "not-found"}, None, id="not-found"),
+    pytest.param(5, {"ok": False, "error": "store-unavailable"}, "fault", id="store-fault"),
+    pytest.param(0, {"ok": True, "record": {"id": "child"}}, "fault", id="malformed-record"),
+    pytest.param(0, "not-an-object", "fault", id="malformed-answer"),
+])
+@pytest.mark.parametrize("store", ["private-store", Path("private-store")], ids=["str", "path"])
+def test_order_argv(code, answer, expected, store):
+    from dan.model.order_identity import OrderIdentity
+
+    policy, captured = _argv_probe(answer, code)
+    if expected == "fault":
+        with pytest.raises(PolicyFault):
+            policy.order("child", store=store)
+    elif expected is None:
+        assert policy.order("child", store=store) is None
+    else:
+        assert policy.order("child", store=store) == OrderIdentity(*expected)
+    assert captured == [("ccwko", "show", "child", "--store", "private-store", "--json")]
+
+
 def test_feature_argv():
     policy, captured = _argv_probe({"ok": True, "parent": "parent", "children": [], "parent_ready": False})
     policy.feature("parent", store="/store")

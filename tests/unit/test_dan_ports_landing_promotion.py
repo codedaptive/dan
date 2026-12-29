@@ -1,5 +1,6 @@
 # codechi:test zut
 from dataclasses import fields
+from inspect import Parameter, signature
 from typing import get_type_hints
 
 import pytest
@@ -37,3 +38,15 @@ def test_landing_ports_promotion_fields_are_not_constructor_arguments(name, expe
 def test_landing_ports_uid_is_optional():
     assert LandingPorts(**dict.fromkeys(NAMES)).uid is None
     assert get_type_hints(LandingPorts)["uid"] == int | None
+
+
+def test_feature_policy_order_signature():
+    from dan.model.order_identity import OrderIdentity
+
+    method = FeaturePolicy.order
+    params = signature(method).parameters
+    assert tuple(params) == ("self", "order", "store")
+    assert params["order"].kind == Parameter.POSITIONAL_OR_KEYWORD
+    assert params["store"].kind == Parameter.KEYWORD_ONLY
+    assert params["store"].default is Parameter.empty
+    assert get_type_hints(method) == {"order": str, "store": FilePath, "return": OrderIdentity | None}
