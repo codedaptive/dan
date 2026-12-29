@@ -46,7 +46,7 @@ def test_seconds(lines, end, expected):
 
 @pytest.mark.parametrize("lines,end,expected", [
     pytest.param([(1.0, "Command line invocation:"), (2.0, "    xcodebuild build-for-testing"),
-                  (161.04, "** TEST BUILD SUCCEEDED **")], 200.0, {"build_seconds": 160.0}, id="rounded"),
+                  (161.04, "** TEST BUILD SUCCEEDED **")], 200.0, {"build_seconds": 160.04}, id="raw"),
 ])
 def test_record(lines, end, expected):
     clock = BuildClock()
