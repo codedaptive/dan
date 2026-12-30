@@ -52,6 +52,13 @@ class RoleValues(Resources):
         owner = self.process_owner(t)
         question = f"{self.TOOL_DIR / 'bin' / 'codeteam-question'} {t.manifest}"
         codeteam2 = self.TOOL_DIR / "v2" / "bin" / "codeteam2"
+        harness_rule = (
+            self.PROCESS_RULE_CODETEAM
+            if owner is t
+            else self.PROCESS_RULE.format(orc=t.orc_name(), say=f"{codeteam2} say {owner.manifest} general")
+            if owner
+            else self.PROCESS_RULE_NO_OWNER.format(orc=t.orc_name())
+        )
         return {
             "product": t.product,
             "timing_rule": (
@@ -137,14 +144,13 @@ class RoleValues(Resources):
             "landing_note": landing_note(t),
             "dev_target": t.base if self.lab_lands(t) else t.integration,
             "review_note": (f" and asks {t.guard} to review it" if t.guard and t.guard_per == "push" else ""),
-            "harness_rule": (
-                self.PROCESS_RULE_CODETEAM
-                if owner is t
-                else self.PROCESS_RULE.format(
-                    orc=t.orc_name(), say=f"{codeteam2} say {owner.manifest} general"
-                )
-                if owner
-                else self.PROCESS_RULE_NO_OWNER.format(orc=t.orc_name())
+            "harness_rule": harness_rule,
+            "backporter_harness_rule": (
+                "## Assigned downstream workflows\n\n"
+                "Dan's own harness, gates and hooks stay out of your scope. The downstream `candidate.yml` and "
+                "`release.yml` assigned to you are your own work, and the process rule below does not cover them: "
+                "editing those two files within the assignment is not building or changing process. That is the only "
+                f"exception to the rule below; every other restriction stands.\n\n{harness_rule}"
             ),
             "ccjin": self.CCJIN,
             "ccjin_tests": "",
