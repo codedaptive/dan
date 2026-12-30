@@ -1233,11 +1233,14 @@ A security finding never holds a gate (G1 to G9): it is recorded and fixed forwa
        ID is the watching the Backporter's scope above already allows. A candidate assignment never authorizes a
        stable publication.
      - The designer still routes and tracks no work orders; its ownership is the decision, returned to the
-       implementer in an actionable form.
+       implementer in an actionable form. When the implementer is not the orchestrator, the decision request names
+       the implementer in `TO` as well as the orchestrator.
      - Holds, permissions, release limits and the earlier Backporter scope stay as they are. Dan infrastructure
-       failures go to creator; the product's delivery stays the seat's.
+       failures go to creator; the product's delivery stays the seat's. The Backporter sends its request to the
+       orchestrator for referral to Creator, not to Creator directly. For a refused tool call, that same request
+       carries the referral and the verbatim refusal; it sends no second request and stops.
      Done when: the four rendered roles carry the section once each, startup wording included, and the other roles
-     render byte for byte as before.
+     render byte for byte as before. The role changes landed in squash `vvrlwulsuzsllsqyyxnnzwpurxlyrkry`.
    - **The version** (Bob, 2026-12-11, global rule 17, creator #32242). The version on the candidate commit follows
      rule 17:
      - A tool still building its spec releases `0.x.y`.
