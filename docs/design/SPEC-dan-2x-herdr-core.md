@@ -933,10 +933,20 @@ landed in squash `xwupwuxxqynsznsqzunkwxmuurqsysqy`; the `/clear` recovery behav
        `{start_id, session_id, transcript_path, source: startup|resume|clear|compact}`, with `start_id` copied from
        `CODETEAM_START_ID`. Each SessionStart that supplies a session ID replaces the record. A SessionStart that cannot be recorded writes nothing and leaves the previous record in place (§17.5): no
        session ID, no `CODETEAM_START_ID`, or an unreadable payload. `clear` is included on purpose (Coord-hooks
-       #22749). `/clear` starts a new conversation, so its record replaces the old one, and any later evidence is
-       read from the new transcript. The Claude session hook writes a `clear` record as of squash
-       `llvyumoxvtntuztolounskkkrmxyszmq`. The recovery session reader accepts `clear` as of squash
-       `zvrqutqprrqpsrwlzorunlprsunolkmk`. A record whose `start_id` does not match is ignored, as above.
+       #22749). `/clear` starts a new conversation, so its record replaces the old one. The loop appends a same-start
+       clear binding to the seat's history with the conversation id, absolute transcript path and observation time;
+       the original launch remains intact. Replayed conversation ids are not appended again, and the newest clear
+       binding governs. Turn freshness uses the newest binding's transcript, while evidence for a submitted delivery
+       stays with its submission-time conversation and transcript: a marker in a later conversation cannot prove that
+       delivery completed. Tagged recovery and ordinary deliveries record their submission-time bindings.
+       The loop settles each newest clear once per start and conversation. If it interrupted an unproven startup,
+       compaction or ordinary delivery, that delivery is not retyped and the seat enters the ordinary no-turn episode.
+       Mail waits with a deduplicated fault when a clear cannot be recorded, its newest transcript contradicts the
+       session record, the newest clear is unmatched, or history is unreadable after a known clear. A trusted record
+       or a new start resets the fault; replaying an older clear does not replace the newest binding.
+       The Claude session hook writes a `clear` record as of squash `llvyumoxvtntuztolounskkkrmxyszmq`. The recovery
+       session reader accepts `clear` as of squash `zvrqutqprrqpsrwlzorunlprsunolkmk`. A record whose `start_id`
+       does not match is ignored, as above.
      - *Shared: one pure reader.* `turn_evidence(transcript, *, since) -> TurnEvidence(status:
        completed|aborted|none, turn_started_at, api_error: bool)`. It reports the first turn that started at or after `since`, giving
        its status and its own start time. `turn_completed` is this reader's `status`. `turn_started_at` is the
