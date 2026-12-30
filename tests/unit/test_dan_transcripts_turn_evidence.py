@@ -78,6 +78,18 @@ CODEX_DELIVERY = b'{"timestamp":"2026-01-01T10:00:03Z","type":"response_item","p
 CODEX_DELIVERY_END = b'{"timestamp":"2026-01-01T10:00:04Z","type":"event_msg","payload":{"type":"task_complete"}}\n'
 RECOVERY_START = b'{"type":"user","isMeta":false,"timestamp":"2026-12-30T03:02:10.876Z","message":{"role":"user","content":"<command-message>seat-resume</command-message>\\n<command-name>/seat-resume</command-name>\\n<command-args>writer [delivery proof-1229-2102]</command-args>"}}\n'
 RECOVERY_META = b'{"type":"user","isMeta":true,"timestamp":"2026-12-30T03:02:10.876Z","message":{"role":"user","content":[{"type":"text","text":"writer [delivery proof-1229-2102]"}]}}\n'
+RECOVERY_CAPTURE_META = (
+    b'{"type":"user","isMeta":true,"timestamp":"2026-12-30T03:02:10.876Z","message":{"role":"user","content":[{"type":"text","text":"'
+    b'Base directory for this skill: /Users/bob/devlop/team-dan2x/creator/seat-resume-proof-1229/.claude/skills/seat-resume\\n\\n'
+    b'Recover the current seat in this turn. The first argument alone identifies the seat: `writer`. The full input `writer [delivery proof-1229-2102]` may end with a delivery marker in brackets. Preserve the marker in the starting record. Never include it in the seat name or any handoff command. Use only the current team\'s authorized records for your own seat.\\n\\n'
+    b'1. Read the product mission in the charter.\\n'
+    b'2. Use the exact binary and manifest supplied by your role to run `codeteam2 handoff <manifest> --read`. TeamMemory owns the single handoff. Never interpret the argument as a memory ID or read a handoff file under Dan 2.x.\\n'
+    b'3. With a MOOT backend, retrieve this seat\'s recent journal and relevant work history and decisions.\\n'
+    b'4. For missing, unreadable or stale handoff information relative to the last recorded turn, or failed recall, consult the newest authorized prior local transcript for this same team and seat. Name the source used. Continue from available records if a source is missing.\\n'
+    b'5. Reconcile the mission and open work against current instructions, specification, checkout, and records. State what newer evidence superseded. Preserve holds, freezes and pending questions. Do not repeat prior sends, filings, answers or landings.\\n'
+    b'6. End the recovery turn with the next unfinished action identified. The scheduler handles queued mail after observed completion. Apply newer mail before resuming work. Do not poll, send an acknowledgment or create an additional approval step.\\n'
+    b'"}]}}\n'
+)
 RECOVERY_AT = datetime(2026, 12, 30, 3, 2, 10, 876000, tzinfo=timezone.utc)
 RECOVERY_SELECT = {"delivery_id": "proof-1229-2102"}
 RECOVERY_END = b'{"timestamp":"2026-12-30T03:02:11.876Z","type":"system","subtype":"turn_duration"}\n'
@@ -96,14 +108,15 @@ RECOVERY_ABORT = b'{"timestamp":"2026-12-30T03:02:11.876Z","type":"user","messag
         pytest.param(CLAUDE_OLD + CLAUDE_END + CLAUDE_DELIVERY_LATER + CLAUDE_ABORT_LATER, {"delivery_id": "target"}, "aborted", LATER, id="matched-turn-aborted"),
         pytest.param(b"", {"since": SINCE, "delivery_id": "target"}, ValueError, None, id="both-selectors"),
         pytest.param(b"", {}, ValueError, None, id="neither-selector"),
-        pytest.param(RECOVERY_START + RECOVERY_META + RECOVERY_END, RECOVERY_SELECT, "completed", RECOVERY_AT, id="recovery-command-args-completed"),
-        pytest.param(RECOVERY_START + RECOVERY_META + RECOVERY_ABORT, RECOVERY_SELECT, "aborted", RECOVERY_AT, id="recovery-command-args-aborted"),
-        pytest.param(RECOVERY_START + RECOVERY_META, RECOVERY_SELECT, "none", RECOVERY_AT, id="recovery-command-args-unfinished"),
+        pytest.param(RECOVERY_START + RECOVERY_CAPTURE_META + RECOVERY_END, RECOVERY_SELECT, "completed", RECOVERY_AT, id="recovery-command-args-completed"),
+        pytest.param(RECOVERY_START + RECOVERY_CAPTURE_META + RECOVERY_ABORT, RECOVERY_SELECT, "aborted", RECOVERY_AT, id="recovery-command-args-aborted"),
+        pytest.param(RECOVERY_START + RECOVERY_CAPTURE_META, RECOVERY_SELECT, "none", RECOVERY_AT, id="recovery-command-args-unfinished"),
         pytest.param(RECOVERY_START.replace(b"proof-1229-2102", b"other") + RECOVERY_META + RECOVERY_END, RECOVERY_SELECT, "none", None, id="recovery-command-args-wrong-id-meta-cannot-match"),
         pytest.param(RECOVERY_START.replace(b"]</command-args>", b"] extra</command-args>") + RECOVERY_META + RECOVERY_END, RECOVERY_SELECT, "none", None, id="recovery-command-args-extra-text"),
         pytest.param(RECOVERY_START.replace(b"]</command-args>", b"] </command-args>") + RECOVERY_META + RECOVERY_END, RECOVERY_SELECT, "none", None, id="recovery-command-args-trailing-space"),
         pytest.param(RECOVERY_START.replace(b"writer [delivery proof-1229-2102]", b"[delivery proof-1229-2102] writer") + RECOVERY_META + RECOVERY_END, RECOVERY_SELECT, "none", None, id="recovery-command-args-non-trailing"),
         pytest.param(RECOVERY_START.replace(b"writer [delivery proof-1229-2102]</command-args>", b"writer</command-args> [delivery proof-1229-2102]") + RECOVERY_META + RECOVERY_END, RECOVERY_SELECT, "none", None, id="recovery-command-args-outside-args"),
+        pytest.param(RECOVERY_START.replace(b"</command-args>", b"</command-args> trailing record text") + RECOVERY_CAPTURE_META + RECOVERY_END, RECOVERY_SELECT, "completed", RECOVERY_AT, id="recovery-command-args-text-after-args"),
         pytest.param(RECOVERY_START + RECOVERY_META + RECOVERY_END + RECOVERY_START.replace(b"03:02:10.876Z", b"03:02:12.876Z") + RECOVERY_META + RECOVERY_END.replace(b"03:02:11.876Z", b"03:02:13.876Z"), RECOVERY_SELECT, "none", None, id="recovery-command-args-duplicate-turns"),
     ],
 )
@@ -120,9 +133,9 @@ def test_turn_evidence_delivery(transcript, selectors, status, started_at):
 @pytest.mark.parametrize(
     ("transcript", "api_error"),
     [
-        pytest.param(CLAUDE_START + CLAUDE_ERROR, True, id="recovery-command-args-api-error-last"),
-        pytest.param(CLAUDE_START + b'{"type":"assistant","message":{"role":"assistant","content":"done"}}\n' + CLAUDE_END, False, id="recovery-command-args-api-normal-end"),
-        pytest.param(CLAUDE_START + CLAUDE_ERROR + b'{"type":"assistant","message":{"role":"assistant","content":"recovered"}}\n' + CLAUDE_END, False, id="recovery-command-args-api-error-then-normal"),
+        pytest.param(CLAUDE_START + CLAUDE_ERROR, True, id="recovery-command-args-api-plain-claude-error-last"),
+        pytest.param(CLAUDE_START + b'{"type":"assistant","message":{"role":"assistant","content":"done"}}\n' + CLAUDE_END, False, id="recovery-command-args-api-plain-claude-normal-end"),
+        pytest.param(CLAUDE_START + CLAUDE_ERROR + b'{"type":"assistant","message":{"role":"assistant","content":"recovered"}}\n' + CLAUDE_END, False, id="recovery-command-args-api-plain-claude-error-then-normal"),
         pytest.param(CODEX_START + CODEX_ERROR, False, id="recovery-command-args-api-codex"),
     ],
 )

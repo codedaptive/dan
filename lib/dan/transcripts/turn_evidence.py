@@ -33,9 +33,7 @@ def turn_evidence(
     if since is not None and since.utcoffset() is None:
         raise ValueError("since must be timezone-aware")
     turns = _turns(record for record in decoded(transcript.splitlines()) if isinstance(record, dict))
-    if since is None:
-        return _delivered(turns, delivery_id)
-    return _first_since(turns, since)
+    return _delivered(turns, delivery_id) if since is None else _first_since(turns, since)
 
 
 def _first_since(turns: Iterator[_Turn], since: datetime) -> TurnEvidence:
@@ -47,8 +45,7 @@ def _first_since(turns: Iterator[_Turn], since: datetime) -> TurnEvidence:
 
 
 def _delivered(turns: Iterator[_Turn], delivery_id: str) -> TurnEvidence:
-    marker = f"[delivery {delivery_id}]"
-    matches = (turn for turn in turns if _carries(turn, marker))
+    matches = (turn for turn in turns if _carries(turn, f"[delivery {delivery_id}]"))
     first = next(matches, None)
     if first is None or next(matches, None) is not None:
         return TurnEvidence("none", None)
@@ -59,8 +56,8 @@ def _carries(turn: _Turn, marker: str) -> bool:
     text = (turn.opening_text or "").rstrip()
     if turn.codex or not text.lstrip().startswith(SEAT_RESUME):
         return text.endswith(marker)
-    args, closed, rest = text.partition("<command-args>")[2].partition("</command-args>")
-    return bool(closed) and not rest and args.endswith(marker)
+    args, closed, _ = text.partition("<command-args>")[2].partition("</command-args>")
+    return bool(closed) and args.endswith(marker)
 
 
 def _turns(records: Iterator[dict]) -> Iterator[_Turn]:
