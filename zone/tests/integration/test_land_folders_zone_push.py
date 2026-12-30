@@ -13,7 +13,7 @@ from dan.model.errors import GitError, JjError, ProcessError
 from dan.model.policy_fault import PolicyFault
 from dan.model.policy_result import PolicyResult
 from dan.model.process import Result
-from dan.testing.landing_folders import folder_case
+from dan.testing.landing_folders import FakeLifecycle, folder_case
 
 
 @pytest.mark.parametrize("case", [
@@ -84,22 +84,14 @@ def test_land_zone(case, capsys, monkeypatch):
             raise PolicyFault("close-refused")
         return {}
 
-    lifecycle = {}
-
-    def report(order, kind, **fields):
-        lifecycle.setdefault(order, []).append(SimpleNamespace(kind=kind, **fields))
+    lifecycle = FakeLifecycle()
 
     ports.promotion = SimpleNamespace(record_result=record_result, stored_results=stored_results)
     ports.feature_policy = SimpleNamespace(
         close=close, order_state=Mock(side_effect=lambda order, *, store: (
             "closed" if case == "closed-order" and order == "one" else "open")),
-        lifecycle_facts=lambda order, *, store: tuple(lifecycle.get(order, ())),
-        report_join=lambda order, *, store, revision, set, at, actor: report(
-            order, "join", revision=revision, set=set, at=at, actor=actor),
-        report_zone_test=lambda order, *, store, revision, at, actor: report(
-            order, "zone-test-pass", revision=revision, outcome="passed", at=at, actor=actor),
-        report_push_verified=lambda order, *, store, pushed, remote, at, actor: report(
-            order, "push-verified", pushed=pushed, remote=remote, at=at, actor=actor))
+        lifecycle_facts=lifecycle.lifecycle_facts, report_join=lifecycle.report_join,
+        report_zone_test=lifecycle.report_zone_test, report_push_verified=lifecycle.report_push_verified)
     ports.error = Mock()
     ports.here = Path("/tool/bin")
     ports.files.ensure_folder("/tool/zone")
@@ -133,12 +125,14 @@ def test_land_zone(case, capsys, monkeypatch):
         git.add_worktree(repo, str(tree), head, branch=f"req/app/{workspace}")
         if case != "agent-unrecorded":
             team.save_wo({"wo": case, "zone": "app", "tree": str(tree), "workspace": workspace})
+            lifecycle.register(ports.promotion_store, case)
         if case == "agent-dirty":
             git.working(str(tree)).files["unsaved"] = b"work"
     records = [("one", "app", True), ("two", "app", True),
                ("waiting", "app", False), ("other", "web", True)]
     if case == "uncontained":
         records.append(("unique", "app", True))
+    lifecycle.register(ports.promotion_store, *(wo for wo, _, _ in records))
     for wo, zone, joined in records:
         tree = team.root / "wo" / zone / wo
         ports.files.ensure_folder(tree)
@@ -223,7 +217,7 @@ def test_land_zone(case, capsys, monkeypatch):
         assert refusal.value.code == 3
         assert refusal.value.rule == "proof-unavailable"
         assert not any(event[0] in ("push", "remove", "close", "record") for event in events)
-        assert lifecycle == {}
+        assert lifecycle.history == {}
         ports.history.remove_folder.assert_not_called()
         return
     outcome = land_zone(ports, team, "app", commit)
@@ -233,7 +227,7 @@ def test_land_zone(case, capsys, monkeypatch):
         assert any(event[0] == "remote-read" and event[1].get("refs/heads/zone/2.x/app") == commit
                    for event in events)
         assert not any(event[0] in ("record", "read", "close", "remove") for event in events)
-        assert lifecycle == {}
+        assert lifecycle.history == {}
         ports.feature_policy.order_state.assert_not_called()
         ports.history.remove_folder.assert_not_called()
         for wo in ("one", "two"):
@@ -295,8 +289,10 @@ def test_land_zone(case, capsys, monkeypatch):
         assert (test_result.outcome, test_result.revision, test_result.scope, test_result.evidence) == (
             "pass", commit, "app", (receipt,))
         assert (test_result.at, test_result.actor) == ("2025-01-02T00:00:00Z", "test-performer")
-        facts = lifecycle[order]
-        assert [(fact.kind, fact.at, fact.actor) for fact in facts] == [
+        key = lifecycle.key(ports.promotion_store, order)
+        facts = lifecycle.history[key]
+        assert [fact.kind for fact in facts] == ["join", "zone-test-pass", "push-verified"]
+        assert lifecycle.attribution[key] == [
             ("join", "2025-01-01T00:00:00Z", "join-performer"),
             ("zone-test-pass", test_result.at, test_result.actor),
             ("push-verified", "2025-01-03T00:00:00Z", "push-performer")]
@@ -367,6 +363,7 @@ def test_land_zone(case, capsys, monkeypatch):
         team.save_wo({"wo": "three", "zone": "app", "workspace": "three", "tree": str(tree), "joined": "joined",
                       "join_receipt": {"revision": newer, "set": None, "at": "2025-01-01T00:00:00Z",
                                        "actor": "join-performer"}})
+        lifecycle.register(ports.promotion_store, "three")
         git.update_ref(repo, "refs/heads/req/app/three", newer)
         team.log({"time": "now", "zit": "zone/app", "commit": newer, "result_ids": ["new-receipt"],
                   "passed": True, "exit": 0})

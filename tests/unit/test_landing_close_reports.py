@@ -1,11 +1,11 @@
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import Mock, call
 
 import pytest
 
 from dan.landing.folders.plan_close_reports import plan_close_reports
 from dan.model.policy_fault import PolicyFault
+from dan.testing.landing_folders import FakeLifecycle, LifecycleFact
 
 
 @pytest.mark.parametrize(
@@ -50,12 +50,16 @@ from dan.model.policy_fault import PolicyFault
 )
 def test_plan_close_reports(landing_case, capsys, case, expected_calls, missing_items):
     ports, _ = landing_case
-    policy = Mock()
+    policy, lifecycle = Mock(), FakeLifecycle()
+    policy.report_join.side_effect = lifecycle.report_join
+    policy.report_zone_test.side_effect = lifecycle.report_zone_test
+    policy.report_push_verified.side_effect = lifecycle.report_push_verified
     ports.feature_policy = policy
     ports.files.write_text = Mock(wraps=ports.files.write_text)
     ports.files.write_atomic = Mock(wraps=ports.files.write_atomic)
     ports.files.append = Mock(wraps=ports.files.append)
     store = Path("team/ccwko/store")
+    lifecycle.register(store, "order-a")
     facts = {
         "join": {"revision": "rev-a", "set": "set-a", "at": "2026-12-29T10:00:00Z", "actor": "joiner"},
         "zone-test-pass": {"revision": "rev-a", "receipt": "checks/pass.json",
@@ -63,9 +67,9 @@ def test_plan_close_reports(landing_case, capsys, case, expected_calls, missing_
         "push-verified": {"pushed": "rev-a", "remote": "rev-a", "ref": "refs/heads/app",
                           "at": "2026-12-29T12:00:00Z", "actor": "pusher"},
     }
-    join = SimpleNamespace(kind="join", revision="rev-a", set="set-a")
-    tested = SimpleNamespace(kind="zone-test-pass", revision="rev-a", outcome="passed")
-    pushed = SimpleNamespace(kind="push-verified", pushed="rev-a", remote="rev-a")
+    join = LifecycleFact(kind="join", revision="rev-a", set="set-a")
+    tested = LifecycleFact(kind="zone-test-pass", revision="rev-a", outcome="passed")
+    pushed = LifecycleFact(kind="push-verified", pushed="rev-a", remote="rev-a")
     history = ()
     missing = ()
     if case == "distinct-remote":
@@ -80,13 +84,13 @@ def test_plan_close_reports(landing_case, capsys, case, expected_calls, missing_
     if case == "complete":
         history = (join, tested, pushed)
     if case == "unknown-set":
-        history = (SimpleNamespace(kind="join", revision="rev-a", set=None),)
+        history = (LifecycleFact(kind="join", revision="rev-a", set=None),)
     if case == "unknown-outcome":
-        history = (join, SimpleNamespace(kind="zone-test-pass", revision="rev-a", outcome=None))
+        history = (join, LifecycleFact(kind="zone-test-pass", revision="rev-a", outcome=None))
     if case == "unknown-remote":
-        history = (join, tested, SimpleNamespace(kind="push-verified", pushed="rev-a", remote=None))
+        history = (join, tested, LifecycleFact(kind="push-verified", pushed="rev-a", remote=None))
     if case == "repeated-equal":
-        history = (join, SimpleNamespace(kind="join", revision="rev-a", set="set-a"))
+        history = (join, LifecycleFact(kind="join", revision="rev-a", set="set-a"))
     if case == "no-set":
         facts["join"]["set"] = None
     if case in ("present-join-no-set", "missing-join-no-set"):
@@ -96,9 +100,9 @@ def test_plan_close_reports(landing_case, capsys, case, expected_calls, missing_
     if case == "out-of-order":
         history = (tested, join)
     if case == "mismatch":
-        history = (join, tested, SimpleNamespace(kind="push-verified", pushed="rev-a", remote="rev-other"))
+        history = (join, tested, LifecycleFact(kind="push-verified", pushed="rev-a", remote="rev-other"))
     if case == "repeated-conflict":
-        history = (join, SimpleNamespace(kind="join", revision="rev-other", set="set-a"))
+        history = (join, LifecycleFact(kind="join", revision="rev-other", set="set-a"))
     if case == "gap":
         history = (join, pushed)
     if case in ("missing-store", "missing-many"):
@@ -122,11 +126,11 @@ def test_plan_close_reports(landing_case, capsys, case, expected_calls, missing_
     if case == "history-fault":
         policy.lifecycle_facts.side_effect = PolicyFault("unreadable-json")
     if case == "malformed-join":
-        policy.lifecycle_facts.return_value = (SimpleNamespace(kind="join", set="set-a"),)
+        policy.lifecycle_facts.side_effect = PolicyFault("malformed", "history[0] kind=join")
     if case == "malformed-test":
-        policy.lifecycle_facts.return_value = (join, SimpleNamespace(kind="zone-test-pass", outcome="passed"))
+        policy.lifecycle_facts.side_effect = PolicyFault("malformed", "history[1] kind=zone-test-pass")
     if case == "malformed-push":
-        policy.lifecycle_facts.return_value = (join, tested, SimpleNamespace(kind="push-verified", remote="rev-a"))
+        policy.lifecycle_facts.side_effect = PolicyFault("malformed", "history[2] kind=push-verified")
 
     if missing_items or case.startswith("attribution:") or case in ("mismatch", "repeated-conflict", "gap", "out-of-order", "rejoin-unproven", "rejoin-wrong-prior"):
         prior = {"prior_join_receipts": [{"revision": "rev-other", "set": "set-a",

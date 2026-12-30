@@ -1,5 +1,6 @@
 """Folder tests share one in-memory file store, command table and timeline per case."""
 import sys
+from collections import namedtuple
 from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
@@ -13,7 +14,61 @@ from dan.fakes.proc import FakeProc
 from dan.fakes.promotion import FakePolicy
 from dan.fakes.team import RequestTeam
 from dan.fakes.wuji import FakeWuji
+from dan.model.policy_fault import PolicyFault
 from dan.model.process import Result
+
+try:
+    from dan.model.lifecycle_fact import LifecycleFact
+except ModuleNotFoundError as error:
+    if error.name != "dan.model.lifecycle_fact":
+        raise
+
+    _FACTS = {kind: namedtuple("LifecycleFact", ("kind", *fields), defaults=(None,))
+              for kind, fields in (("join", ("revision", "set")), ("zone-test-pass", ("revision", "outcome")),
+                                   ("push-verified", ("pushed", "remote")))}
+
+    def LifecycleFact(*, kind, **values):
+        return _FACTS[kind](kind, **values)
+
+
+class FakeLifecycle:
+    def __init__(self):
+        self.history, self.attribution, self._orders = {}, {}, set()
+
+    @staticmethod
+    def key(store, order):
+        return None if store is None else str(store), order
+
+    def register(self, store, *orders):
+        self._orders.update(self.key(store, order) for order in orders)
+
+    def lifecycle_facts(self, order, *, store):
+        key = self.key(store, order)
+        if key not in self._orders:
+            raise PolicyFault("absent")
+        return tuple(self.history.get(key, ()))
+
+    def report_join(self, order, *, store, at, actor, revision, set=None):
+        return self._report(order, store, at, actor, "join", revision=revision, set=set)
+
+    def report_zone_test(self, order, *, store, at, actor, revision):
+        return self._report(order, store, at, actor, "zone-test-pass", revision=revision, outcome="passed")
+
+    def report_push_verified(self, order, *, store, at, actor, pushed, remote):
+        return self._report(order, store, at, actor, "push-verified", pushed=pushed, remote=remote)
+
+    def _report(self, order, store, at, actor, kind, **values):
+        if not at or not actor:
+            raise PolicyFault("evidence-missing")
+        key = self.key(store, order)
+        if key not in self._orders:
+            raise PolicyFault("no-fixture")
+        if kind == "join" and any(fact.kind == "join" and fact.revision != values["revision"]
+                                  for fact in self.history.get(key, ())):
+            raise PolicyFault("already-joined")
+        self.history.setdefault(key, []).append(LifecycleFact(kind=kind, **values))
+        self.attribution.setdefault(key, []).append((kind, at, actor))
+        return {"id": order}
 
 
 def refuse(message, code=5):

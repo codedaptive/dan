@@ -15,7 +15,7 @@ from dan.model.policy_fault import PolicyFault
 from dan.model.process import Result
 from dan.paths.fault_log import fault_log_path
 from dan.landing.cases.bind_zone_tool import bind_zone_tool
-from dan.testing.landing_folders import folder_case
+from dan.testing.landing_folders import FakeLifecycle, folder_case
 from dan.testing.landing_jobs import isolate
 
 
@@ -421,30 +421,32 @@ def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, ca
         )
         close = Mock(side_effect=PolicyFault("close interrupted") if case in (
             "saved-close-retry", "covered-run-fails", "saved-close-unreadable-authority") else None)
-        lifecycle = {order: [] for order in orders}
+        lifecycle = FakeLifecycle()
+        lifecycle.register(ports.promotion_store, *orders)
 
-        def join_report(order, *, store, revision, set, at, actor):
-            if case in ("multi-lifecycle-interrupted", "same-tip-unprepared-sibling") and not any(lifecycle.values()):
+        def join_report(order, *, store, at, actor, revision, set=None):
+            if case in ("multi-lifecycle-interrupted", "same-tip-unprepared-sibling") and not lifecycle.history:
                 for wo in orders:
                     proof = team.wo(wo)["verified_close"]
                     assert (proof["revision"], proof["ref"], proof["sha"]) == (tip, "refs/heads/zone/2.x/app", tip)
                     assert proof["ids"] == [result.id for result in stored[wo]]
                     assert [result.name for result in stored[wo]] == ["zone-test", "push-verified"]
-            lifecycle[order].append(SimpleNamespace(kind="join", revision=revision, set=set, at=at, actor=actor))
+            return lifecycle.report_join(order, store=store, at=at, actor=actor, revision=revision, set=set)
 
         report_join = Mock(side_effect=join_report)
-        report_test = Mock(side_effect=lambda order, *, store, revision, at, actor: lifecycle[order].append(
-            SimpleNamespace(kind="zone-test-pass", revision=revision, outcome="passed", at=at, actor=actor)))
+        report_test = Mock(side_effect=lifecycle.report_zone_test)
 
-        def report_push(order, *, store, pushed, remote, at, actor):
-            lifecycle[order].append(SimpleNamespace(kind="push-verified", pushed=pushed, remote=remote, at=at, actor=actor))
+        def report_push(order, *, store, at, actor, pushed, remote):
+            answer = lifecycle.report_push_verified(order, store=store, at=at, actor=actor, pushed=pushed,
+                                                    remote=remote)
             if case in ("lifecycle-interrupted", "multi-lifecycle-interrupted", "same-tip-unprepared-sibling") and order == "one":
                 raise RuntimeError("report interrupted after recording")
+            return answer
 
         report_verified = Mock(side_effect=report_push)
         ports.feature_policy = SimpleNamespace(
             order_state=lambda *args, **kwargs: "open", close=close,
-            lifecycle_facts=lambda order, *, store: tuple(lifecycle[order]),
+            lifecycle_facts=lifecycle.lifecycle_facts,
             report_join=report_join, report_zone_test=report_test, report_push_verified=report_verified)
         trees = {order: team.root / "wo/app" / order for order in orders}
         for order, tree in trees.items():

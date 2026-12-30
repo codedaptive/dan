@@ -1,6 +1,5 @@
 import sys
 from copy import deepcopy
-from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock
@@ -9,17 +8,8 @@ import pytest
 
 from dan.model.policy_fault import PolicyFault
 from dan.model.policy_result import PolicyResult
+from dan.testing.landing_folders import FakeLifecycle, LifecycleFact
 from test_landing_close_disposition import CloseDisposition
-
-
-@dataclass(frozen=True)
-class LifecycleFact:
-    kind: str
-    revision: str | None = None
-    set: str | None = None
-    outcome: str | None = None
-    pushed: str | None = None
-    remote: str | None = None
 
 
 @pytest.mark.parametrize("case, missing, conflict", [
@@ -123,10 +113,16 @@ def test_finish_zone_order_report_replay(landing_case, monkeypatch, case, missin
         stored_results=Mock(side_effect=lambda order, *, store: SimpleNamespace(state="results", results=tuple(results))),
         record_result=Mock(side_effect=lambda order, result, *, store: results.append(result)),
     )
-    history = [LifecycleFact("join", revision="rev-a", set=None)]
+    lifecycle = FakeLifecycle()
+    lifecycle.register(ports.promotion_store, "order-a")
+    history = lifecycle.history.setdefault(lifecycle.key(ports.promotion_store, "order-a"),
+                                           [LifecycleFact(kind="join", revision="rev-a", set=None)])
     policy = SimpleNamespace(
-        lifecycle_facts=Mock(side_effect=lambda order, *, store: None if case in ("history", "all") else tuple(history)),
-        report_join=Mock(), report_zone_test=Mock(), report_push_verified=Mock(), close=Mock(),
+        lifecycle_facts=Mock(side_effect=PolicyFault("absent") if case in ("history", "all")
+                             else lifecycle.lifecycle_facts),
+        report_join=Mock(side_effect=lifecycle.report_join),
+        report_zone_test=Mock(side_effect=lifecycle.report_zone_test),
+        report_push_verified=Mock(), close=Mock(),
     )
     ports.feature_policy = policy
     remove = Mock()
@@ -134,7 +130,6 @@ def test_finish_zone_order_report_replay(landing_case, monkeypatch, case, missin
                 state="open", remove=remove)
     if case == "rejoin-refused":
         args.update(revision="rev-b", ref="refs/heads/app", sha="rev-b")
-        policy.report_join.side_effect = PolicyFault("already-joined")
         with pytest.raises(SystemExit) as refusal:
             finish_zone_order(ports, team, rec, **args)
         assert refusal.value.code == 3
@@ -143,7 +138,7 @@ def test_finish_zone_order_report_replay(landing_case, monkeypatch, case, missin
         policy.report_join.assert_called_once_with("order-a", store=ports.promotion_store,
                                                    at="2026-12-29T14:00:00Z", actor="rejoiner",
                                                    revision="rev-b", set="set-b")
-        assert history == [LifecycleFact("join", revision="rev-a", set=None)]
+        assert history == [LifecycleFact(kind="join", revision="rev-a", set=None)]
         policy.report_zone_test.assert_not_called()
         policy.report_push_verified.assert_not_called()
         policy.close.assert_not_called()
@@ -184,16 +179,18 @@ def test_finish_zone_order_report_replay(landing_case, monkeypatch, case, missin
 
     def interrupted_push(order, *, store, at, actor, pushed, remote):
         assert (at, actor) == ("2026-12-29T12:00:00Z", "pusher")
+        answer = None
         if case != "interrupted-before-push" or policy.report_push_verified.call_count > 1:
-            history.append(LifecycleFact("push-verified", pushed=pushed, remote=remote))
+            answer = lifecycle.report_push_verified(order, store=store, at=at, actor=actor, pushed=pushed,
+                                                    remote=remote)
         if policy.report_push_verified.call_count == 1:
             raise RuntimeError("interrupted")
+        return answer
 
     policy.report_push_verified.side_effect = interrupted_push
     with pytest.raises(RuntimeError, match="interrupted"):
         finish_zone_order(ports, team, rec, **args)
     policy.close.assert_not_called()
-    history.insert(1, LifecycleFact("zone-test-pass", revision="rev-a", outcome="passed"))
     ports.actor = "retry-closer"
     ports.clock = SimpleNamespace(now=lambda: 1800100000)
     assert finish_zone_order(ports, team, rec, **args) == "removed"

@@ -10,6 +10,7 @@ from dan.landing.folders.close_verified_order import close_verified_order
 from dan.landing.folders.record_zone_order_test import record_zone_order_test
 from dan.model.policy_fault import PolicyFault
 from dan.model.policy_result import PolicyResult
+from dan.testing.landing_folders import FakeLifecycle
 
 
 @dataclass(frozen=True)
@@ -69,8 +70,12 @@ def test_record_zone_order_test(receipts, session, recorded):
 def test_close_verified_order(case):
     events = Mock()
     promotion = SimpleNamespace(record_result=Mock(), stored_results=Mock())
-    feature_policy = SimpleNamespace(lifecycle_facts=Mock(return_value=()), report_join=Mock(),
-                                     report_zone_test=Mock(), report_push_verified=Mock(), close=Mock(return_value={}))
+    lifecycle = FakeLifecycle()
+    lifecycle.register(Path("team/ccwko/store"), "order-a")
+    feature_policy = SimpleNamespace(
+        lifecycle_facts=lifecycle.lifecycle_facts, report_join=Mock(side_effect=lifecycle.report_join),
+        report_zone_test=Mock(side_effect=lifecycle.report_zone_test),
+        report_push_verified=Mock(side_effect=lifecycle.report_push_verified), close=Mock(return_value={}))
     disposition = _CloseDisposition(case, error="permission denied" if case == "clean-failed" else "",
                                     kept=("local.txt", "scratch.db") if case == "kept" else ())
     disposition_for = Mock(return_value=disposition)
@@ -250,8 +255,12 @@ def test_close_verified_order_after_explicit_retry(second_revision):
     close = Mock(return_value={})
     disposition = _CloseDisposition("removed")
     disposition_for = Mock(return_value=disposition)
-    policy = SimpleNamespace(lifecycle_facts=Mock(return_value=()), report_join=Mock(), report_zone_test=Mock(),
-                             report_push_verified=Mock(), close=close)
+    lifecycle = FakeLifecycle()
+    lifecycle.register(Path("team/ccwko/store"), "order-a")
+    policy = SimpleNamespace(lifecycle_facts=lifecycle.lifecycle_facts,
+                             report_join=Mock(side_effect=lifecycle.report_join),
+                             report_zone_test=Mock(side_effect=lifecycle.report_zone_test),
+                             report_push_verified=Mock(side_effect=lifecycle.report_push_verified), close=close)
     ports = SimpleNamespace(promotion_store=Path("team/ccwko/store"), clock=SimpleNamespace(now=lambda: 1800000000),
                             actor="later-closer", promotion=SimpleNamespace(record_result=record, stored_results=read),
                             feature_policy=policy, emit=Mock(), stderr=lambda: None)

@@ -12,7 +12,7 @@ from dan.model.errors import JjError
 from dan.model.pending_cleanup import PendingCleanup
 from dan.model.policy_fault import PolicyFault
 from dan.model.policy_result import PolicyResult
-from dan.testing.landing_folders import folder_case
+from dan.testing.landing_folders import FakeLifecycle, folder_case
 
 
 @dataclass(frozen=True)
@@ -59,30 +59,31 @@ def test_finish_zone_order(case, monkeypatch):
     if case == "no-receipt":
         test = replace(test, evidence=())
     results = [] if case == "missing-test" else [test]
-    events, closes, pending, history = [], [], [], []
+    events, closes, pending, lifecycle = [], [], [], FakeLifecycle()
+    lifecycle.register(ports.promotion_store, "order-a")
 
     def lifecycle_facts(order, *, store):
         assert order == "order-a" and store == ports.promotion_store
         events.append("history")
-        return tuple(history)
+        return lifecycle.lifecycle_facts(order, store=store)
 
     def report_join(order, *, store, at, actor, revision, set=None):
         assert (order, store, at, actor, revision, set) == (
             "order-a", ports.promotion_store, "2026-12-29T10:00:00Z", "joiner", "joined-rev", "set-a")
         events.append("join")
-        history.append(SimpleNamespace(kind="join", revision=revision, set=set))
+        return lifecycle.report_join(order, store=store, at=at, actor=actor, revision=revision, set=set)
 
     def report_zone_test(order, *, store, at, actor, revision):
         assert (order, store, at, actor, revision) == (
             "order-a", ports.promotion_store, "2026-12-29T11:00:00Z", "tester", "rev-a")
         events.append("zone-test-pass")
-        history.append(SimpleNamespace(kind="zone-test-pass", revision=revision, outcome="passed"))
+        return lifecycle.report_zone_test(order, store=store, at=at, actor=actor, revision=revision)
 
     def report_push_verified(order, *, store, at, actor, pushed, remote):
         assert (order, store, at, actor, pushed, remote) == (
             "order-a", ports.promotion_store, "2026-12-29T12:00:00Z", "pusher", "rev-a", "rev-a")
         events.append("push-verified")
-        history.append(SimpleNamespace(kind="push-verified", pushed=pushed, remote=remote))
+        return lifecycle.report_push_verified(order, store=store, at=at, actor=actor, pushed=pushed, remote=remote)
 
     def record(order, result, *, store):
         assert order == "order-a" and store == ports.promotion_store
@@ -140,7 +141,7 @@ def test_finish_zone_order(case, monkeypatch):
         assert refusal.value.code == 3
         assert refusal.value.rule == "proof-unavailable"
         assert not closes and "remove" not in events
-        assert not history
+        assert not lifecycle.history
         assert ports.files.exists(tree / "work") == (case != "absent-without-attempt")
         if case == "missing-test":
             assert "record" not in events
