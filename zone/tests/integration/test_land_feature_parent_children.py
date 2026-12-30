@@ -65,7 +65,10 @@ def test_wo_cut_and_join(tmp_path, monkeypatch, request, case):
         command("join", "b")
         git(repo, "push", str(setup.remote), "refs/heads/zone/web:refs/heads/zone/2.x/web")
         assert git(repo, "ls-remote", str(setup.remote), "refs/heads/zone/2.x/web").split()[0] == git(repo, "rev-parse", "zone/web")
-        close_child(setup.ports, setup.team, setup.team.wo("b"), kept=("kept-entry",))
+        from dan.model.close_disposition import CloseDisposition
+
+        close_child(setup.ports, setup.team, setup.team.wo("b"),
+                    disposition=CloseDisposition("kept", kept=("kept-entry",)))
         feature = json.loads(records.read_text())["feature"]
         kept = next(child for child in feature["children"] if child["id"] == "b")
         assert b.is_dir() and kept["state"] == "closed"

@@ -18,11 +18,12 @@ from dan.testing.landing_folders import folder_case
 class CloseDisposition:
     kind: str
     error: str = ""
+    kept: tuple[str, ...] = ()
 
 
 @pytest.mark.parametrize("case", [
     "removed", "kept", "bad-remote", "missing-test", "failed-test", "stale-test", "no-receipt",
-    "remove-failed", "close-refused",
+    "remove-failed", "close-refused", "reappeared", "absent-without-attempt",
 ])
 def test_finish_zone_order(case, monkeypatch):
     module = ModuleType("dan.model.close_disposition")
@@ -37,6 +38,9 @@ def test_finish_zone_order(case, monkeypatch):
     tree = team.root / "wo/app/order-a"
     ports.files.ensure_folder(tree)
     ports.files.write_text(tree / "work", "contents")
+    ports.files.write_text(tree / "notes", "notes")
+    if case == "absent-without-attempt":
+        ports.files.remove_tree(tree)
     rec = {"wo": "order-a", "zone": "app", "tree": str(tree), "workspace": "order-a", "joined": "joined"}
     team.save_wo(rec)
     test = PolicyResult("test-id", "zone-test", "pass", "rev-a", "app", "2026-12-29T12:00:00Z",
@@ -65,9 +69,10 @@ def test_finish_zone_order(case, monkeypatch):
         assert order == "order-a" and store == ports.promotion_store
         assert is_dataclass(disposition) and type(disposition).__name__ == "CloseDisposition"
         assert type(disposition).__dataclass_params__.frozen
+        assert disposition.kept == (("work", "notes") if case == "kept" else ())
         events.append("close")
         closes.append((tuple(evidence), disposition.kind, disposition.error))
-        if case == "close-refused" and len(closes) == 1:
+        if case in ("close-refused", "reappeared") and len(closes) == 1:
             raise PolicyFault("close-refused")
         if disposition.kind == "clean-failed":
             pending.append(PendingCleanup(order, "app", disposition.error))
@@ -96,12 +101,17 @@ def test_finish_zone_order(case, monkeypatch):
                                            cleanup_resolved=cleanup_resolved)
     args = dict(zone="app", revision="rev-a", zone_test_id="test-id", ref="refs/heads/app",
                 sha="wrong" if case == "bad-remote" else "rev-a", state="open", remove=remove,
-                deliberately_keep=case == "kept")
+                deliberately_keep=("work", "notes") if case == "kept" else ())
     try:
         finish_zone_order(ports, team, rec, **args)
     except PolicyFault:
-        if case != "close-refused":
+        if case not in ("close-refused", "reappeared"):
             raise
+
+    if case == "absent-without-attempt":
+        assert not ports.files.exists(tree)
+        assert not closes and "remove" not in events
+        return
 
     if case in ("bad-remote", "missing-test", "failed-test", "stale-test", "no-receipt"):
         assert ports.files.exists(tree / "work")
@@ -114,7 +124,7 @@ def test_finish_zone_order(case, monkeypatch):
     assert closes[0][0] == ("test-id", pushes[0].id)
     assert events.index("record") < max(i for i, event in enumerate(events) if event == "read") < events.index("close")
     if case == "kept":
-        assert ports.files.exists(tree / "work")
+        assert ports.files.exists(tree / "work") and ports.files.exists(tree / "notes")
         assert "remove" not in events
         assert closes[0][1:] == ("kept", "")
         return
@@ -129,15 +139,26 @@ def test_finish_zone_order(case, monkeypatch):
         assert [event for event in events if event in ("pending", "remove", "resolved")] == [
             "remove", "pending", "remove", "resolved"]
         assert events[-1] == "resolved" and not pending and len(closes) == 1
-    elif case == "close-refused":
+    elif case in ("close-refused", "reappeared"):
         assert not ports.files.exists(tree)
         assert closes[0][1:] == ("removed", "")
         saved = deepcopy(team.wo("order-a"))
         assert saved.get("verified_close")
-        finish_zone_order(ports, team, saved, **args)
-        assert not ports.files.exists(tree)
+        if case == "reappeared":
+            ports.files.ensure_folder(tree)
+            ports.files.write_text(tree / "new-work", "new contents")
+        try:
+            finish_zone_order(ports, team, saved, **args)
+        except PolicyFault:
+            if case != "reappeared":
+                raise
         assert events.count("remove") == 1
-        assert len(closes) == 2 and closes[1] == closes[0]
+        if case == "reappeared":
+            assert ports.files.read_text(tree / "new-work") == "new contents"
+            assert len(closes) == 1
+        else:
+            assert not ports.files.exists(tree)
+            assert len(closes) == 2 and closes[1] == closes[0]
         assert len([result for result in results if result.name == "push-verified"]) == 1
     else:
         assert not ports.files.exists(tree)

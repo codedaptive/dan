@@ -29,6 +29,7 @@ def test_land_zone(case, capsys, monkeypatch):
     class CloseDisposition:
         kind: str
         error: str = ""
+        kept: tuple[str, ...] = ()
 
     module = ModuleType("dan.model.close_disposition")
     module.CloseDisposition = CloseDisposition
@@ -73,6 +74,7 @@ def test_land_zone(case, capsys, monkeypatch):
     def close(order, *, store, evidence, disposition, **kwargs):
         assert store == ports.promotion_store
         assert is_dataclass(disposition) and type(disposition).__name__ == "CloseDisposition"
+        assert disposition.kept == ()
         events.append(("close", order, tuple(evidence), disposition.kind, disposition.error))
         if case == "close-refused":
             raise PolicyFault("close-refused")
@@ -258,6 +260,15 @@ def test_land_zone(case, capsys, monkeypatch):
         removal = next(i for i, event in enumerate(events) if event == ("remove", order))
         assert read < removal < close_index
         assert events[close_index][3:] == ("removed", "")
+    if case == "close-refused":
+        error = capsys.readouterr().err
+        refused = [event[1] for event in events if event[0] == "close"]
+        assert refused and "close-refused" in error
+        for order in refused:
+            assert order in error
+            assert ports.files.exists(team.wo_file(order))
+            branch = f"refs/heads/req/app/{order}"
+            assert git.refs(repo, (branch,)) == {branch: base}
     if case == "remove-fails":
         failure_close = next(event for event in events if event[:2] == ("close", "one"))
         assert failure_close[3:] == ("clean-failed", "cannot remove one")

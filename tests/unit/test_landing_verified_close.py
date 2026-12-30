@@ -12,6 +12,13 @@ from dan.model.policy_fault import PolicyFault
 from dan.model.policy_result import PolicyResult
 
 
+@dataclass(frozen=True)
+class _CloseDisposition:
+    kind: str
+    error: str = ""
+    kept: tuple[str, ...] = ()
+
+
 @pytest.mark.parametrize("receipts, recorded", [
     (("checks/zone-pass.json",), True),
     ((), False),
@@ -49,7 +56,8 @@ def test_close_verified_order(case):
     events = Mock()
     promotion = SimpleNamespace(record_result=Mock(), stored_results=Mock())
     feature_policy = SimpleNamespace(close=Mock(return_value={}))
-    disposition = SimpleNamespace(kind=case, error="permission denied" if case == "clean-failed" else "")
+    disposition = _CloseDisposition(case, error="permission denied" if case == "clean-failed" else "",
+                                    kept=("local.txt", "scratch.db") if case == "kept" else ())
     disposition_for = Mock(return_value=disposition)
     events.attach_mock(promotion.record_result, "record")
     events.attach_mock(promotion.stored_results, "read")
@@ -148,6 +156,9 @@ def test_close_verified_order(case):
     assert call.args == ("order-a",) and call.kwargs["store"] == Path("team/ccwko/store")
     assert tuple(call.kwargs["evidence"]) == ("test-id", push.id)
     assert call.kwargs["disposition"] is disposition
+    assert (call.kwargs["disposition"].kind, call.kwargs["disposition"].error, call.kwargs["disposition"].kept) == (
+        case, "permission denied" if case == "clean-failed" else "",
+        ("local.txt", "scratch.db") if case == "kept" else ())
     assert not {"removed", "kept", "clean_failed"} & call.kwargs.keys()
     assert [call[0] for call in events.mock_calls] == ["read", "record", "read", "disposition", "close"]
 
@@ -186,7 +197,7 @@ def test_close_verified_order_after_explicit_retry(second_revision):
         return SimpleNamespace(state="results", results=stored)
 
     close = Mock(return_value={})
-    disposition = SimpleNamespace(kind="removed", error="")
+    disposition = _CloseDisposition("removed")
     disposition_for = Mock(return_value=disposition)
     ports = SimpleNamespace(promotion_store=Path("team/ccwko/store"), clock=SimpleNamespace(now=lambda: 0),
                             actor="land", promotion=SimpleNamespace(record_result=record, stored_results=read),

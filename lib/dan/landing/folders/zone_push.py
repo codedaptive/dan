@@ -7,7 +7,6 @@ from dan.landing.features.close_child import close_child
 from dan.landing.features.resolve_absent_cleanups import resolve_absent_cleanups
 from dan.landing.folders.changes import live_cwd_pid, own_work_tree, uncommitted
 from dan.landing.folders.holds_more import holds_more
-from dan.landing.folders.keep_failed_removal import keep_failed_removal
 from dan.landing.folders.kept_line import kept_line
 from dan.landing.folders.kept_on_failure import kept_on_failure
 from dan.landing.folders.record_zone_orders import record_zone_orders
@@ -28,18 +27,14 @@ _SETUP_CAUSES = ("authentication failed", "could not read from remote", "does no
 
 
 def land_zone(ports: LandingPorts, team: Team, zone: str, commit: str) -> int:
-    """Land the zone's passing commit (SPEC v5.5 §30): push it to the team's remote, read it back, then remove every
-    joined request of the zone and the zone's agent copies whose work it holds. A request's landed.log row is
-    its only record. A request is removed only once record_zone_orders closes its order, else it is held. A feature
-    child whose removal fails closes with its cleanup pending. A request whose order is already closed or withdrawn and
-    whose folder is still there waits for explicit cleanup, with no automatic close or folder retry; a pending cleanup
-    is resolved once the folder is gone (SPEC v5.5 §17A step 3). 0: landed, or [land] zone_remote is not set
-    (reported once a zone, nothing removed). NOT_LANDED: the push or its read-back failed, nothing removed."""
+    """Push the zone's passing commit, read it back, then finish its joined requests and remove contained agent copies
+    (SPEC v5.5 §30, §17A step 3). Only a "removed" request loses its branch and records, leaving its landed.log row.
+    0: landed, or no [land] zone_remote (nothing removed). NOT_LANDED: push or read-back failed, nothing removed."""
     if not team.c("zone_remote", None):
         _report_unset(ports, team, zone)
         return 0
     held = _held_requests(ports, team, zone, commit)
-    may_remove = record_zone_orders(ports, team, zone, commit, held)
+    finish = record_zone_orders(ports, team, zone, commit, held)
     try:
         ref, sha = push_to_remote(ports, team, zone, commit, to_zone=True)
     except GitError as error:
@@ -47,14 +42,20 @@ def land_zone(ports: LandingPorts, team: Team, zone: str, commit: str) -> int:
         return NOT_LANDED
     resolve_absent_cleanups(ports, team, zone)
     for rec in held:
-        if not may_remove(rec["wo"], ref, sha):
-            continue
-        with kept_on_failure(ports, partial(keep_failed_removal, ports, team, rec)):
-            _remove_request(ports, team, rec, commit)
-            close_child(ports, team, rec, removed=True)
-            team.log({"time": now(ports), "landed": rec["wo"], "zone": zone, "commit": commit, "ref": ref, "sha": sha,
-                      **({"done": rec["done"]} if "done" in rec else {})})
-            _remove_records(ports, team, rec["wo"])
+        with kept_on_failure(ports, partial(kept_line, rec["wo"])):
+            if not finish(rec, ref, sha, partial(remove_request_tree, ports, team, rec)):
+                continue
+            from dan.model.close_disposition import CloseDisposition
+            saved = rec["verified_close"]
+            payload = {k: v for k, v in (("error", saved["error"]), ("kept", tuple(saved.get("kept", ())))) if v}
+            close_child(ports, team, rec, disposition=CloseDisposition(saved["kind"], **payload))
+            if saved["kind"] == "clean-failed":
+                ports.emit(kept_line(rec["wo"], saved["error"]), file=ports.stderr())
+            elif saved["kind"] == "removed":
+                _remove_request(ports, team, rec, saved["revision"], folder=False)
+                team.log({"time": now(ports), "landed": rec["wo"], "zone": zone, "commit": saved["revision"],
+                          "ref": saved["ref"], "sha": saved["sha"], **({"done": rec["done"]} if "done" in rec else {})})
+                _remove_records(ports, team, rec["wo"])
     _remove_copies(ports, team, zone, commit)
     print(f"land {zone}: landed on {ref} at {sha}")
     return 0
@@ -81,13 +82,15 @@ def _report_failure(team: Team, zone: str, error: GitError) -> None:
 
 
 def _held_requests(ports: LandingPorts, team: Team, zone: str, commit: str) -> list[dict]:
-    """The zone's joined requests whose branch commit holds, all decided before any is removed."""
+    """Joined requests whose branch commit holds, or with a saved proof, is gone or held by the proof's revision."""
     held = []
     for _, rec in open_records(ports, team):
         if rec.get("zone") != zone or "joined" not in rec:
             continue
         with kept_on_failure(ports, partial(kept_line, rec["wo"])):
-            if not _contained_branch(ports, team, rec, commit):
+            if saved := rec.get("verified_close"):
+                _contained_branch(ports, team, rec, saved["revision"])
+            elif not _contained_branch(ports, team, rec, commit):
                 raise JjError(f"it has no branch req/{zone}/{rec['workspace']} to check against {commit}")
             held.append(rec)
     return held
@@ -106,8 +109,9 @@ def _contained_branch(ports: LandingPorts, team: Team, rec: dict, commit: str) -
     return branch
 
 
-def _remove_request(ports: LandingPorts, team: Team, rec: dict, commit: str) -> None:
-    remove_request_tree(ports, team, rec)
+def _remove_request(ports: LandingPorts, team: Team, rec: dict, commit: str, *, folder: bool = True) -> None:
+    if folder:
+        remove_request_tree(ports, team, rec)
     if branch := _contained_branch(ports, team, rec, commit):
         ports.git_history.delete_branch(str(team.repo), branch)
 
