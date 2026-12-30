@@ -2150,6 +2150,16 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `<id>: joins the docs-only work order in <record>` on stderr.
   A finding on such a `.md` stays its own FIX-FORWARD REQUEST, never batched, and so does every other sev 1-2 finding
   here that is not a comment. A backlog sev 3 code finding joins the day's record as above.
+
+  **Delivered advisory routing** (land `mvwknvrmtsnltnwwtxppyuxykyyzrupx`; SPEC v5.5 §9 step 7 interim). Land records
+  integration findings as before but sends an advisory NOTE to the designer, or to the orchestrator if the team has no
+  designer, rather than automatically sending a work REQUEST or assigning a fix-forward order. The existing severity 3
+  daily and comment docs-only records still group findings: the finding opening a group sends one NOTE naming its record;
+  later findings join without another NOTE. Other findings each send a NOTE. Security findings remain recorded and also
+  send the orchestrator a SECURITY NOTE under rule 12; they hold no work. Designer notes begin `FIX-FORWARD <id> |` so
+  the existing message log and finding-drop withdrawal can identify them. An individual note names the squash command
+  for use if authorized and the finding-drop command; a group note names the group record. These are the delivered
+  routes in place of the automatic REQUEST routes described above.
 - **`codeteam-land <m> finding <change> --same-as <id>`** adds the caller to the `also` of finding `<id>` on that change (unless
   the caller filed it) and sends no request, as v5.4's `--same-as` does; an `<id>` that is not one of that change's
   findings is refused. It prints `<id>: <name> agrees (no new request)`.
