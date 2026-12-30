@@ -23,7 +23,6 @@ class _Turn:
     awaiting_opening: bool
     status: Literal["completed", "aborted", "none"] = "none"
     api_error: bool = False
-    after_command: bool = False
 
 
 def turn_evidence(
@@ -91,16 +90,12 @@ def _advance(turn: _Turn, record: dict, event: dict, claude: str | None) -> bool
 
 def _read_api_error(turn: _Turn, record: dict) -> None:
     match record:
-        case {"type": "user"}:
-            turn.after_command = is_local_command_text(record_text(record))
-        case {"type": "system", "subtype": "local_command"}:
-            turn.after_command = True
         case {"type": "assistant", "isApiErrorMessage": True}:
             turn.api_error, turn.status = True, "completed"
-        case {"type": "assistant", "message": {"model": "<synthetic>"}} if turn.after_command:
+        case {"type": "assistant", "message": {"model": "<synthetic>"}}:
             return
         case {"type": "assistant"}:
-            turn.api_error = turn.after_command = False
+            turn.api_error = False
 
 
 def _read_opening(turn: _Turn, record: dict) -> None:
