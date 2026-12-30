@@ -64,7 +64,7 @@ resume_turn_path = partial(machine_path, "CODETEAM_RESUME_TURN", "resume-turn.js
 
 
 def open_runtime(team, log=print, herdr=None, store=None, transport=None, terminals=None,
-                 hc_core=None, herdr_app=None):
+                 hc_core=None, herdr_app=None, turn_evidence=None):
     """Compose the loop once per team. Sample redirected turn paths and child environments at use."""
     from dan.buildq.capacity import disk_free_gib
     from dan.adapters.hc_core import HcServer
@@ -82,6 +82,9 @@ def open_runtime(team, log=print, herdr=None, store=None, transport=None, termin
 
     from dan.landing.documents.jobs import DocumentationJobs
     from dan.seat.terminals_transport import TerminalsTransport
+
+    if turn_evidence is None:
+        from dan.transcripts.turn_evidence import turn_evidence
 
     files, clock, proc = machine.files, machine.clock, machine.proc
     session_git = GitAdapter(proc, files, env=os.environ, session=True)
@@ -102,4 +105,4 @@ def open_runtime(team, log=print, herdr=None, store=None, transport=None, termin
         disk_free_gib=partial(disk_free_gib, proc=proc), net=HttpNet(),
         open_team=open_team, model_turns=model_turns_path, resume_turn=resume_turn_path,
         context=os.getenv, child_env=os.environ.copy, sweep_script=SWEEP_BRANCHES, herdr_app=herdr_app)
-    return Runtime(team, ports, log, hc_core=hc_core, codex_screen=codex_screen)
+    return Runtime(team, ports, log, hc_core=hc_core, codex_screen=codex_screen, turn_evidence=turn_evidence)

@@ -3,10 +3,15 @@ from dan.manifest.seats import seat_name
 from dan.model.mail import FLAG_NO_TURN_NOTED
 from dan.model.team import Session
 
+from .recovery_no_turn import recovery_no_turn
+from .refresh_in_progress import tracked_recovery
 from .transcript_state import transcript_state
 
 
 def _episode(self, rec: dict) -> dict:
+    """Keep any recovery causes when ordinary redelivery opens a hold."""
+    if "recovery" in (kept := rec.get("no_turn") or {}):
+        return kept | {"ordinary": True}
     p = self.transcript(rec)
     return {"seq": rec.get("seq"), "prompt": transcript_state(self.files, p)[1] if p else None,
             "since": self.clock.now()}
@@ -25,6 +30,17 @@ def _hold_typed(self, s: Session, rec: dict, mids: tuple) -> set:
     return typed
 
 
+def _fence_recovery(self, key: str, rec: dict, mids: tuple) -> tuple:
+    """A tracked recovery line that started no turn is neither put back nor held: it opens the compaction
+    episode and stays delivered. Returns the other mids."""
+    if not tracked_recovery(self, rec) or (line := rec["refresh_mids"][-1]) not in mids:
+        return mids
+    recovery_no_turn(self, key, rec, "compaction",
+                     f"no turn from recovery line #{line} after compaction; not typed again, and its mail waits",
+                     self.clock.now())
+    return tuple(mid for mid in mids if mid != line)
+
+
 def redeliver(self, s: Session, mids, st):
     """The prompt started no turn: put its messages back, or after 3 prompts hold them. Holding starts the
     session's no-turn episode (rec["no_turn"]): its mail waits, none is delivered to it, until
@@ -38,6 +54,7 @@ def redeliver(self, s: Session, mids, st):
     mids = (mids,) if isinstance(mids, int) else tuple(mids)
     rec = st.setdefault(s.key, {})
     rec.update({"awaiting_turn": False, "last_mid": None, "last_mids": []})
+    mids = _fence_recovery(self, s.key, rec, mids)
     typed = _hold_typed(self, s, rec, mids)
     held, named = [], []
     for mid in (mid for mid in mids if mid not in typed):

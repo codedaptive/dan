@@ -1,12 +1,14 @@
 # codechi:test rit
 """A context warning or compact-now takes the next turn ahead of mail."""
 import json
+import re
 from types import SimpleNamespace
 
 import pytest
 
 from dan.fakes.mailstore import FakeMailStore
 from dan.fakes.terminals import FakeTerminals
+from dan.scheduler.constants import RESUME_LINE
 from dan.scheduler.queue_refresh import queue_compaction
 from dan.scheduler.refresh_in_progress import refresh_in_progress
 from dan.testing import scheduler as loop
@@ -16,8 +18,7 @@ from dan.testing.scheduler_team import FakeTeam
 
 from loop_support import DiskTeam, make_runtime
 
-RESUME = ("Compaction done. Do steps 1-3 of .claude/commands/recover-from-compact.md (find your handoff, walk "
-          "back if needed, check the repo), then carry on with the work in progress.")
+RESUME_SKILL = "team/claude/skills/seat-resume/SKILL.md"
 
 
 @pytest.fixture
@@ -87,16 +88,20 @@ def test_tick_refresh_before_mail(seat, source):
     assert seat.sent == [(seat.address, COMPACT[2] + "\r")]
     record(seat, "user", message={"content": "<command-name>/compact</command-name>"})
     seat.rt.tick()
-    assert seat.sent == [(seat.address, COMPACT[2] + "\r"), (seat.address, RESUME + "\r")]
-    record(seat, "user", message={"content": RESUME})
+    assert len(seat.sent) == 2
+    assert seat.sent[0] == (seat.address, COMPACT[2] + "\r")
+    address, resume = seat.sent[1]
+    assert address == seat.address
+    assert re.fullmatch(re.escape(RESUME_LINE) + r" \[delivery [^\s\[\]]+\]\r", resume)
+    record(seat, "user", message={"content": resume.removesuffix("\r")})
     record(seat, "system", subtype="turn_duration", isSidechain=True)
     seat.rt.tick()
     assert [seat.store.get(mid)["state"] for mid in (mail, later)] == ["queued", "queued"]
     record(seat, "system", subtype="turn_duration")
     seat.rt.tick()
-    assert [seat.store.get(mid)["state"] for mid in (mail, later)] == ["delivered", "delivered"]
-    assert len(seat.sent) == 3
-    assert "refresh_mids" not in seat.rec
+    assert [seat.store.get(mid)["state"] for mid in (mail, later)] == ["queued", "queued"]
+    assert len(seat.sent) == 2
+    assert seat.rec.get("refresh_mids")
 
 
 @pytest.mark.parametrize("ctx,expected", [(139_999, False), (140_000, True)])
@@ -159,7 +164,9 @@ def test_lead_turn_and_stale_ready_cannot_release_compaction(seat):
     assert seat.sent == [(seat.address, COMPACT[2] + "\r")]
     record(seat, "user", message={"content": "<local-command-stdout>Compacted</local-command-stdout>"})
     seat.rt.tick()
-    assert seat.sent[-1] == (seat.address, RESUME + "\r")
+    assert seat.sent[-1][0] == seat.address
+    assert RESUME_SKILL in seat.sent[-1][1]
+    assert seat.sent[-1][1].endswith("\r")
 
 
 def test_slash_last_refresh_outlasts_a_turn_end_in_its_own_second(seat):
@@ -190,7 +197,11 @@ def test_compact_that_starts_no_turn_holds_the_seat_for_its_grace(seat):
     assert [seat.store.get(mid)["state"] for mid in (compact, resume, mail)] == ["delivered", "queued", "queued"]
     loop.clock.sleep(1)
     seat.rt.tick()
-    assert seat.sent == [(seat.address, COMPACT[2] + "\r"), (seat.address, RESUME + "\r")]
+    assert len(seat.sent) == 2
+    assert seat.sent[0] == (seat.address, COMPACT[2] + "\r")
+    assert seat.sent[1][0] == seat.address
+    assert RESUME_SKILL in seat.sent[1][1]
+    assert seat.sent[1][1].endswith("\r")
 
 
 def test_start_keeps_mail_behind_queued_compaction(tmp_path):

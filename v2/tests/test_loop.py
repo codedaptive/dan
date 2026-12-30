@@ -192,9 +192,10 @@ class LoopTests(unittest.TestCase):
         self.assertTrue(self.team.state["b"]["first_turn_seen"])
 
     def test_mail_goes_in_the_first_prompt(self):
+        self.team.session("b").kind = "non-standing"
         self.terminals.exit(self.address["b"], 0)
         m = self.store.add("general", "Orc", "REQUEST", "Coord-b", "b", "start on this")
-        self.rt.tick()
+        self.rt.start(self.team.session("b"), self.team.state)
         self.assertEqual(self.team.launched[0], "b")
         self.assertIn("start on this", self.team.launched[1])
         self.assertEqual(self.store.get(m)["state"], "delivered")
@@ -203,6 +204,7 @@ class LoopTests(unittest.TestCase):
         self.terminals.exit(first, 1)
         self.team.state["b"]["starting_at"] -= 1000
         self.rt.tick()
+        self.rt.start(self.team.session("b"), self.team.state)
         self.assertNotEqual(self.team.state["b"]["address"], first)
         self.assertEqual(self.team.state["b"]["previous_address"], first)
         self.assertEqual(self.team.state["b"]["startup_mids"], [m])

@@ -176,7 +176,9 @@ def test_idle_clear(scenario, monkeypatch, kind, ctx, guard, expected):
     assert inputs == [(address, "/exit\r")]
     rt.terminals.exit(address, 0)
     launches = []
-    monkeypatch.setattr(team, "write_launch_script", lambda s, resume_sid=None, mail=None, first_prompt=None:
+    monkeypatch.setattr(team, "write_launch_script",
+                        lambda s, resume_sid=None, mail=None, first_prompt=None, start_id=None, binding=None,
+                        delivery_id=None:
                         (launches.append((s.key, resume_sid, mail, first_prompt)) or (team.dir / "launch.sh", "new")))
     mid = store.add("general", "sender", "REQUEST", team.session("a").display, "a", "waiting mail")
     assert rt.start(team.session("a"), team.state)

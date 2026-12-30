@@ -165,18 +165,21 @@ def test_deliver_timed_approval_no(tmp_path, team_inputs, select_no, confirmed):
     assert bool(store.pending("orc")) is confirmed
 
 
+@pytest.mark.parametrize("seat_key", ["writer", "a"], ids=["staff", "lane"])
 @pytest.mark.parametrize("team_harness, seat_config, harness", [
     pytest.param("codex", {}, "codex", id="codex"),
     pytest.param("claude", {}, "claude", id="claude"),
     pytest.param("claude", {"harness": "codex"}, "codex", id="seat-codex-overrides-team-claude"),
 ])
-def test_start_first_prompt_mail(tmp_path, team_inputs, team_harness, seat_config, harness):
+def test_start_gates_first_prompt_mail(tmp_path, team_inputs, team_harness, seat_config, harness, seat_key):
     team = Team(*team_inputs(
-        tmp_path, env={"HOME": str(tmp_path)},
+        tmp_path, lanes=["a"], env={"HOME": str(tmp_path)},
         manifest={"harness": team_harness, "codex_model": "gpt-5.4", "effort": "high"},
         assistants={"writer": seat_config},
         record={"exists": True, "harness": {"codex": True, "claude_code": True}},
     ))
+    if seat_key == "a":
+        next(row for row in team.data.manifest["lanes"] if row["name"] == "a").update(seat_config)
     seats = team.ports.seats
     seats.codex_bin = str(tmp_path / "installed" / "codex")
     seats.snapshot = Mock(return_value=str(tmp_path / "checked-profile.toml"))
@@ -188,22 +191,36 @@ def test_start_first_prompt_mail(tmp_path, team_inputs, team_harness, seat_confi
     transport.queue.return_value = True
     terminals = CodexTerminal(IDLE)
     rt = make_runtime(team, log=[].append, store=store, transport=transport, terminals=terminals)
-    seat = team.session("writer")
+    seat = team.session(seat_key)
     assert seat.harness == harness
     mid = store.add("general", "Orc", "REQUEST", seat.display, seat.key, "first prompt work")
     state = team.load_state()
 
     assert rt.start(seat, state)
-    script = team.ports.files.read_text(team.dir / "launch" / "writer.sh")
+    script = team.ports.files.read_text(team.dir / "launch" / f"{seat_key}.sh")
+    assert store.get(mid)["state"] == "queued"
+    assert team.load_state()[seat_key]["startup_mids"] == []
+    assert "first prompt work" not in script
+    address = state[seat.key]["address"]
+    terminals.report(address, "idle", app=harness)
     if harness == "codex":
-        assert store.get(mid)["state"] == "queued"
-        assert team.load_state()["writer"]["startup_mids"] == []
-        assert "first prompt work" not in script
-        address = state[seat.key]["address"]
-        terminals.report(address, "idle", app="codex")
         session_dir = seats.launch_target(team.team_json(), seat.key).session_dir
         rt.files.ensure_folder(session_dir)
-        rt.files.write_text(session_dir / ".thread.json", json.dumps({"thread_id": "thread-123"}))
+        rt.files.write_text(session_dir / ".thread.json", json.dumps({
+            "team": team.manifest.stem, "seat": seat.key, "start_id": state[seat.key]["start_id"],
+            "thread_id": "thread-123",
+        }))
+    rt.deliver(seat, [mid], state)
+    assert store.get(mid)["state"] == "queued"
+    assert terminals.sent == []
+    transport.queue.assert_not_called()
+    transport.deliver.assert_not_called()
+    if harness == "codex":
+        team.ports.files.write_text(team.dir / "down", "down")
+        terminals.report(address, "working", app="codex")
+        terminals.report(address, "idle", app="codex")
+        rt.tick()
+        state = team.load_state()
         rt.deliver(seat, [mid], state)
         assert store.get(mid)["state"] == "delivered"
         assert state[seat.key]["deliveries"][-1]["path"] == "codex queue"
@@ -212,7 +229,3 @@ def test_start_first_prompt_mail(tmp_path, team_inputs, team_harness, seat_confi
         assert thread_id == "thread-123"
         assert text.startswith(f"[codeteam] #{mid} REQUEST from Orc to {seat.display}:\nfirst prompt work")
         transport.deliver.assert_not_called()
-    else:
-        assert store.get(mid)["state"] == "delivered"
-        assert team.load_state()["writer"]["startup_mids"] == [mid]
-        assert "first prompt work" in script

@@ -1,9 +1,11 @@
 # codechi:test zut
+from io import StringIO
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
+from codeteam2.handoff_body import handoff_body
 from dan.cli.cmd_handoff import cmd_handoff
 from dan.cli.cmd_decide import cmd_decide
 from dan.cli.cmd_decisions import cmd_decisions
@@ -11,11 +13,19 @@ from dan.cli.cmd_milestone_status import cmd_milestone_status
 from dan.model.decision import Decision
 from dan.model.handoff import Handoff
 from dan.model.milestone_status import MilestoneStatus
+from dan.team.team import Team
 from dan.testing import scheduler as loop
 
 
 @pytest.mark.parametrize("case,session,read", [
     ("write", "orc", None),
+    ("write-empty", "orc", None),
+    ("write-whitespace", "orc", None),
+    ("read-stale", "orc", ""),
+    ("read-current", "orc", ""),
+    ("read-equal", "orc", ""),
+    ("read-observation-only", "orc", ""),
+    ("read-no-turn", "orc", ""),
     ("read-display-own", "kong", "Kong"),
     ("read-own", "kong", ""),
     ("read-missing", "kong", ""),
@@ -32,11 +42,28 @@ from dan.testing import scheduler as loop
     ("down-write", "orc", None),
     ("down-read", "orc", ""),
 ])
-def test_cmd_handoff(memory_verbs, memory_refusal, case, session, read):
+def test_cmd_handoff(memory_verbs, memory_refusal, team_inputs, tmp_path, case, session, read):
     roles = {"orc": "repo-orchestrator", "kong": "spec-guard", "runner": "test-runner",
              "checker": "spec-guard-check"}
     s = memory_verbs(session, down=case.startswith("down"), roles=roles)
     loop.clock.wall_ns = 1_767_268_245_000_000_000
+    freshness = {
+        "read-stale": {"last_completed_turn_started_at": 1_767_225_601, "last_completed_turn": 1_767_225_599},
+        "read-current": {"last_completed_turn_started_at": 1_767_225_599, "last_completed_turn": 1_767_225_650},
+        "read-equal": {"last_completed_turn_started_at": 1_767_225_600, "last_completed_turn": 1_767_225_650},
+        "read-observation-only": {"last_completed_turn": 1_767_225_650},
+        "read-no-turn": {},
+    }
+    if case in freshness:
+        team = Team(*team_inputs(tmp_path, env={"HOME": str(tmp_path)}))
+        team.memory = s.team.memory
+        s.team = team
+        team.save_state({"orc": freshness[case],
+                         "other": {"last_completed_turn_started_at": 1_767_300_000}})
+        team.memory.write_handoff(Handoff("orc", "2026-01-01T00:00:00Z", "own body\nsecond line"))
+    if case in ("write", "write-empty", "write-whitespace"):
+        s.team.memory.write_handoff(Handoff("orc", "2025-12-31T00:00:00Z", "previous body"))
+        s.team.memory.write_handoff = Mock(wraps=s.team.memory.write_handoff)
     if case in ("read-display-own", "read-own", "read-team-other", "read-display-other"):
         s.team.memory.write_handoff(Handoff("kong", "2025-12-31T00:00:00Z", "Kong's handoff"))
     check_kwargs = {"target": "kong" if case in ("read-team-other", "read-display-other") else None}
@@ -45,7 +72,28 @@ def test_cmd_handoff(memory_verbs, memory_refusal, case, session, read):
         loop.write(old_file, b"Old file handoff\r\n")
         before = loop.files.read_bytes(old_file)
         assert s.team.memory.handoff("kong") is None
-    args = SimpleNamespace(read=read, text="body\nsecond line")
+    args = SimpleNamespace(cmd="handoff", read=read, text="body\nsecond line")
+    if case in ("write", "write-empty", "write-whitespace"):
+        body = {"write": " \tbody\nsecond line\r\n ", "write-empty": "", "write-whitespace": " \t\n\r "}[case]
+        handoff_body(args, StringIO(body))
+    if case in ("write-empty", "write-whitespace"):
+        with pytest.raises(SystemExit):
+            cmd_handoff(s.ports, s.team, None, args)
+        s.team.memory.write_handoff.assert_not_called()
+        assert s.team.memory.handoff("orc") == Handoff("orc", "2025-12-31T00:00:00Z", "previous body")
+        return
+    if case == "read-stale":
+        try:
+            cmd_handoff(s.ports, s.team, None, args)
+        except SystemExit as exc:
+            s.output.append(str(exc))
+        assert "stale" in "\n".join(s.output).lower()
+        assert "own body" not in "\n".join(s.output)
+        return
+    if case in ("read-current", "read-equal", "read-observation-only", "read-no-turn"):
+        cmd_handoff(s.ports, s.team, None, args)
+        assert s.output == ["own body\nsecond line"]
+        return
     if case == "refused-unknown":
         memory_refusal(s, cmd_handoff, args, "handoff", ("repo", "handoff", "read"), {"target": "Nobody"})
         return
@@ -79,7 +127,7 @@ def test_cmd_handoff(memory_verbs, memory_refusal, case, session, read):
     cmd_handoff(s.ports, s.team, None, args)
     if read is None:
         s.ports.memory_check.assert_called_once_with("repo", "handoff", "read-write", target=None)
-        assert s.team.memory.handoff("orc") == Handoff("orc", "2026-01-01T11:50:45Z", "body\nsecond line")
+        assert s.team.memory.handoff("orc") == Handoff("orc", "2026-01-01T11:50:45Z", " \tbody\nsecond line\r\n ")
     else:
         s.ports.memory_check.assert_called_once_with("repo", "handoff", "read", **check_kwargs)
         assert s.output == (["No handoff for Kong."] if case in ("read-missing", "old-file-untouched") else ["Kong's handoff"])

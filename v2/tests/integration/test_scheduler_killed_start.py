@@ -19,6 +19,7 @@ class KilledStartTests(KilledStartSetup, unittest.TestCase):
 
     def test_killed_start_reader_sees_complete_record(self):
         import threading
+        self.team.session("a").kind = "transient"
         mid = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "first prompt")
         snapshots = []
         probed = threading.Event()
@@ -81,6 +82,7 @@ class KilledStartTests(KilledStartSetup, unittest.TestCase):
     def test_killed_start_with_mail_is_recovered(self):
         from unittest import mock
 
+        self.team.session("a").kind = "transient"
         mid = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "first prompt")
         with mock.patch.object(self.rt.terminals, "run", side_effect=KeyboardInterrupt):
             with self.assertRaises(KeyboardInterrupt):
@@ -171,6 +173,7 @@ class KilledStartTests(KilledStartSetup, unittest.TestCase):
         self.assertEqual(team.load_state()["a"]["wake_requested"], 200)
 
     def test_killed_start_dropped_mail_not_in_prompt_or_record(self):
+        self.team.session("a").kind = "transient"
         mid = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "dropped task")
         pending = self.store.pending
 
@@ -203,6 +206,8 @@ def test_runtime_start_records_terminal(case, expected_reason):
     setup.setUp()
     team, rt = setup.team, setup.rt
     seat = team.session("a")
+    if case in ("mail", "mail_lost_run"):
+        seat.kind = "transient"
     terminals = rt.ports.open_terminals({})
     inputs = []
     terminals.set_input(lambda address, text: inputs.append((address, text)))
@@ -268,7 +273,8 @@ def test_runtime_start_records_terminal(case, expected_reason):
         assert len(listed) == 1
         term = terminals.get(listed[0].address)
         assert (term.name, term.cwd, term.argv) == ("a", str(seat.cwd), ("bash", str(team.dir / "launch.sh")))
-        assert term.labels == {"dan.team": "fake", "dan.seat": "a", "dan.zone": "staff",
+        zone = "transient" if case in ("mail", "mail_lost_run") else "staff"
+        assert term.labels == {"dan.team": "fake", "dan.seat": "a", "dan.zone": zone,
                                "herdr.space": "fake", "herdr.tab": "fake.Staff"}
         record = team.load_state()["a"]
         assert record["address"] == term.address

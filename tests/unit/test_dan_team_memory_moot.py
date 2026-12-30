@@ -7,80 +7,11 @@ import pytest
 from dan.adapters.team_memory_moot import MootTeamMemory
 from dan.fakes.team_memory import FakeTeamMemory
 from dan.model.decision import Decision
-from dan.model.errors import NetworkError
 from dan.model.handoff import Handoff
 from dan.model.milestone_status import MilestoneStatus
 from dan.model.question_record import QuestionRecord
 from dan.model.team_memory_error import TeamMemoryError
-from dan.ports.net import Net
-
-
-class MootStandIn(Net):
-    def __init__(self, failure=None, malformed=None):
-        self.failure = failure
-        self.malformed = malformed if malformed is not None else {}
-        self.calls = []
-        self.facts = []
-        self.memories = []
-        self.requests = []
-        self.tool_failures = {}
-        self.timeline_answer = None
-
-    def _request(self, method, url, body, timeout, headers):
-        self.requests.append((method, url, headers))
-        if self.failure == "network":
-            raise NetworkError("moot offline")
-        if self.failure == "error":
-            return json.dumps({"result": {"isError": True, "content": [
-                {"type": "text", "text": "moot refused"}]}}).encode()
-        params = json.loads(body)["params"]
-        tool, args = params["name"], params["arguments"]
-        self.calls.append((tool, args.copy()))
-        if tool in self.tool_failures:
-            failure, remaining = self.tool_failures[tool]
-            if remaining:
-                self.tool_failures[tool] = (failure, remaining - 1)
-                if failure == "timeout":
-                    raise NetworkError("timed out")
-                return json.dumps({"result": {"isError": True, "content": [
-                    {"type": "text", "text": "moot refused"}]}}).encode()
-        if tool == "moot_fact_timeline" and self.timeline_answer is not None:
-            return json.dumps({"result": {"structuredContent": self.timeline_answer}}).encode()
-        if tool == "moot_estate_status":
-            data = {"estate_id": "estate-123", "state": "mounted"}
-        elif tool == "moot_fact_timeline":
-            data = {"facts": [f.copy() for f in self.facts if f["subject"] == args["subject"]]}
-        elif tool == "moot_fact_search":
-            data = {"facts": sorted((f.copy() for f in self.facts
-                                     if f["state"] == "active" and args.get("query", "") in f["subject"]
-                                     and args.get("subject", f["subject"]) == f["subject"]),
-                                    key=lambda f: f["event_time"])}
-        elif tool == "moot_file_fact":
-            fact = {k: args[k] for k in ("subject", "predicate", "object", "event_time")}
-            fact.update(fact_id=f"f{len(self.facts) + 1}", state="active")
-            self.facts.append(fact)
-            data = fact.copy()
-        elif tool == "moot_retire_fact":
-            fact = next(f for f in self.facts if f["fact_id"] == args["fact_id"])
-            fact.update(state="withdrawn", reason=args["reason"])
-            data = {"fact_id": fact["fact_id"]}
-        elif tool == "moot_file_memory":
-            memory = {k: args[k] for k in ("subject", "location", "content", "event_time")}
-            memory["memory_id"] = f"m{len(self.memories) + 1}"
-            memory["filed_at"] = f"2026-01-01T00:00:{len(self.memories):02d}Z"
-            self.memories.append(memory)
-            data = {"memory_id": memory["memory_id"], "placement": {"wing": "w", "room": "r"}, "fetch": {}}
-        elif tool == "moot_memory_search":
-            data = {"results": [{"memory_id": m["memory_id"], "subject": m["subject"],
-                                 "fetch": {"tool": "moot_memory_get", "arguments": {"memory_ids": [m["memory_id"]]}}}
-                                for m in self.memories]}
-        elif tool == "moot_memory_get":
-            data = {"memories": [m.copy() for m in self.memories if m["memory_id"] in args["memory_ids"]]}
-        else:
-            raise AssertionError(tool)
-        if tool in self.malformed:
-            data = self.malformed[tool](data)
-        return json.dumps({"jsonrpc": "2.0", "id": 1, "result": {"structuredContent": {"data": data}}}).encode()
+from dan.contracts.program.moot_stand_in import MootStandIn
 
 
 def test_questions():
@@ -202,7 +133,7 @@ def test_milestone_status_other_predicate():
 
 def test_handoff():
     net = MootStandIn()
-    memory = MootTeamMemory(net, "dan-2x", "dan", FakeTeamMemory())
+    memory = MootTeamMemory(net, "dan", "dan-2x", FakeTeamMemory())
     assert memory.handoff("missing") is None
     memory.write_handoff(Handoff("A", "2026-01-05T10:20:30Z", "First"))
     memory.write_handoff(Handoff("B", "2026-01-02T00:00:00Z", "Other"))
@@ -217,9 +148,20 @@ def test_handoff():
     assert memory.handoff("A") == Handoff("A", "2026-01-01T00:00:03Z", "Filed later but older")
     memory.write_handoff(Handoff("A", "2026-01-03T00:00:00Z", "Later filing"))
     assert memory.handoff("A") == Handoff("A", "2026-01-01T00:00:04Z", "Later filing")
-    assert net.memories[0]["location"] == "seat/dan/A/handoff"
-    assert ("moot_memory_search", {"query": "seat/dan/A/handoff", "limit": 100,
-                                   "estate_id": "estate-123"}) in net.calls
+    assert net.memories[0]["location"] == "seat/dan-2x/A/handoff"
+    assert any(tool == "moot_memory_search" and args["query"] == "seat/dan-2x/A/handoff"
+               for tool, args in net.calls)
+
+
+def test_handoff_fresh_read_preserves_trailing_newline():
+    net = MootStandIn()
+    memory = MootTeamMemory(net, "dan", "dan-2x", FakeTeamMemory())
+    memory.write_handoff(Handoff("A", "2026-01-01T00:00:00Z", "First line\nSecond line\n"))
+    net.memories[0]["content"] = net.memories[0]["content"].strip()
+    fresh = MootTeamMemory(net, "dan", "dan-2x", FakeTeamMemory())
+    handoff = fresh.handoff("A")
+    assert handoff is not None
+    assert handoff.text == "First line\nSecond line\n"
 
 
 @pytest.mark.parametrize(("method", "args"), [

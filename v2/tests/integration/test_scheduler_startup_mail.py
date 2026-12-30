@@ -1,5 +1,6 @@
 # codechi:test zit
 from contextlib import closing
+from dataclasses import replace
 
 import pytest
 
@@ -9,7 +10,35 @@ from dan.model.scheduler import START_GRACE_S
 from dan.team.team import Team
 from dan.testing import scheduler as loop
 from dan.testing.scheduler_panes import FakeHerdr
-from loop_support import _jsonl, make_runtime
+from dan.testing.scheduler_put_seat import put_seat
+from loop_support import FakeTeam, _jsonl, make_runtime
+
+
+def test_tick_raw_turn_does_not_complete_startup_recovery(tmp_path):
+    team = FakeTeam(tmp_path, ["a"])
+    logs = []
+    rt = make_runtime(team, log=logs.append)
+    address = put_seat(rt, team.session("a"), "a")
+    started = rt.clock.now() - 1000
+    team.state["a"].update(starting_at=started, started_at=started, start_id="start-a", turn=0, turn_of=address,
+                           recovery_pending=True, first_turn_seen=False, status="working")
+    mid = rt.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "work")
+    rt.seat_events()
+    rt.terminals.report(address, "working")
+    rt.terminals.report(address, "done")
+
+    rt.tick()
+    rec = team.load_state()["a"]
+    assert rec["turn"] == 1
+    assert rec["recovery_pending"] is True
+    assert rec["no_turn"]["recovery"] == ["startup"]
+    assert rt.store.get(mid)["state"] == "queued"
+    assert len([line for line in logs if line.startswith("fault: a:")]) == 1
+
+    rt.tick()
+    assert team.load_state()["a"]["recovery_pending"] is True
+    assert rt.store.get(mid)["state"] == "queued"
+    assert len([line for line in logs if line.startswith("fault: a:")]) == 1
 
 
 @pytest.mark.parametrize("case", [
@@ -21,13 +50,30 @@ from loop_support import _jsonl, make_runtime
     pytest.param("answered", id="answered"),
     pytest.param("late-answer", id="answer-visible-next-tick"),
     pytest.param("old", id="old-answer-only"),
+    pytest.param("prior-failure", id="new-start-clears-failure"),
 ])
 def test_startup_mail_settles_after_first_turn(tmp_path, team_inputs, case):
     team = Team(*team_inputs(tmp_path, lanes=["a"], env={"HOME": str(tmp_path)}))
-    seat = team.session("a")
+    seat = team.session("a") if case == "prior-failure" else replace(team.session("a"), kind="transient")
     with closing(SqliteMailStore(tmp_path / "messages.db", files=LocalFiles(), clock=loop.clock)) as store:
         rt = make_runtime(team, log=[].append, herdr=FakeHerdr({}), store=store)
         loop.write(team.dir / "down", "down")
+        if case == "prior-failure":
+            episode = {"seq": 7, "prompt": None, "since": 123, "ordinary": True, "recovery": ["codex-binding"]}
+            team.save_state({"a": {"start_id": "old-start", "starting_at": loop.clock.now() - START_GRACE_S - 1,
+                                   "recovery_failed": "api_error", "no_turn": episode}})
+            mid = store.add("general", "Orc", "REQUEST", seat.display, seat.key, "held work")
+            store.mark(mid, "held", "unrelated hold")
+            held = store.get(mid)
+            state = team.load_state()
+            assert rt.start(seat, state)
+            durable = team.load_state()["a"]
+            assert durable["start_id"] and durable["start_id"] != "old-start"
+            assert state["a"]["start_id"] == durable["start_id"]
+            assert "recovery_failed" not in durable and "recovery_failed" not in state["a"]
+            assert durable["no_turn"] == episode and state["a"]["no_turn"] == episode
+            assert store.get(mid) == held
+            return
         mid = store.add("general", "Orc", "REQUEST", seat.display, seat.key, "first prompt work")
         if case == "old":
             sid = "old-session"

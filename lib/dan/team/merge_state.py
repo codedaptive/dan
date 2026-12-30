@@ -6,11 +6,18 @@ def start_is_newer(saved: dict, rec: dict) -> bool:
     return (saved.get("starting_at") or 0) > (rec.get("starting_at") or 0)
 
 
-START_FIELDS = ("sid", "earlier_sids", "starting_at", "awaiting_turn", "alerted", "wake_requested",
-                "first_turn_seen", "last_mid", "last_mids", "startup_mids",
+START_FIELDS = ("sid", "start_id", "delivery_id", "earlier_sids", "starting_at", "awaiting_turn", "alerted",
+                "wake_requested", "first_turn_seen", "recovery_pending", "last_mid", "last_mids", "startup_mids",
                 "agents_checked", "agents_resumed", "agents_resume", "agents_missing", "agents_resumes",
                 "address", "started_at", "previous_address", "reason", "parent", "ended_at", "exit_code", "end_reason",
-                "deliveries", "delivered_count", "redelivered_count", "slash_sent")
+                "deliveries", "delivered_count", "redelivered_count", "slash_sent", "launch_draft",
+                "launch_backlog", "recovery_failed")
+
+
+def _take_start(rec: dict, saved: dict) -> None:
+    if saved.get("start_id") and saved["start_id"] != rec.get("start_id"):
+        rec.pop("recovery_failed", None)
+    rec.update({field: saved[field] for field in START_FIELDS if field in saved})
 
 
 def merge_starts(st: dict, disk: dict) -> list[str]:
@@ -27,7 +34,7 @@ def merge_starts(st: dict, disk: dict) -> list[str]:
         changed = False
         if start_is_newer(saved, rec):
             rec = st.setdefault(key, {})
-            rec.update({field: saved[field] for field in START_FIELDS if field in saved})
+            _take_start(rec, saved)
             changed = True
         wake = saved.get("wake_requested") or 0
         if wake > max(rec.get("wake_requested") or 0, rec.get("starting_at") or 0):

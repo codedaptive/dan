@@ -40,6 +40,43 @@ def test_codex_thread(source, transcript, session_id, expected):
         assert json.loads(files.read_text(path)) == expected
 
 
+@pytest.mark.parametrize("seat,source,start_id,session_id,expected", [
+    pytest.param("alpha", "startup", "launch-one", "thread-shared", {
+        "harness": "codex", "thread_id": "thread-shared", "source": "startup", "start_id": "launch-one",
+    }, id="start"),
+    pytest.param("beta", "resume", "launch-two", "thread-shared", {
+        "harness": "codex", "thread_id": "thread-shared", "source": "resume", "start_id": "launch-two",
+    }, id="resume-same-thread"),
+    pytest.param("alpha", "resume", None, "thread-shared", {
+        "harness": "codex", "thread_id": "thread-shared", "source": "resume",
+    }, id="no-launch-id"),
+    pytest.param("alpha", "resume", "launch-two", None, {
+        "harness": "codex", "thread_id": "thread-shared", "source": "startup", "start_id": "launch-before",
+    }, id="missing-session-preserves-record"),
+])
+def test_codex_thread_launch_id(seat, source, start_id, session_id, expected):
+    env = {"CODETEAM_SESSION": seat}
+    if start_id is not None:
+        env["CODETEAM_START_ID"] = start_id
+    payload = {"cwd": "/work", "hook_event_name": "SessionStart", "model": "gpt-5.4",
+               "permission_mode": "default", "source": source, "transcript_path": None}
+    if session_id is not None:
+        payload["session_id"] = session_id
+    ctx = Session(**hook_inputs(env, json.dumps(payload), seats=[
+        {"key": "alpha", "display": "Alpha", "home": "/seats/alpha"},
+        {"key": "beta", "display": "Beta", "home": "/seats/beta"},
+    ]))
+    files = ctx.ports.files
+    previous = {"harness": "codex", "thread_id": "thread-shared", "source": "startup", "start_id": "launch-before"}
+    for home in ("alpha", "beta"):
+        files.ensure_folder(Path("/seats") / home)
+        files.write(Path("/seats") / home / ".thread.json", json.dumps(previous))
+    codex_thread(ctx)
+    assert json.loads(files.read_text(Path("/seats") / seat / ".thread.json")) == expected
+    other = "beta" if seat == "alpha" else "alpha"
+    assert json.loads(files.read_text(Path("/seats") / other / ".thread.json")) == previous
+
+
 @pytest.mark.parametrize("argv", [
     pytest.param(["codex-hook.py", "codex-thread.py"], id="mapped"),
     pytest.param(["codex-thread.py"], id="direct"),

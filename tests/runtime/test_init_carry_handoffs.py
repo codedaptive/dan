@@ -59,6 +59,7 @@ def test_carry_handoffs(case, expected, tmp_path, shared_files, monkeypatch):
         assert memory.handoff("Orc") == expected
     if case == "copy":
         assert say == [f"handoff carried: Orc: {source}"]
+        assert shared_files.read_bytes(source) == b"Old handoff\n\nNext step.\n"
     else:
         assert say == []
     if case == "store-error":

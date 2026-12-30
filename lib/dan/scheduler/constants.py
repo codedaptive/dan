@@ -25,6 +25,17 @@ HERDR_NAME_DEADLINE_S = 60
 
 COMPACT_COMMAND = ("/compact Keep the Refocus report and the handoff above verbatim as the working state. "
                    "Summarize everything before them in a few lines.")
-RESUME_LINE = ("Compaction done. Do steps 1-3 of .claude/commands/recover-from-compact.md (find your handoff, walk "
-               "back if needed, check the repo), then carry on with the work in progress.")
+RESUME_LINE = ("Compaction done. This turn is recovery only, before any queued work. Use only your current team's "
+               "authorized records for your own seat, in this order. 1. Read the product mission in the charter. "
+               "2. Run handoff --read for your own team and seat, with the exact codeteam2 binary and team manifest "
+               "your role supplies; never read a handoff file yourself. 3. With a MOOT backend, retrieve your own "
+               "seat's recent journal and relevant work history and decisions. 4. Only if the handoff is missing, "
+               "unreadable or written before your last completed turn started, or recall fails, use the newest prior "
+               "local transcript you are authorized to read that an earlier launch record binds to this same team and "
+               "seat, never one found by searching session ids or folders, and name that source; without one, continue "
+               "from the records you have. 5. Reconcile the mission and open work against newer authorized "
+               "instructions, the specification, your checkout and current records, and say what was superseded. Keep "
+               "every hold, freeze and pending question. Never repeat a send, filing, answer or landing. 6. Name the "
+               "next unfinished action and end this turn; apply newer mail before you resume work. These steps are "
+               "also in team/claude/skills/seat-resume/SKILL.md in your team folder when that file exists.")
 REFRESH_COMMANDS = ("/refocus", "/prepare-for-compact", COMPACT_COMMAND, "/recover-from-compact")
