@@ -8,11 +8,13 @@ import pytest
 
 from dan.landing.cases.real_join_case import real_join_case
 from dan.landing.features.close_child import close_child
+from test_land_feature_close_support import advance_and_close, record_calls
 
 
-@pytest.mark.parametrize("case", ["feature", "single", "withdrawn-producer", "late-dependency", "cleanup-failure"])
-def test_wo_cut_and_join(tmp_path, monkeypatch, request, case):
-    options = {"native_receipts": True} if case in ("feature", "cleanup-failure") else {}
+@pytest.mark.parametrize("case", ["feature", "single", "withdrawn-producer", "late-dependency", "cleanup-failure",
+                                  "readback-refused"])
+def test_wo_cut_and_join(tmp_path, monkeypatch, request, capsys, case):
+    options = {"native_receipts": True} if case in ("feature", "cleanup-failure", "readback-refused") else {}
     setup = real_join_case(tmp_path, monkeypatch, request.addfinalizer, feature=True, **options)
     command, git, repo = setup.command, setup.git, setup.repo
     if case == "single":
@@ -44,7 +46,11 @@ def test_wo_cut_and_join(tmp_path, monkeypatch, request, case):
     ports, team = setup.ports, setup.team
     store = Path(ports.promotion_store)
     assert store.is_relative_to(tmp_path) and store == ccwko_store(team.root)
-    store.mkdir(parents=True, exist_ok=True)
+    if case in ("feature", "cleanup-failure"):
+        assert not store.exists()
+        store.mkdir(parents=True)
+    else:
+        store.mkdir(parents=True, exist_ok=True)
     policy = ports.feature_policy
     assert isinstance(policy, Ccwko) and policy is ports.promotion
     assert Path(policy.binary).resolve(strict=True) == binary.resolve(strict=True)
@@ -53,6 +59,43 @@ def test_wo_cut_and_join(tmp_path, monkeypatch, request, case):
         if policy.order(parent, store=store) is None:
             policy.cut(parent, store=store, group="app", goal="goal", done_when="done",
                        at=stamp(ports.clock.now(), Stamp.UTC), actor="test")
+
+    if case == "readback-refused":
+        from dan.model.policy_fault import PolicyFault
+
+        command("wo-cut", "feature", "--goal", "goal", "--done", "done")
+        seed_parent("feature")
+        command("wo-cut", "a", "--parent", "feature", "--group", "app", "--goal", "goal", "--done", "done")
+        tree = setup.change("app", "a")
+        command("join", "a")
+        revision = team.wo("a")["join_receipt"]["revision"]
+        ref = "refs/heads/zone/2.x/app"
+        hook = setup.remote / "hooks/post-receive"
+        hook.write_text('#!/bin/sh\nwhile read old new ref; do\n'
+                        '  printf "%s\\n" "$new" > "$PWD/readback-push"\n'
+                        '  git update-ref -d "$ref"\ndone\n')
+        hook.chmod(0o755)
+        with monkeypatch.context() as observer:
+            pushes = record_calls(observer, ports.git_history, "push_ref")
+            removals = record_calls(observer, ports.history, "remove_folder")
+            closes = record_calls(observer, policy, "close")
+            with pytest.raises(SystemExit) as refusal:
+                command("zit", "app")
+        output = capsys.readouterr()
+        assert refusal.value.code == 7
+        assert "land app: not landed:" in output.out and "reads back nothing" in output.out
+        assert len((tmp_path / "make-runs").read_text().splitlines()) == 1
+        assert len(pushes) == 1 and pushes[0][0][2:4] == (ref, revision)
+        assert (setup.remote / "readback-push").read_text().strip() == revision
+        assert not git(repo, "ls-remote", str(setup.remote), ref)
+        assert tree.is_dir() and not closes and not removals
+        assert team.wo("a")["join_receipt"]["revision"] == revision
+        assert "verified_close" not in team.wo("a")
+        assert policy.order_state("a", store=store) == "open"
+        with pytest.raises(PolicyFault) as no_close:
+            policy.close_evidence("a", store=store)
+        assert no_close.value.outcome == "no-close"
+        return
 
     if case == "cleanup-failure":
         command("wo-cut", "feature", "--goal", "goal", "--done", "done")
@@ -63,7 +106,7 @@ def test_wo_cut_and_join(tmp_path, monkeypatch, request, case):
         b = setup.change("web", "b")
         command("join", "a")
         (tmp_path / "fail-clean").write_text("fail cleanup\n")
-        command("zit", "app")
+        advance_and_close(setup, a, tmp_path=tmp_path, monkeypatch=monkeypatch, capsys=capsys, kind="clean-failed")
         assert a.is_dir()
         assert git(repo, "ls-remote", str(setup.remote), "refs/heads/zone/2.x/app").split()[0] == git(repo, "rev-parse", "zone/app")
         records = setup.team.dir / "v55-features.json"
@@ -84,10 +127,19 @@ def test_wo_cut_and_join(tmp_path, monkeypatch, request, case):
         assert refused.value.rule == "transition-not-allowed"
         assert records.read_bytes() == before_refusal
 
+        closing_evidence = policy.close_evidence("a", store=store)
+        assert policy.order_state("a", store=store) == "closed"
+        assert any(debt.id == "a" and debt.group == "app" for debt in policy.cleanup_pending(store=store))
         (tmp_path / "fail-clean").unlink()
-        with monkeypatch.context() as clock:
-            clock.setattr(setup.ports.clock, "now", lambda: 1735689600.0)
-            command("folder-remove", "a")
+        with monkeypatch.context() as observer:
+            observer.setattr(setup.ports.clock, "now", lambda: 1735689600.0)
+            closes = record_calls(observer, policy, "close")
+            resolved = record_calls(observer, policy, "cleanup_resolved")
+            command("zit", "app")
+            assert not closes and len(resolved) == 1
+        assert not any(debt.id == "a" for debt in policy.cleanup_pending(store=store))
+        assert policy.order_state("a", store=store) == "closed"
+        assert policy.close_evidence("a", store=store) == closing_evidence
         assert not a.exists()
         feature = json.loads(records.read_text())["feature"]
         child = next(child for child in feature["children"] if child["id"] == "a")
@@ -260,22 +312,7 @@ def test_wo_cut_and_join(tmp_path, monkeypatch, request, case):
         ref = f"refs/heads/zone/2.x/{zone}"
         assert git(repo, "ls-remote", str(setup.remote), ref).split()[0] == git(repo, "rev-parse", f"zone/{zone}")
 
-    hook = setup.remote / "hooks/post-receive"
-    hook.write_text('#!/bin/sh\nwhile read old new ref; do\n'
-                    '  printf "%s\\n" "$new" > "$PWD/readback-push"\n'
-                    '  git update-ref -d "$ref"\ndone\n')
-    hook.chmod(0o755)
-    with pytest.raises(SystemExit) as push_refused:
-        command("zit", "app")
-    assert push_refused.value.code != 0
-    assert a.is_dir()
-    assert (setup.remote / "readback-push").read_text().strip() == git(repo, "rev-parse", "zone/app")
-    assert not git(repo, "ls-remote", str(setup.remote), "refs/heads/zone/2.x/app")
-    ran = (tmp_path / "make-runs").read_text()
-    hook.unlink()
-    command("zit", "app")
-    assert (tmp_path / "make-runs").read_text() == ran
-    assert git(repo, "ls-remote", str(setup.remote), "refs/heads/zone/2.x/app").split()[0] == git(repo, "rev-parse", "zone/app")
+    advance_and_close(setup, a, tmp_path=tmp_path, monkeypatch=monkeypatch, capsys=capsys, kind="removed")
     assert not a.exists()
 
     command("squash", "app")
