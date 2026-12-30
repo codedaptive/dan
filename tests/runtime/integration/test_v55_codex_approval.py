@@ -154,7 +154,7 @@ def test_codex_approval(tmp_path, monkeypatch, capsys, recorded, existing, all_i
         snapshot = seats.snapshot("orc")
         assert snapshot == str(seat_profiles[0])
         assert seats.team_config == str(config)
-        argv = ["/opt/test/bin/codex", "--no-daemon", "-C", str(t.repo), "-p", snapshot,
+        argv = ["/opt/test/bin/codex", "--no-daemon", "-C", str(t.repo), "-p", seat_profiles[0].stem,
                 "-m", "gpt-5.4", "-s", "danger-full-access", "-a", "never"]
         assert seats.check_codex_launch(
             "orc", argv, {"CODEX_HOME": str(codex_home)}, snapshot=snapshot,
