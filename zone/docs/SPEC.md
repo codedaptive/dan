@@ -2058,6 +2058,10 @@ field takes `low`, `medium`, `high`, `xhigh` and `max`, and `medium`, `high` and
 Tests: integration `zone/tests/integration/test_agent_effort_guard_hook.py` (54 parametrized cases and four standalone tests, 58 items total) and `zone/tests/integration/test_agent_effort_guard_lead_start_gate.py` (36 cases), which run the hook as a subprocess;
 the restart refusal: `tests/runtime/test_zone_restart_refuse.py` (9 cases that run the hook's `main` in process).
 
+### Shell-loop guard: parser import failure
+
+`dan.hooks.shell_loop_guard.main.decide` propagates `ImportError` from its loop-parser import or call; other exceptions in that parser block still produce no decision. For a valid seated Codex Bash dispatch, an import failure reaching the dispatcher exits 2 with an import diagnostic and no allow output. The ordinary non-Codex hook entry retains its existing fail-open handling. `tests/runtime/integration/test_zone_guard_codex_hooks.py` covers a missing `loops` module through the dispatcher.
+
 ### share/claude-hooks/zone-guard.py: the hotfix notice file
 
 Hotfix notice file. The zone guard reads a hotfix notice for a request at `<team root>/land/wo/<request>.hotfix-notice`,
