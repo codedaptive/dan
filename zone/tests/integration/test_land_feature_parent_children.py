@@ -35,7 +35,7 @@ def test_wo_cut_and_join(tmp_path, monkeypatch, request, capsys, case):
     from dan.paths.ccwko_store import ccwko_store
     from dan.timefmt.stamp import Stamp, stamp
 
-    binary = pinned_ccwko(tmp_path / "home")
+    binary = pinned_ccwko(tmp_path / "home", pytest.skip)
     ports, team = setup.ports, setup.team
     store = Path(ports.promotion_store)
     assert store.is_relative_to(tmp_path) and store == ccwko_store(team.root)

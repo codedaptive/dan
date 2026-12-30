@@ -1,13 +1,14 @@
 import os
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
 
-def pinned_ccwko(home: Path) -> Path:
+def pinned_ccwko(home: Path, unset: Callable[[str], object] = pytest.fail) -> Path:
     name = os.environ.get("CCWKO_FEATURE_BINARY")
     if not name:
-        pytest.fail("CCWKO_FEATURE_BINARY is not set")
+        unset("CCWKO_FEATURE_BINARY is not set")
     binary = Path(name)
     if not binary.is_absolute():
         pytest.fail("CCWKO_FEATURE_BINARY must be an absolute path")
