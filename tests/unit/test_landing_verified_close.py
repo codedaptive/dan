@@ -50,21 +50,26 @@ def test_record_zone_order_test(receipts, recorded):
     "zone-missing", "push-missing", "zone-failed", "push-failed", "zone-stale", "push-stale",
     "zone-wrong-kind", "push-wrong-kind", "zone-wrong-scope", "push-wrong-scope", "zone-wrong-id",
     "push-wrong-id", "zone-empty-evidence", "push-empty-evidence", "remote-mismatch", "missing-test-id",
+    "missing-ref", "missing-sha", "stored-ref-mismatch", "stored-sha-mismatch",
     "superseded-test-id", "superseded-push-id", "duplicate-test-id", "duplicate-push-id",
 ])
 def test_close_verified_order(case):
     events = Mock()
     promotion = SimpleNamespace(record_result=Mock(), stored_results=Mock())
-    feature_policy = SimpleNamespace(close=Mock(return_value={}))
+    feature_policy = SimpleNamespace(lifecycle_facts=Mock(return_value=()), report_join=Mock(),
+                                     report_zone_test=Mock(), report_push_verified=Mock(), close=Mock(return_value={}))
     disposition = _CloseDisposition(case, error="permission denied" if case == "clean-failed" else "",
                                     kept=("local.txt", "scratch.db") if case == "kept" else ())
     disposition_for = Mock(return_value=disposition)
     events.attach_mock(promotion.record_result, "record")
     events.attach_mock(promotion.stored_results, "read")
+    events.attach_mock(feature_policy.report_join, "join")
+    events.attach_mock(feature_policy.report_zone_test, "zone_test")
+    events.attach_mock(feature_policy.report_push_verified, "push_verified")
     events.attach_mock(disposition_for, "disposition")
     events.attach_mock(feature_policy.close, "close")
     ports = SimpleNamespace(promotion=promotion, feature_policy=feature_policy,
-                            promotion_store=Path("team/ccwko/store"),
+                            promotion_store=Path("team/ccwko/store"), emit=Mock(), stderr=lambda: None,
                             clock=SimpleNamespace(now=lambda: 0), actor="land")
     zone_result = PolicyResult("test-id", "zone-test", "pass", "rev-a", "app", "2026-12-29T12:00:00Z",
                                "land", ("checks/zone-pass.json",))
@@ -99,6 +104,10 @@ def test_close_verified_order(case):
             test = replace(test, evidence=())
         if case == "push-empty-evidence":
             push = replace(push, evidence=())
+        if case == "stored-ref-mismatch":
+            push = replace(push, evidence=("ref=refs/heads/other", "sha=rev-a", "zone-test-id=test-id"))
+        if case == "stored-sha-mismatch":
+            push = replace(push, evidence=("ref=refs/heads/app", "sha=rev-other", "zone-test-id=test-id"))
         if case in ("absent-order", "missing-store", "malformed", "empty"):
             return SimpleNamespace(state=case, results=())
         results = (() if case == "zone-missing" else (test,)) + (() if case == "push-missing" else (push,))
@@ -113,18 +122,25 @@ def test_close_verified_order(case):
         return SimpleNamespace(state="results", results=results)
 
     promotion.stored_results.side_effect = read_results
-    closed = close_verified_order(ports, order="order-a", zone="app", revision="rev-a",
-                                  zone_test_id=None if case == "missing-test-id" else "test-id",
-                                  ref="refs/heads/app", sha="different-rev" if case == "remote-mismatch" else "rev-a",
-                                  disposition_for=disposition_for)
-
-    if case == "remote-mismatch":
-        assert closed is False
-        promotion.record_result.assert_not_called()
-        promotion.stored_results.assert_not_called()
+    kwargs = dict(order="order-a", zone="app", revision="rev-a",
+                  zone_test_id=None if case == "missing-test-id" else "test-id",
+                  ref="" if case == "missing-ref" else "refs/heads/app",
+                  sha="" if case == "missing-sha" else "different-rev" if case == "remote-mismatch" else "rev-a",
+                  join_receipt={"revision": "rev-a", "set": None}, disposition_for=disposition_for)
+    unavailable = ("missing-test-id", "missing-ref", "missing-sha", "zone-empty-evidence", "push-empty-evidence")
+    mismatch = ("remote-mismatch", "stored-ref-mismatch", "stored-sha-mismatch")
+    if case in (*unavailable, *mismatch):
+        with pytest.raises(SystemExit) as refusal:
+            close_verified_order(ports, **kwargs)
+        assert refusal.value.code == 3
+        assert refusal.value.rule == ("proof-unavailable" if case in unavailable else "proof-mismatch")
         disposition_for.assert_not_called()
+        feature_policy.report_join.assert_not_called()
+        feature_policy.report_zone_test.assert_not_called()
+        feature_policy.report_push_verified.assert_not_called()
         feature_policy.close.assert_not_called()
         return
+    closed = close_verified_order(ports, **kwargs)
     promotion.record_result.assert_called_once()
     recorded = promotion.record_result.call_args
     push = recorded.args[1]
@@ -132,13 +148,6 @@ def test_close_verified_order(case):
     assert isinstance(push, PolicyResult) and push.id and push.id != "test-id"
     assert (push.name, push.outcome, push.revision, push.scope) == ("push-verified", "pass", "rev-a", "app")
     assert "refs/heads/app" in " ".join(push.evidence) and "rev-a" in " ".join(push.evidence)
-    if case == "missing-test-id":
-        assert closed is False
-        assert not any(item.startswith("zone-test-id=") for item in push.evidence)
-        promotion.stored_results.assert_not_called()
-        disposition_for.assert_not_called()
-        feature_policy.close.assert_not_called()
-        return
     assert "zone-test-id=test-id" in push.evidence
     assert promotion.stored_results.call_count == 2
     for call in promotion.stored_results.call_args_list:
@@ -160,7 +169,13 @@ def test_close_verified_order(case):
         case, "permission denied" if case == "clean-failed" else "",
         ("local.txt", "scratch.db") if case == "kept" else ())
     assert not {"removed", "kept", "clean_failed"} & call.kwargs.keys()
-    assert [call[0] for call in events.mock_calls] == ["read", "record", "read", "disposition", "close"]
+    store = Path("team/ccwko/store")
+    feature_policy.report_join.assert_called_once_with("order-a", store=store, revision="rev-a", set=None)
+    feature_policy.report_zone_test.assert_called_once_with("order-a", store=store, revision="rev-a")
+    feature_policy.report_push_verified.assert_called_once_with("order-a", store=store, pushed="rev-a", remote="rev-a")
+    names = [call[0] for call in events.mock_calls]
+    assert names.index("join") < names.index("zone_test") < names.index("push_verified") < names.index("disposition")
+    assert names.index("disposition") < names.index("close")
 
 
 @pytest.mark.parametrize("second_revision", ["rev-a", "rev-b", "named", "named-missing", "named-stale",
@@ -199,11 +214,14 @@ def test_close_verified_order_after_explicit_retry(second_revision):
     close = Mock(return_value={})
     disposition = _CloseDisposition("removed")
     disposition_for = Mock(return_value=disposition)
+    policy = SimpleNamespace(lifecycle_facts=Mock(return_value=()), report_join=Mock(), report_zone_test=Mock(),
+                             report_push_verified=Mock(), close=close)
     ports = SimpleNamespace(promotion_store=Path("team/ccwko/store"), clock=SimpleNamespace(now=lambda: 0),
                             actor="land", promotion=SimpleNamespace(record_result=record, stored_results=read),
-                            feature_policy=SimpleNamespace(close=close))
+                            feature_policy=policy, emit=Mock(), stderr=lambda: None)
     assert close_verified_order(ports, order="order-a", zone="app", revision="rev-a", zone_test_id="test-a",
-                                ref="refs/heads/app", sha="rev-a", disposition_for=disposition_for) is False
+                                ref="refs/heads/app", sha="rev-a", join_receipt={"revision": "rev-a", "set": None},
+                                disposition_for=disposition_for) is False
     assert calls == ["read", "record", "read"] and len(results) == 3
     disposition_for.assert_not_called()
     close.assert_not_called()
@@ -213,7 +231,8 @@ def test_close_verified_order_after_explicit_retry(second_revision):
     test_id = "test-a" if revision == "rev-a" else "test-b"
     retry = {"closing_ids": (test_id, previous.id)} if named else {}
     closed = close_verified_order(ports, order="order-a", zone="app", revision=revision, zone_test_id=test_id,
-                                  ref="refs/heads/app", sha=revision, disposition_for=disposition_for, **retry)
+                                  ref="refs/heads/app", sha=revision, join_receipt={"revision": revision, "set": None},
+                                  disposition_for=disposition_for, **retry)
     if named and second_revision != "named":
         assert closed is False
         assert calls == ["read", "record", "read", "read"] and len(results) == 3
