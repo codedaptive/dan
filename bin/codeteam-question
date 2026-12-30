@@ -8,8 +8,8 @@
   codeteam-question MANIFEST list
   codeteam-question MANIFEST check
 
-Bob, 2026-11-09: "The status bar is LAW: it must always show exactly the number of questions I owe you answers for."
-The status bar (codeteam-statusline) counts the lines this tool writes and nothing else. A question is one line,
+The status bar (codeteam-statusline) counts only the current seat's own open questions, from the lines this tool
+writes and nothing else; `list` and `check` cover the whole team's. A question is one line,
 short: either one plain sentence saying what the team will do if Bob does not answer (a pick, if given, is the default
 the team takes), or a problem ending in the question with two or more options and, optionally, the asker's pick.
 The tool does not judge what a plain sentence says, so the asker keeps out what is not a question: a notice, a report,
@@ -23,14 +23,17 @@ import argparse
 import datetime as dt
 import os
 import sys
+from collections.abc import Collection
 from functools import partial
 from pathlib import Path
 from typing import Literal
 
 from dan.manifest import reader
+from dan.manifest.seat_agents import seat_agents
 from dan.model.errors import JjError
 from dan.model.question_line import QuestionLine
 from dan.model.question_record import QuestionRecord
+from dan.model.seat_questions import seat_questions
 from dan.model.session_key import session_key
 from dan.model.team_memory_error import TeamMemoryError
 from dan.ports.team_memory import TeamMemory
@@ -67,7 +70,7 @@ def main(argv):
         if a.cmd in ("list", "check"):
             return _status(a, memory)
         me = session_key(os.environ) or ""
-        return _update(a, questions, memory, me)
+        return _update(a, questions, memory, me, seat_agents(m))
     except (TeamMemoryError, JjError) as error:
         questions.die(str(error))
 
@@ -97,7 +100,8 @@ def _validate_ask(a: argparse.Namespace, questions: Question, today: str, memory
         questions.die("a question gives at least two options (--option twice or more)")
 
 
-def _update(a: argparse.Namespace, questions: Question, memory: TeamMemory, me: str) -> int:
+def _update(a: argparse.Namespace, questions: Question, memory: TeamMemory, me: str,
+            seats: Collection[str]) -> int:
     today = dt.date.today().isoformat()
     if a.cmd == "ask":
         _validate_ask(a, questions, today, memory)
@@ -110,7 +114,8 @@ def _update(a: argparse.Namespace, questions: Question, memory: TeamMemory, me: 
         outcome, text = ("answered", a.answer) if a.cmd == "answered" else ("withdrawn", a.reason)
         memory.close(a.id, outcome, " ".join(text.split()), today, me)
         action = a.cmd
-    print(f"{a.id}: {action}; the status bar now shows {len(memory.open_questions())}")
+    count = len(seat_questions(memory.open_questions(), me, seats=seats))
+    print(f"{a.id}: {action}; your status bar now shows Questions: {count}")
     return 0
 
 

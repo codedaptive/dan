@@ -8,27 +8,33 @@ import pytest
 @pytest.mark.parametrize("session,manifest_extra,backend,questions,steps", [
     pytest.param("orc", "", "", "", [
         (["ask", "--id", "q1", "--problem", "We keep x."], 0,
-         "q1: asked; the status bar now shows 1", "", ""),
+         1, "", ""),
     ], id="writer-orc"),
     pytest.param("orc", "", "", "", [
         (["ask", "--id", "q1", "--problem", "We keep x."], 0,
-         "q1: asked; the status bar now shows 1", "", ""),
+         1, "", ""),
         (["answered", "q1", "fine"], 0,
-         "q1: answered; the status bar now shows 0", "", " answered by orc: fine"),
+         0, "", " answered by orc: fine"),
         (["ask", "--id", "q1", "--problem", "Again."], 2, "", "q1 is already used", ""),
     ], id="closed-id"),
     pytest.param("orc", "", "", "", [
         (["ask", "--id", "q1", "--problem", "We keep x."], 0,
-         "q1: asked; the status bar now shows 1", "", ""),
+         1, "", ""),
         (["ask", "--id", "q1", "--problem", "Again."], 2, "", "q1 is already used", ""),
     ], id="open-id"),
     pytest.param("orc", "", "", "", [
         (["ask", "--id", "q2", "--problem", "Ship it?", "--option", "x", "--option", "y",
           "--pick", "yes", "--detail", "r.md"], 0,
-         "q2: asked; the status bar now shows 1", "", ""),
+         1, "", ""),
         (["withdraw", "q2", "--reason", "moot  now"], 0,
-         "q2: withdraw; the status bar now shows 0", "", " withdrawn by orc: moot now"),
+         0, "", " withdrawn by orc: moot now"),
     ], id="withdraw"),
+    pytest.param("orc", "", "", "- other | 2026-12-01 reader | Existing?\n", [
+        (["ask", "--id", "q1", "--problem", "First?"], 0, 1, "", ""),
+        (["answered", "q1", "fine"], 0, 0, "", " answered by orc: fine"),
+        (["ask", "--id", "q2", "--problem", "Second?"], 0, 1, "", ""),
+        (["withdraw", "q2", "--reason", "gone"], 0, 0, "", " withdrawn by orc: gone"),
+    ], id="caller-count-with-unrelated-open"),
     pytest.param("orc", "", "", "", [
         (["ask", "--id", "q 1", "--problem", "We keep x."], 2, "",
          "codeteam-question: the id is letters, digits, '.', '_' and '-' only", ""),
@@ -48,7 +54,7 @@ import pytest
     ], id="invalid-backend-manifest"),
     pytest.param("orc", "", "", "", [
         (["ask", "--id", "q1", "--problem", "We keep x."], 0,
-         "q1: asked; the status bar now shows 1", "", ""),
+         1, "", ""),
         (["list"], 0, "1 open question for the user", "", ""),
     ], id="list"),
     pytest.param("reader", "", "", "", [
@@ -89,7 +95,13 @@ def test_question_bin(tmp_path, setup_question, questions, steps) -> None:
     for args, code, stdout, stderr, closed in steps:
         result = subprocess.run(command + args, env=env, capture_output=True, text=True)
         assert result.returncode == code, result.stderr
-        if stdout:
+        if isinstance(stdout, int):
+            question_id = args[args.index("--id") + 1] if args[0] == "ask" else args[1]
+            action = {"ask": "asked", "answered": "answered", "withdraw": "withdraw"}[args[0]]
+            assert result.stdout.startswith(f"{question_id}: {action};")
+            match = re.search(r"\b(\d+)\s*$", result.stdout)
+            assert match and int(match.group(1)) == stdout
+        elif stdout:
             assert all(line in result.stdout.splitlines() for line in stdout.splitlines())
         else:
             assert result.stdout == ""
@@ -100,10 +112,13 @@ def test_question_bin(tmp_path, setup_question, questions, steps) -> None:
             assert result.stderr == ""
         assert "Traceback" not in result.stderr
         if closed:
-            lines = (tmp_path / "team/questions-closed.md").read_text().splitlines()
-            assert len(lines) == 1 and lines[0].startswith(f"- {args[1]} | ") and lines[0].endswith(closed)
-            if args[0] == "withdraw":
+            lines = [line for line in (tmp_path / "team/questions-closed.md").read_text().splitlines()
+                     if line.startswith(f"- {args[1]} | ")]
+            assert len(lines) == 1 and lines[0].endswith(closed)
+            if args[0] == "withdraw" and not questions:
                 assert " | Options: (a) x; (b) y | Recommend: yes | Detail: r.md | " in lines[0]
+        if args == ["withdraw", "q2", "--reason", "gone"] and code == 0:
+            assert (tmp_path / "team/questions.md").read_text() == questions
         if any(" refused:" in text for text in stderr):
             assert not (tmp_path / "team/ledger/memory-backend").exists()
             question_file = tmp_path / "team/questions.md"
