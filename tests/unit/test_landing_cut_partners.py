@@ -1,6 +1,7 @@
 # codechi:test zit
 """Partner advice follows the zone's unpublished work, even after Wuji retires a request."""
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -14,6 +15,8 @@ from dan.testing.landing_folders import folder_case
 def zone():
     ports = folder_case()
     team = RequestTeam(ports)
+    ports.promotion_store = team.root / "ccwko/store"
+    ports.feature_policy = SimpleNamespace(cut=Mock())
     team.m["land"] = {"enabled": True}
     team.zones = {"CorpusKit": [], "ModelRuntimeKit": [], "Storage": []}
     history = ports.git_history

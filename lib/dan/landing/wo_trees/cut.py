@@ -7,10 +7,13 @@ from dan.landing.features.store import FeatureStore
 from dan.landing.folders.cut import wo_cut_folder
 from dan.landing.folders.guards import require_landing
 from dan.landing.folders.membership import warn_missing_partners
+from dan.landing.records.append_shadow_rows import append_shadow_rows
 from dan.landing.shared.commands import CONFLICT, die
 from dan.model.errors import JjError
+from dan.model.policy_fault import PolicyFault
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
+from dan.timefmt.stamp import Stamp, stamp
 
 
 def cut_task(ports: LandingPorts, team: Team, wo: str, goal: str | None, done: str | None) -> tuple[str, str, bool]:
@@ -83,7 +86,28 @@ def cmd_wo_cut(ports: LandingPorts, team, a):
             path = wo_cut_folder(ports, team, zone, wo, paths, partners, goal, done)
     except (JjError, ValueError) as e:
         die(ports, f"wo-cut {wo}: {e}", 3 if (getattr(e, "answer", None) or {}).get("exit") == 3 else 1)
+    if not parent:
+        _cut_order(ports, team, zone, wo, goal, done)
     ports.emit(path)
+
+
+def _cut_order(ports: LandingPorts, team: Team, zone: str, wo: str, goal: str | None, done: str | None) -> None:
+    """The request's ccwko order. An order already recorded under this id is success; any other fault is a shadow
+    row and never refuses the cut."""
+    try:
+        ports.feature_policy.cut(
+            wo, store=ports.promotion_store, group=zone,
+            goal=goal if goal and goal.strip() else f"staff work order {wo}",
+            done_when=done if done and done.strip() else "not given",
+            at=stamp(ports.clock.now(), Stamp.UTC), actor=ports.env.get("CODETEAM_SESSION") or "codeteam-land")
+        return
+    except PolicyFault as fault:
+        if fault.outcome == "record-exists":
+            return
+        reasons = {"fault": fault.outcome, "detail": fault.detail}
+    except (OSError, ValueError) as error:
+        reasons = {"fault": "io-error", "detail": str(error)}
+    append_shadow_rows(ports, team, [{"kind": "cut", "order": wo, "at": None, "reasons": reasons}])
 
 
 def _cut_names(ports: LandingPorts, a) -> tuple[str | None, str]:

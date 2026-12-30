@@ -94,6 +94,12 @@ def manifest_scope(manifest):
             os.environ["CODETEAM_MANIFEST"] = previous
 
 
+def _bind_promotion_store(ports, team_root: Path) -> None:
+    from dan.paths.ccwko_store import ccwko_store
+
+    ports.promotion_store = ccwko_store(team_root)
+
+
 class LocalLanding(LocalServices, LandingPorts):
     """Only commands using a service pay for its setup, once per invocation."""
 
@@ -106,6 +112,7 @@ class LocalLanding(LocalServices, LandingPorts):
     git_history = cached_property(lambda self: GitAdapter(self.proc, self.files, env=self.environment(), landing=True))
     promotion = cached_property(lambda self: Ccwko(
         self.proc, self.files, local_binary(self.files.expanduser, self.files.exists, "ccwko")))
+    feature_policy = cached_property(attrgetter("promotion"))
     git_index = cached_property(attrgetter("history.checkout"))
     commit_files = cached_property(attrgetter("history.commit_files"))
     zit_lock = cached_property(attrgetter("history.zit_lock"))
@@ -163,7 +170,7 @@ def open_landing(here):
     ports.reservation_said = set()
     ports.capacity_driver = validation.CAPACITY_DRIVER
     ports.localtime = time.localtime
-    ports.team = team_type(ports)
+    ports.team = team_type(ports, partial(_bind_promotion_store, ports))
     ports.reservations = partial(HostReservation, ports=ports)
     ports.program_modules = partial(program_modules, ports=ports)
     ports.bin_dir = ports.here
