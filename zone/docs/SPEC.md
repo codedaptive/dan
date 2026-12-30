@@ -2086,7 +2086,7 @@ the restart refusal: `tests/runtime/test_zone_restart_refuse.py` (9 cases that r
 
 ### Shell-loop guard: parser import failure
 
-`dan.hooks.shell_loop_guard.main.decide` propagates `ImportError` from its loop-parser import or call; other exceptions in that parser block still produce no decision. For a valid seated Codex Bash dispatch, an import failure reaching the dispatcher exits 2 with an import diagnostic and no allow output. The ordinary non-Codex hook entry retains its existing fail-open handling. `tests/runtime/integration/test_zone_guard_codex_hooks.py` covers a missing `loops` module through the dispatcher.
+`dan.hooks.shell_loop_guard.main.decide` converts exceptions while importing `dan.hooks.shell_loop_guard.loops` to an `ImportError` naming the module, exception type and error. For a valid seated Codex Bash dispatch, this exits 2 with an import diagnostic and no allow output, and attempts to append one shared fault-log line. A failure to report the fault does not suppress the refusal. An `ImportError` from calling the parser still propagates; other exceptions from the parser call produce no decision. The ordinary non-Codex hook entry retains its existing fail-open handling. `tests/runtime/integration/test_zone_guard_codex_hooks.py` covers missing, invalid and initialization-failing `loops` modules through the dispatcher.
 
 ### share/claude-hooks/zone-guard.py: the hotfix notice file
 
