@@ -158,20 +158,27 @@ def test_stored_results(promotion_policy, promotion_case, tmp_path, order, state
 
 
 @pytest.mark.parametrize("promotion_case", [
-    "order-state-open-root", "order-state-open-parent", "order-state-closed-root", "order-state-closed-parent",
-    "order-state-withdrawn-root", "order-state-withdrawn-parent", "order-state-absent-root", "order-state-absent-parent",
-    "order-state-missing-root", "order-state-unknown-root",
+    "order-state-open-root", "order-state-open-parent", "order-state-joined-root", "order-state-joined-parent",
+    "order-state-zone_tested-root", "order-state-zone_tested-parent", "order-state-pushed-root", "order-state-pushed-parent",
+    "order-state-closed-root", "order-state-closed-parent", "order-state-withdrawn-root", "order-state-withdrawn-parent",
+    "order-state-absent-root", "order-state-absent-parent", "order-state-missing-root", "order-state-unknown-root",
 ], indirect=True)
 def test_order_state(promotion_policy, promotion_case, tmp_path):
     policy, seed = promotion_policy
     raw = seed()
-    expected = promotion_case["state"]
-    if expected in ("missing", "unknown"):
+    if promotion_case["state"] == "absent":
+        assert raw is None
+    elif promotion_case["state"] == "missing":
+        assert raw == {}
+    else:
+        assert raw["state"] == promotion_case["raw_state"]
+    if promotion_case["public_state"] is None:
         with pytest.raises(PolicyFault) as error:
             policy.order_state("state-child", store=tmp_path / "store")
         assert error.value.outcome == "unreadable-json"
         return
-    assert policy.order_state("state-child", store=tmp_path / "store") == expected, f"raw record: {raw!r}"
+    assert policy.order_state("state-child", store=tmp_path / "store") == promotion_case["public_state"], (
+        f"raw record: {raw!r}")
 
 
 @pytest.mark.parametrize("promotion_case", [

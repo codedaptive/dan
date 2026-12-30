@@ -1,18 +1,32 @@
+_ORDER_STATES = (
+    ("open", "cut", "open", (False, True)),
+    ("joined", "joined", "open", (False, True)),
+    ("zone_tested", "zone_tested", "open", (False, True)),
+    ("pushed", "pushed", "open", (False, True)),
+    ("closed", "closed", "closed", (False, True)),
+    ("withdrawn", "withdrawn", "withdrawn", (False, True)),
+    ("absent", None, "absent", (False, True)),
+    ("missing", None, None, (False,)),
+    ("unknown", "open", None, (False,)),
+)
+
+
 def _order_state_case(state, parent):
     child = "state-child"
-    raw_state = {"open": "cut", "unknown": "open"}.get(state, state)
+    _, raw_state, public_state, _ = next(row for row in _ORDER_STATES if row[0] == state)
     record = None if state == "absent" else ({} if state == "missing" else {"state": raw_state})
     results = [{"operation": "result", "id": child, "result_id": ident, "name": kind, "outcome": "pass",
                 "revision": "r1", "scope": "lib", "at": f"2026-12-26T09:03:{second}Z", "actor": "dan",
                 "evidence": ["proof"]} for ident, kind, second in
                (("zone", "zone-test", "10"), ("push", "push-verified", "20"))] if state == "closed" else []
     close = {"operation": "close", "id": child, "at": "2026-12-26T09:04:00Z", "actor": "dan",
-             "evidence": ["zone", "push"], "removal": "removed"}
+             "evidence": ["zone", "push"], **({"clean_failed": "busy"} if parent else {"removal": "removed"})}
     requests = [*results, *([close] if results else []), {"operation": "order", "id": child}]
     expected = ([{"exit_code": 0}] * len(results) + ([{"record": {"state": "closed"}}] if results else [])
                 + [{"record": record}])
     return {"name": f"order-state-{state}-{'parent' if parent else 'root'}", "order_state_case": True,
-            "state": state, "parent": parent, "policy": {}, "results": [], "request": requests, "expected": expected}
+            "state": state, "raw_state": raw_state, "public_state": public_state, "parent": parent,
+            "policy": {}, "results": [], "request": requests, "expected": expected}
 
 
 def _seed_fixture(name, children, *, state_order=False):
@@ -44,8 +58,7 @@ def _seed_fixture(name, children, *, state_order=False):
     return {"name": f"seed-{name}", "policy": {}, "results": [], "request": steps, "expected": answers}
 
 
-ORDER_STATE_CASES = [_order_state_case(state, parent) for state in ("open", "closed", "withdrawn", "absent")
-                     for parent in (False, True)] + [_order_state_case(state, False) for state in ("missing", "unknown")]
+ORDER_STATE_CASES = [_order_state_case(state, parent) for state, _, _, parents in _ORDER_STATES for parent in parents]
 
 
 def _close_evidence_case(state):

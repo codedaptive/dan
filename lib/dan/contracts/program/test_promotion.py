@@ -212,20 +212,26 @@ def seed_order_state(policy, case, store):
                     "--evidence", "seed-evidence", *parent)
         if state == "withdrawn":
             execute("withdraw", "state-child", "--reason", "fixture", at="2026-12-26T09:01:00Z")
-    if state == "closed":
+    if state in ("joined", "zone_tested", "pushed", "closed") and (
+            state == "closed" or not isinstance(policy, FakePolicy)):
         if isinstance(policy, FakePolicy):
             policy.cut("state-child", store=store, group="lib", goal="fixture", done_when="done",
                        at="2026-12-26T09:00:00Z", actor="dan", evidence=("seed-evidence",))
         policy.report_join("state-child", store=store, at="2026-12-26T09:01:00Z", actor="dan", revision="r1")
-        policy.report_zone_test("state-child", store=store, at="2026-12-26T09:02:00Z", actor="dan", revision="r1")
-        policy.report_push_verified("state-child", store=store, at="2026-12-26T09:03:00Z", actor="dan",
-                                    pushed="r1", remote="r1")
+        if state in ("zone_tested", "pushed", "closed"):
+            policy.report_zone_test("state-child", store=store, at="2026-12-26T09:02:00Z", actor="dan", revision="r1")
+        if state in ("pushed", "closed"):
+            policy.report_push_verified("state-child", store=store, at="2026-12-26T09:03:00Z", actor="dan",
+                                        pushed="r1", remote="r1")
+    if state == "closed":
         for step in case["request"][:2]:
             assert policy.record_result("state-child", PolicyResult(step["result_id"], step["name"], step["outcome"],
                                         step["revision"], step["scope"], step["at"], step["actor"],
                                         tuple(step["evidence"])), store=store) is None
-        closed = policy.close("state-child", store=store, at="2026-12-26T09:04:00Z", actor="dan",
-                              evidence=("zone", "push"), disposition=CloseDisposition("removed"))
+        close = case["request"][2]
+        disposition = CloseDisposition(close.get("removal", "clean-failed"), close.get("clean_failed", ""))
+        closed = policy.close("state-child", store=store, at=close["at"], actor=close["actor"],
+                              evidence=tuple(close["evidence"]), disposition=disposition)
         if case.get("close_evidence_case"):
             assert closed["state"] == "closed"
     if isinstance(policy, FakePolicy):
@@ -239,6 +245,9 @@ def seed_order_state(policy, case, store):
     record = answer["record"]
     if case.get("close_evidence_case") and state == "closed":
         assert record["evidence"] == ["seed-evidence", "zone", "push"]
+    if state == "closed" and "clean_failed" in case["request"][2]:
+        assert record["history"][-1]["event"]["step"]["close"]["removal"] == {
+            "failed": {"error": case["request"][2]["clean_failed"]}}
     print(f"{case['name']}: raw state={record.get('state', '<missing>')!r}")
     return record
 
