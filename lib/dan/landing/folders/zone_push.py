@@ -23,27 +23,28 @@ _SETUP_CAUSES = ("authentication failed", "could not read from remote", "does no
                  "permission denied")
 
 
-def land_zone(ports: LandingPorts, team: Team, zone: str, commit: str) -> int:
+def land_zone(ports: LandingPorts, team: Team, zone: str, commit: str, *, resumed: bool = False) -> int:
     """Push the zone's passing commit, read it back, then finish its joined requests and remove contained agent copies
     (SPEC v5.5 §30, §17A step 3). Only a "removed" request loses its branch and records, leaving its landed.log row.
     0: landed, or no [land] zone_remote (nothing removed). NOT_LANDED: push or read-back failed, nothing removed."""
     close = ZoneOrderClose(ports, team, zone)
-    if close.resume():
+    with close.resume(already=resumed) as covered:
+        if commit in covered:
+            return 0
+        if not team.c("zone_remote", None):
+            _report_unset(ports, team, zone)
+            return 0
+        with record_zone_orders(close, commit, _held_requests(close, commit)) as finish:
+            try:
+                ref, sha = push_to_remote(ports, team, zone, commit, to_zone=True)
+            except GitError as error:
+                _report_failure(team, zone, error)
+                return NOT_LANDED
+            finish(ref, sha)
+        resolve_absent_cleanups(ports, team, zone)
+        _remove_copies(close, commit)
+        print(f"land {zone}: landed on {ref} at {sha}")
         return 0
-    if not team.c("zone_remote", None):
-        _report_unset(ports, team, zone)
-        return 0
-    with record_zone_orders(close, commit, _held_requests(close, commit)) as finish:
-        try:
-            ref, sha = push_to_remote(ports, team, zone, commit, to_zone=True)
-        except GitError as error:
-            _report_failure(team, zone, error)
-            return NOT_LANDED
-        finish(ref, sha)
-    resolve_absent_cleanups(ports, team, zone)
-    _remove_copies(close, commit)
-    print(f"land {zone}: landed on {ref} at {sha}")
-    return 0
 
 
 def _report_unset(ports: LandingPorts, team: Team, zone: str) -> None:

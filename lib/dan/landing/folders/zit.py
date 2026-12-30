@@ -31,22 +31,26 @@ def cmd_zit(ports: LandingPorts, team, a):
     on another commit is followed at once by a run on that commit; the last run gives the verdict and the landing. A
     folder that could not be brought back to its zone ends the runs."""
     require_landing(ports, "zit", team)
-    if ZoneOrderClose(ports, team, a.zone).resume():
-        return
-    folder = existing_zone_folder(ports, team, "zit", a.zone)
-    while True:
-        passed, tip, merge, fault = _run(ports, team, folder, a.zone)
-        if fault is not None:
-            break
+    with ZoneOrderClose(ports, team, a.zone).resume() as covered:
         with jj_failures(ports, f"zit {a.zone}"):
-            newest = _zone_tip(ports, team, a.zone)
-        if newest == tip:
-            break
-        print(f"zit {a.zone}: the zone moved to {newest} during the run; the next run starts on it")
-    if not passed:
-        print(f"zit {a.zone}: FAIL")
-        sys.exit(GATE)
-    _finish_pass(ports, team, a.zone, tip, merge, fault)
+            if covered and _zone_tip(ports, team, a.zone) in covered:
+                return
+        folder = existing_zone_folder(ports, team, "zit", a.zone)
+        while True:
+            passed, tip, merge, fault = _run(ports, team, folder, a.zone)
+            if fault is not None:
+                break
+            with jj_failures(ports, f"zit {a.zone}"):
+                newest = _zone_tip(ports, team, a.zone)
+            if newest == tip:
+                break
+            if newest in covered:
+                return
+            print(f"zit {a.zone}: the zone moved to {newest} during the run; the next run starts on it")
+        if not passed:
+            print(f"zit {a.zone}: FAIL")
+            sys.exit(GATE)
+        _finish_pass(ports, team, a.zone, tip, merge, fault)
 
 
 def _run(ports: LandingPorts, team: Team, folder: Path, zone: str) -> tuple[bool, str, str | None, str | None]:
@@ -98,7 +102,7 @@ def _land(ports: LandingPorts, team: Team, zone: str, tip: str, merge: str | Non
     if merge:
         print(f"zit {zone}: a set run lands no zone commit", file=sys.stderr)
         return 0
-    return land_zone(ports, team, zone, tip) if tip else 0
+    return land_zone(ports, team, zone, tip, resumed=True) if tip else 0
 
 
 def _folder_lock(

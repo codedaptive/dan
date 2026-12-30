@@ -23,26 +23,42 @@ from dan.ports.team import LandingTeam as Team
 def record_zone_orders(close: ZoneOrderClose, commit: str, held: list[dict]) -> Iterator[Callable[[str, str], None]]:
     """Preflight the whole batch before writing any test results. Hold its locks through readback and close."""
     ports, team, zone = close.ports, close.team, close.zone
+    if not held or not getattr(ports, "promotion_store", None):
+        for rec in held:
+            ports.emit(kept_line(rec["wo"], "no order store configured"), file=ports.stderr())
+        yield partial(_finish, close, commit, [])
+        return
     with ExitStack() as locks:
-        orders = []
-        for wo in sorted(rec["wo"] for rec in held):
+        receipts = _receipts(ports, team, zone, commit)
+        orders, candidates = _preflight(close, locks, held, receipts)
+        tested = []
+        for rec in orders:
+            with close.independent():
+                tested.append((rec, _record_test(ports, rec["wo"], zone, commit, receipts)))
+        if candidates and not tested and close.refusal:
+            raise close.refusal
+        yield partial(_finish, close, commit, tested)
+
+
+def _preflight(close: ZoneOrderClose, locks: ExitStack, held: list[dict], receipts: list[str]) -> tuple[list[dict], int]:
+    ports, orders, candidates = close.ports, [], len(held)
+    for wo in sorted(rec["wo"] for rec in held):
+        with close.independent():
             rec = locks.enter_context(close.locked(wo))
             if "joined" not in rec or "verified_close" in rec:
                 refuse_feature(ports, f"proof-mismatch {wo}: joined record changed", "proof-mismatch")
             state = close.state(wo)
-            if state == "open":
-                orders.append(rec)
-            else:
+            if state != "open":
                 ports.emit(kept_line(wo, f"order {state}, no close started"), file=ports.stderr())
-        receipts = _receipts(ports, team, zone, commit) if orders else []
-        for rec in orders:
+                candidates -= 1
+                continue
             _require_receipts(ports, rec, receipts)
             try:
-                require_fresh_close_history(ports, order=rec["wo"])
+                require_fresh_close_history(ports, order=wo)
             except AttributeError as error:
-                refuse_feature(ports, f"proof-unavailable {rec['wo']}: history: {error}", "proof-unavailable")
-        tested = [(rec, _record_test(ports, rec["wo"], zone, commit, receipts)) for rec in orders]
-        yield partial(_finish, close, commit, tested)
+                refuse_feature(ports, f"proof-unavailable {wo}: history: {error}", "proof-unavailable")
+            orders.append(rec)
+    return orders, candidates
 
 
 def _record_test(ports: LandingPorts, wo: str, zone: str, commit: str, receipts: list[str]) -> str:
@@ -60,30 +76,23 @@ def _finish(close: ZoneOrderClose, commit: str, tested: list[tuple[dict, str]], 
     """Save every eligible order's exact proof before any report, removal or close can interrupt the batch."""
     ports, team = close.ports, close.team
     prepared = []
-    refusal = None
     for rec, test_id in tested:
-        try:
-            with close.guard(rec):
-                state = close.state(rec["wo"])
-                if state != "open":
-                    ports.emit(kept_line(rec["wo"], f"order {state}, no close started"), file=ports.stderr())
-                    continue
-                deferred: list[Callable[[], str]] = []
-                finish_zone_order(ports, team, rec, zone=close.zone, revision=commit, zone_test_id=test_id,
-                                  ref=ref, sha=sha, state=state, remove=partial(remove_request_tree, ports, team, rec),
-                                  defer=deferred.append)
-                if deferred:
-                    prepared.append((rec, deferred[0]))
-                else:
-                    ports.emit(f"held {rec['wo']}: no passing proof pair at {commit}", file=ports.stderr())
-        except SystemExit as error:
-            if getattr(error, "rule", None) not in ("proof-mismatch", "proof-unavailable"):
-                raise
-            refusal = refusal or error
-    if refusal:
-        raise refusal
+        with close.independent(), close.guard(rec):
+            state = close.state(rec["wo"])
+            if state != "open":
+                ports.emit(kept_line(rec["wo"], f"order {state}, no close started"), file=ports.stderr())
+                continue
+            deferred: list[Callable[[], str]] = []
+            finish_zone_order(ports, team, rec, zone=close.zone, revision=commit, zone_test_id=test_id,
+                              ref=ref, sha=sha, state=state, remove=partial(remove_request_tree, ports, team, rec),
+                              defer=deferred.append)
+            if deferred:
+                prepared.append((rec, deferred[0]))
+            else:
+                ports.emit(f"held {rec['wo']}: no passing proof pair at {commit}", file=ports.stderr())
     for rec, run in prepared:
-        close.finish(rec, commit, run)
+        with close.independent():
+            close.finish(rec, commit, run)
 
 
 def _require_receipts(ports: LandingPorts, rec: dict, receipts: list[str]) -> None:

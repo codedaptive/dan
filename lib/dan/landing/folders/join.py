@@ -85,9 +85,10 @@ def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict):
                           else _join_with_pass(ports, team, rec, row, state))
             if result.status == "joined":
                 rec.pop("retake", None)
-                revision = git(ports, rec["tree"], "rev-parse", bookmark).stdout.strip()
-                if revision != state.zone_before or "join_receipt" not in rec:
-                    rec["join_receipt"] = {"revision": revision, "set": seen[2][0] if seen[2] else None}
+                receipt = {"revision": git(ports, rec["tree"], "rev-parse", bookmark).stdout.strip(),
+                           "set": seen[2][0] if seen[2] else None}
+                if receipt != rec.get("join_receipt"):
+                    rec["join_receipt"] = receipt
                     team.save_wo(rec)
                 record_join(ports, team, rec, revisions)
             return result

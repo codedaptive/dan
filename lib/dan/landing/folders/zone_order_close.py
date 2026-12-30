@@ -12,7 +12,6 @@ from dan.landing.folders.finish_zone_order import finish_zone_order
 from dan.landing.folders.holds_more import holds_more
 from dan.landing.folders.kept_line import kept_line
 from dan.landing.folders.kept_on_failure import kept_on_failure
-from dan.landing.folders.read_close_history import read_close_history
 from dan.landing.folders.remove import remove_request_tree
 from dan.landing.folders.request_branch_tip import request_branch_tip
 from dan.landing.moves.locks import file_lock
@@ -24,38 +23,59 @@ from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 
+def _revision(saved: object) -> str | None:
+    value = saved.get("revision") if isinstance(saved, dict) else None
+    return value if isinstance(value, str) and value.strip() else None
+
+
 @dataclass
 class ZoneOrderClose:
     ports: LandingPorts
     team: Team
     zone: str
+    refusal: SystemExit | None = None
 
-    def resume(self) -> bool:
-        handled = False
+    @contextmanager
+    def independent(self) -> Iterator[None]:
+        try:
+            yield
+        except SystemExit as error:
+            if error.code != 3 or getattr(error, "rule", None) not in ("proof-mismatch", "proof-unavailable"):
+                raise
+            self.refusal = self.refusal or error
+
+    @contextmanager
+    def resume(self, *, already: bool = False) -> Iterator[set[str]]:
+        yield set() if already else self._resume_pending()
+        if self.refusal:
+            raise self.refusal
+
+    def _resume_pending(self) -> set[str]:
+        covered = set()
         for _, candidate in open_records(self.ports, self.team):
             if candidate.get("zone") != self.zone or "verified_close" not in candidate:
                 continue
-            with self.locked(candidate["wo"]) as rec:
-                state = self.state(rec["wo"], replay=True)
-                if state == "withdrawn":
-                    continue
+            wo = candidate["wo"]
+            revision = _revision(candidate["verified_close"])
+            with self.independent(), self.locked(wo) as rec:
                 saved = rec.get("verified_close")
-                if not isinstance(saved, dict):
-                    refuse_feature(self.ports, f"proof-unavailable {rec['wo']}: saved disposition", "proof-unavailable")
-                if state == "closed" and saved.get("kind") == "kept":
+                revision = _revision(saved)
+                state = self.state(wo, replay=True)
+                if state == "withdrawn" or (state == "closed" and isinstance(saved, dict) and saved.get("kind") == "kept"):
                     continue
-                handled = True
-                self._resume_order(rec, saved, state)
-        return handled
+                if revision:
+                    self._resume_order(rec, saved, state)
+            if not revision:
+                refuse_feature(self.ports, f"proof-unavailable {wo}: saved revision", "proof-unavailable")
+            covered.add(revision)
+        return covered
 
     def _resume_order(self, rec: dict, saved: dict, state: str) -> None:
         ids = saved.get("ids")
-        revision = saved.get("revision")
-        run = partial(finish_zone_order, self.ports, self.team, rec, zone=self.zone, revision=revision,
-                      zone_test_id=ids[0] if isinstance(ids, list) and ids else None,
-                      ref=saved.get("ref"), sha=saved.get("sha"), state=state,
-                      remove=partial(remove_request_tree, self.ports, self.team, rec))
-        self.finish(rec, revision, run)
+        run = partial(finish_zone_order, self.ports, self.team, rec, zone=self.zone, revision=saved["revision"],
+                      zone_test_id=ids[0] if isinstance(ids, list) and ids else None, state=state,
+                      ref=saved.get("ref"), sha=saved.get("sha"), remove=partial(remove_request_tree, self.ports, self.team, rec))
+        self.finish(rec, saved["revision"], run)
 
     @contextmanager
     def locked(self, wo: str) -> Iterator[dict]:
@@ -70,16 +90,8 @@ class ZoneOrderClose:
             yield rec
 
     def state(self, wo: str, *, replay: bool = False) -> str:
-        store = self.ports.promotion_store
         try:
-            try:
-                state = self.ports.feature_policy.order_state(wo, store=store)
-            except PolicyFault as fault:
-                if not replay or fault.outcome != "unreadable-json":
-                    raise
-                if not read_close_history(self.ports, order=wo, store=store):
-                    raise PolicyFault("missing-history") from fault
-                return "replay"
+            state = self.ports.feature_policy.order_state(wo, store=self.ports.promotion_store)
         except (PolicyFault, AttributeError) as error:
             detail = getattr(error, "detail", "")
             refuse_feature(self.ports, f"proof-unavailable {wo}: order_state: {error} {detail}".rstrip(), "proof-unavailable")
@@ -99,10 +111,9 @@ class ZoneOrderClose:
                 self.ports.emit(f"held {wo}: order not finished: {error} {getattr(error, 'detail', '')}".rstrip(),
                                 file=self.ports.stderr())
 
-    def finish(self, rec: dict, revision: str | None, run: Callable[[], str | None]) -> None:
+    def finish(self, rec: dict, revision: str, run: Callable[[], str | None]) -> None:
         with self.guard(rec):
-            if revision:
-                self.contained_branch(rec, revision)
+            self.contained_branch(rec, revision)
             if not run():
                 self.ports.emit(f"held {rec['wo']}: order not finished at {revision}", file=self.ports.stderr())
                 return
