@@ -840,7 +840,7 @@ it writes, and it starts no new service. It runs from the tree to be published, 
 Every standing seat (orchestrator, designer, coordinators, Kong, Nagatha, the docs seats, Director) starts and resumes
 from the same contract. No new gate and no change to a running session: it applies at the seat's next start, resume or
 compaction. The recovery implementation, including handoff provenance, launch-bound turn evidence and mail holding,
-landed in squash `xwupwuxxqynsznsqzunkwxmuurqsysqy`.
+landed in squash `xwupwuxxqynsznsqzunkwxmuurqsysqy`, except for the `/clear` session-record behavior noted below.
 
 1. **One handoff, keyed by team and seat** (Orc #21914, cold-start-team-key). Handoffs are written and read only at
    `seat/<team>/<seat key>/handoff`. A memory at the old `seat/<product>/<seat key>/handoff` is kept as it is, never
@@ -897,8 +897,9 @@ landed in squash `xwupwuxxqynsznsqzunkwxmuurqsysqy`.
        `CODETEAM_START_ID`. Each SessionStart that supplies a session ID replaces the record. A SessionStart that cannot be recorded writes nothing and leaves the previous record in place (§17.5): no
        session ID, no `CODETEAM_START_ID`, or an unreadable payload. `clear` is included on purpose (Coord-hooks
        #22749). `/clear` starts a new conversation, so its record replaces the old one, and any later evidence is
-       read from the new transcript. A record whose `start_id` does not match is
-       ignored, as above.
+       read from the new transcript. **Not yet built:** the landed Claude session hook accepts only `startup`,
+       `resume` and `compact`; a `clear` event leaves the previous `.session.json` untouched, and the recovery
+       session reader does not accept `clear`. A record whose `start_id` does not match is ignored, as above.
      - *Shared: one pure reader.* `turn_evidence(transcript, *, since) -> TurnEvidence(status:
        completed|aborted|none, turn_started_at, api_error: bool)`. It reports the first turn that started at or after `since`, giving
        its status and its own start time. `turn_completed` is this reader's `status`. `turn_started_at` is the
