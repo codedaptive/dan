@@ -72,6 +72,8 @@ With `<CODETEAM_HOME>/lib` on `sys.path`, import `Walls`, `refused_by` and `gene
 `dan.hooks.zone_guard.ownership.load_walls`. Importing the rules reads no environment or files.
 For a team whose manifest sets `[land] jin = 2`, the zone guard also refuses an Edit, Write, MultiEdit or NotebookEdit under `validation/jin/` (matched case-folded): only ccjin writes receipts there. A Bash run of ccjin is not refused.
 
+For Codex `apply_patch`, the guard extracts file paths from add, update, delete and move-destination headers, including indented headers, and applies the walls to each path. The parser trims surrounding whitespace, skips empty paths and keeps each path once in first-seen order.
+
 The zone guard adds one more exception, which push-up does not take: the team's `team/guard-allow.toml`, read anew on every call (Bob #13922).
 Its tables are `["*"]` (every lane) and `[<lane>]`, each with `write = [...]` and `run = [...]`: absolute or `~` paths
 outside the repository, where a listed folder covers what is under it. An entry inside any worktree of the repository is
