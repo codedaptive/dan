@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
@@ -12,20 +13,78 @@ INTERRUPT = "[Request interrupted by user"
 SYSTEM_NOTICE = "[SYSTEM NOTIFICATION - NOT USER INPUT]"
 
 
-def turn_evidence(transcript: bytes, *, since: datetime) -> TurnEvidence:
-    if since.utcoffset() is None:
-        raise ValueError("since must be timezone-aware")
-    records = (record for record in decoded(transcript.splitlines()) if isinstance(record, dict))
-    for record in records:
-        event = _codex_event(record)
-        codex = event.get("type") == "task_started"
-        if not codex and _claude_event(record) != "start":
-            continue
-        started_at = _at_or_after(record.get("timestamp"), since)
-        if started_at:
-            return TurnEvidence(
-                _codex_outcome(event.get("turn_id"), records) if codex else _claude_outcome(records), started_at)
+@dataclass
+class _Turn:
+    timestamp: object
+    codex: bool
+    turn_id: object
+    opening_text: str | None
+    awaiting_opening: bool
+    status: Literal["completed", "aborted", "none"] = "none"
+
+
+def turn_evidence(
+    transcript: bytes, *, since: datetime | None = None, delivery_id: str | None = None,
+) -> TurnEvidence:
+    turns = _turns(record for record in decoded(transcript.splitlines()) if isinstance(record, dict))
+    if since is not None and delivery_id is None:
+        if since.utcoffset() is None:
+            raise ValueError("since must be timezone-aware")
+        return _first_since(turns, since)
+    if delivery_id is not None and since is None:
+        return _delivered(turns, delivery_id)
+    raise ValueError("exactly one of since and delivery_id is required")
+
+
+def _first_since(turns: Iterator[_Turn], since: datetime) -> TurnEvidence:
+    for turn in turns:
+        started_at = _aware(turn.timestamp)
+        if started_at and started_at >= since:
+            return TurnEvidence(turn.status, started_at)
     return TurnEvidence("none", None)
+
+
+def _delivered(turns: Iterator[_Turn], delivery_id: str) -> TurnEvidence:
+    marker = f"[delivery {delivery_id}]"
+    matches = (turn for turn in turns if turn.opening_text is not None and turn.opening_text.rstrip().endswith(marker))
+    first = next(matches, None)
+    if first is None or next(matches, None) is not None:
+        return TurnEvidence("none", None)
+    return TurnEvidence(first.status, _aware(first.timestamp))
+
+
+def _turns(records: Iterator[dict]) -> Iterator[_Turn]:
+    turn = None
+    for record in records:
+        event, claude = _codex_event(record), _claude_event(record)
+        codex = event.get("type") == "task_started"
+        if codex or claude == "start":
+            if turn:
+                yield turn
+            turn = _Turn(record.get("timestamp"), codex, event.get("turn_id"),
+                         opening_text=None if codex else record_text(record), awaiting_opening=codex)
+        elif turn:
+            _read_opening(turn, record)
+            status = _codex_terminal(turn.turn_id, event) if turn.codex else claude
+            if status:
+                turn.status = status
+                yield turn
+                turn = None
+    if turn:
+        yield turn
+
+
+def _read_opening(turn: _Turn, record: dict) -> None:
+    if not turn.awaiting_opening or record.get("type") != "response_item":
+        return
+    match record.get("payload"):
+        case {"type": "message", "role": "developer"}:
+            return
+        case {"type": "message", "role": "user", "content": list(content)}:
+            turn.opening_text = "".join(
+                part["text"] for part in content
+                if isinstance(part, dict) and part.get("type") == "input_text" and isinstance(part.get("text"), str))
+    turn.awaiting_opening = False
 
 
 def _codex_event(record: dict) -> dict:
@@ -33,15 +92,11 @@ def _codex_event(record: dict) -> dict:
     return payload if record.get("type") == "event_msg" and isinstance(payload, dict) else {}
 
 
-def _codex_outcome(turn_id: object, records: Iterator[dict]) -> Literal["completed", "aborted", "none"]:
-    for record in records:
-        event = _codex_event(record)
-        match event.get("type"):
-            case "task_started":
-                break
-            case "task_complete" | "turn_aborted" as kind if turn_id is None or event.get("turn_id") in (None, turn_id):
-                return "completed" if kind == "task_complete" else "aborted"
-    return "none"
+def _codex_terminal(turn_id: object, event: dict) -> Literal["completed", "aborted"] | None:
+    match event.get("type"):
+        case "task_complete" | "turn_aborted" as kind if turn_id is None or event.get("turn_id") in (None, turn_id):
+            return "completed" if kind == "task_complete" else "aborted"
+    return None
 
 
 def _claude_event(record: TranscriptRecord) -> Literal["start", "completed", "aborted"] | None:
@@ -67,21 +122,11 @@ def _opens_turn(record: TranscriptRecord, text: str) -> bool:
             and not record.get("isMeta") and record.get("isCompactSummary") is not True)
 
 
-def _claude_outcome(records: Iterator[TranscriptRecord]) -> Literal["completed", "aborted", "none"]:
-    for record in records:
-        match _claude_event(record):
-            case "start":
-                break
-            case "completed" | "aborted" as status:
-                return status
-    return "none"
-
-
-def _at_or_after(timestamp: object, since: datetime) -> datetime | None:
+def _aware(timestamp: object) -> datetime | None:
     if not isinstance(timestamp, str):
         return None
     try:
         at = datetime.fromisoformat(timestamp)
     except ValueError:
         return None
-    return at if at.utcoffset() is not None and at >= since else None
+    return at if at.utcoffset() is not None else None
