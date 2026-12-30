@@ -3138,6 +3138,22 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     conflicts is refused, exit 3, with nothing moved, naming the partner: `refused <wo>: partner <zone>/<wo>
     conflicts and <folder> is off its side; nothing moved; resolve with the partner, then join again`. A member
     that is behind its zone and conflicts still gets exit 2.
+
+    For a rewritten producer side (SPEC v5.5 §17 step 5), Land pins the original request base, tip, producer inputs and
+    zone tip in the work order before the Wuji join. It verifies that the moved base contains the expected producer
+    sides and that the request's own tree diff matches its original diff or the portion still outstanding on its zone
+    before recording the new base and boundary. A replay touching the request's own paths is previewed for conflicts
+    and patch equivalence first. A conflict is surfaced to the coordinator; an unproved direct `joined` answer is
+    refused with exit 3, the pin kept and the coordinator named, since the zone may already have moved. A newly made
+    pin is released after a refusal that left the folder and zone unmoved; otherwise it remains for verification on
+    retry. A changed HEAD on the original pinned base is refused for coordinator recovery.
+
+    After verification, Land carries a passing tool-check only when the own patch still matches, the replay's changed
+    paths do not touch the own diff, and Ting can establish that their reach is unaffected in both directions. This
+    includes paths changed between each old and new producer tip and between the old and verified bases. Unreadable
+    reach prevents carry. A carried check permits a rejoin; if that moves the request again, the replay's carried
+    check does not cover the second move and a fresh check is required. An already verified join with unchanged
+    request and zone tips can answer joined without repeating the join.
 - **Test tier environment.** Landing sets `TIER=zit` for ZIT commands and `TIER=rit` for RIT commands, overriding a manifest environment value so test caches can distinguish the tiers.
 - **zit's exits and restore** (`folders/zit.py`, `folders/restore_zone_folder.py`). A live set naming a zone whose commits name no waiting member request is refused with exit 5, naming the set, members, named requests and the join or set step to take. A member of a retired set with no partners runs alone and prints the retired set's name. `codeteam-land <m> zit <zone>`
   runs the zone's tests under the ZIT lock and writes the G4 row from the tests alone. A pass stands for squash
