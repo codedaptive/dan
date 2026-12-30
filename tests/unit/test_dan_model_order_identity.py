@@ -3,6 +3,18 @@ from dataclasses import FrozenInstanceError, replace
 import pytest
 
 
+@pytest.mark.parametrize("group_field", [
+    pytest.param({}, id="group-absent"),
+    pytest.param({"group": None}, id="group-null"),
+])
+def test_from_answer(group_field):
+    from dan.model.order_identity import OrderIdentity
+
+    record = {"id": "parent", "goal": "ship", "done_when": "done", **group_field}
+    assert OrderIdentity.from_answer(record) == OrderIdentity(
+        order="parent", group=None, parent=None, goal="ship", done_when="done", attempt_of=None, dependencies=())
+
+
 @pytest.mark.parametrize("changes,expected", [
     pytest.param({}, (), id="same"),
     pytest.param({"order": "other"}, ("order",), id="order"),

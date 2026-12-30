@@ -4,6 +4,10 @@ _top = {"operation": "cut", "id": "replay-top", "group": "lib", "goal": "ship to
 _child = {"operation": "cut", "id": "replay-child", "parent": "parent-replay-child", "group": "lib",
           "goal": "ship child", "done_when": "child done", "depends_on": ["producer"],
           "at": _at, "actor": "dan"}
+_groupless = {"operation": "cut", "id": "groupless-parent", "group": None, "goal": "ship parent",
+              "done_when": "parent done", "at": _at, "actor": "dan"}
+_groupless_record = {"id": "groupless-parent", "group": None, "parent": None, "goal": "ship parent",
+                     "done_when": "parent done", "attempt_of": None, "dependencies": []}
 
 CUT_REPLAY_CASES = [
     {"name": "replay-top", "cut_replay": True, "policy": {}, "results": [],
@@ -20,4 +24,13 @@ CUT_REPLAY_CASES = [
     {"name": "replay-absent", "cut_replay": True, "policy": {}, "results": [],
      "request": [_top, {"operation": "order", "id": "absent"}],
      "expected": [{"record": {"id": "replay-top", "state": "cut"}}, {"record": None}]},
+    {"name": "groupless-parent", "cut_replay": True, "policy": {}, "results": [],
+     "request": [_groupless, {"operation": "order", "id": "groupless-parent"}],
+     "expected": [{"record": {"id": "groupless-parent", "state": "cut"}}, {"record": _groupless_record}]},
+    {"name": "groupless-parent-repeat", "cut_replay": True, "policy": {}, "results": [], "repeat": True,
+     "request": [_groupless, {"operation": "order", "id": "groupless-parent"}],
+     "expected": [{"record": {"id": "groupless-parent", "state": "cut"}}, {"record": _groupless_record}]},
+    {"name": "groupless-child-refused", "cut_replay": True, "policy": {}, "results": [],
+     "request": [], "expected": [],
+     "invalid_cut": {**_groupless, "id": "groupless-child", "parent": "parent"}},
 ]

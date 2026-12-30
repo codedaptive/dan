@@ -169,19 +169,30 @@ def _assert_argv(captured, verb, order, options, switches=("--json",)):
     assert Counter(zip(argv[::2], argv[1::2], strict=True)) == Counter(options)
 
 
-@pytest.mark.parametrize("parent,dependencies,evidence,attempt_of", [
-    pytest.param("parent", ("producer-a", "producer-b"), ("e1", "e2"), None, id="repeated-flags"),
-    pytest.param(None, (), (), None, id="ordinary-cut"),
-    pytest.param("parent", (), (), "child-01", id="successor"),
+@pytest.mark.parametrize("group,parent,dependencies,evidence,attempt_of,refusal", [
+    pytest.param("lib", "parent", ("producer-a", "producer-b"), ("e1", "e2"), None, None, id="repeated-flags"),
+    pytest.param("lib", None, (), (), None, None, id="ordinary-cut"),
+    pytest.param("lib", "parent", (), (), "child-01", None, id="successor"),
+    pytest.param(None, None, (), (), None, None, id="groupless-parent"),
+    pytest.param(None, "parent", (), (), None, "group-required", id="groupless-child-refused"),
 ])
-def test_cut_argv(parent, dependencies, evidence, attempt_of):
+def test_cut_argv(group, parent, dependencies, evidence, attempt_of, refusal):
     policy, captured = _argv_probe({"ok": True, "record": {"id": "child", "state": "cut"}})
-    assert policy.cut("child", store="/store", group="lib", goal="goal", done_when="done",
-                      at="2026-12-26T09:00:00Z", actor="dan", parent=parent, depends_on=dependencies,
-                      evidence=evidence, **({"attempt_of": attempt_of} if attempt_of else {})) == {
-                          "id": "child", "state": "cut"}
-    options = [("--store", "/store"), ("--group", "lib"), ("--goal", "goal"), ("--done-when", "done"),
+    kwargs = dict(store="/store", group=group, goal="goal", done_when="done",
+                  at="2026-12-26T09:00:00Z", actor="dan", parent=parent, depends_on=dependencies,
+                  evidence=evidence, **({"attempt_of": attempt_of} if attempt_of else {}))
+    if refusal:
+        try:
+            with pytest.raises(PolicyFault) as error:
+                policy.cut("child", **kwargs)
+        finally:
+            assert captured == []
+        assert error.value.outcome == refusal
+        return
+    assert policy.cut("child", **kwargs) == {"id": "child", "state": "cut"}
+    options = [("--store", "/store"), ("--goal", "goal"), ("--done-when", "done"),
                ("--at", "2026-12-26T09:00:00Z"), ("--actor", "dan")]
+    options += [("--group", group)] if group is not None else []
     options += [("--parent", parent)] if parent else []
     options += [("--attempt-of", attempt_of)] if attempt_of else []
     options += [("--depends-on", item) for item in dependencies]

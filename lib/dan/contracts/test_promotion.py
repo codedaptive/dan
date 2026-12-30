@@ -193,12 +193,24 @@ def test_order(promotion_policy, promotion_case, tmp_path):
     from dan.model.order_identity import OrderIdentity
 
     policy, _ = promotion_policy
-    cut, read = promotion_case["request"]
     store = tmp_path / "store"
-    record = policy.cut(cut["id"], store=store, group=cut["group"], goal=cut["goal"],
-                        done_when=cut["done_when"], at=cut["at"], actor=cut["actor"],
-                        parent=cut.get("parent"), depends_on=tuple(cut.get("depends_on", ())))
+    if "invalid_cut" in promotion_case:
+        cut = promotion_case["invalid_cut"]
+        with pytest.raises(PolicyFault) as error:
+            policy.cut(cut["id"], store=store, group=cut["group"], goal=cut["goal"],
+                       done_when=cut["done_when"], at=cut["at"], actor=cut["actor"], parent=cut["parent"])
+        assert error.value.outcome == "group-required"
+        return
+    cut, read = promotion_case["request"]
+    args = dict(store=store, group=cut["group"], goal=cut["goal"], done_when=cut["done_when"],
+                at=cut["at"], actor=cut["actor"], parent=cut.get("parent"),
+                depends_on=tuple(cut.get("depends_on", ())))
+    record = policy.cut(cut["id"], **args)
     assert record["id"] == cut["id"]
+    if promotion_case.get("repeat"):
+        with pytest.raises(PolicyFault) as error:
+            policy.cut(cut["id"], **args)
+        assert error.value.outcome == "record-exists"
     expected = promotion_case["expected"][1]["record"]
     actual = policy.order(read["id"], store=store)
     if expected is None:
