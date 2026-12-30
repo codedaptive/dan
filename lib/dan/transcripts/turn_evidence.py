@@ -6,7 +6,7 @@ from typing import Literal
 from dan.model.records import TranscriptRecord
 from dan.model.turn_evidence import TurnEvidence
 from dan.transcripts.record_text import blocks, blocks_text, record_text
-from dan.transcripts.state import LOCAL_COMMAND, turn_end
+from dan.transcripts.state import is_local_command_text, turn_end
 from dan.transcripts.tail import decoded
 
 INTERRUPT = "[Request interrupted by user"
@@ -92,7 +92,7 @@ def _advance(turn: _Turn, record: dict, event: dict, claude: str | None) -> bool
 def _read_api_error(turn: _Turn, record: dict) -> None:
     match record:
         case {"type": "user"}:
-            turn.after_command = _command_envelope(record_text(record))
+            turn.after_command = is_local_command_text(record_text(record))
         case {"type": "system", "subtype": "local_command"}:
             turn.after_command = True
         case {"type": "assistant", "isApiErrorMessage": True}:
@@ -101,10 +101,6 @@ def _read_api_error(turn: _Turn, record: dict) -> None:
             return
         case {"type": "assistant"}:
             turn.api_error = turn.after_command = False
-
-
-def _command_envelope(text: str) -> bool:
-    return text.lstrip().startswith(LOCAL_COMMAND)
 
 
 def _read_opening(turn: _Turn, record: dict) -> None:
@@ -139,7 +135,7 @@ def _prompt_text(record: TranscriptRecord) -> str:
 
 def _synthetic(text: str) -> bool:
     text = text.lstrip()
-    return (_command_envelope(text)
+    return (is_local_command_text(text)
             or text.rstrip() == SYSTEM_NOTICE
             or text.removeprefix(SYSTEM_NOTICE).lstrip().startswith("<task-notification>"))
 

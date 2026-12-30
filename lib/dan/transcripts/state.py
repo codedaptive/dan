@@ -5,10 +5,14 @@ from dan.model.records import TranscriptRecord
 LOCAL_COMMAND = ("<command-name>", "<local-command-stdout>", "<local-command-stderr>", "<local-command-caveat>")
 
 
+def is_local_command_text(text: str) -> bool:
+    return text.lstrip().startswith(LOCAL_COMMAND)
+
+
 def _local_command(r: TranscriptRecord):
     c = (r.get("message") or {}).get("content")
     text = c if isinstance(c, str) else ""
-    return text.lstrip().startswith(LOCAL_COMMAND)
+    return is_local_command_text(text)
 
 
 def turn_end(r: TranscriptRecord) -> bool:
