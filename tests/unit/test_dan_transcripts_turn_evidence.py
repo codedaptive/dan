@@ -137,6 +137,35 @@ def test_turn_evidence_delivery(transcript, selectors, status, started_at):
         pytest.param(CLAUDE_START + b'{"type":"assistant","message":{"role":"assistant","content":"done"}}\n' + CLAUDE_END, False, id="recovery-command-args-api-plain-claude-normal-end"),
         pytest.param(CLAUDE_START + CLAUDE_ERROR + b'{"type":"assistant","message":{"role":"assistant","content":"recovered"}}\n' + CLAUDE_END, False, id="recovery-command-args-api-plain-claude-error-then-normal"),
         pytest.param(CODEX_START + CODEX_ERROR, False, id="recovery-command-args-api-codex"),
+        pytest.param(
+            CLAUDE_START
+            + CLAUDE_ERROR.replace(b'"role":"assistant"', b'"role":"assistant","model":"<synthetic>"')
+            + b'{"timestamp":"2026-01-01T10:00:02Z","type":"user","message":{"role":"user","content":"<command-name>/clear</command-name>"}}\n'
+            + b'{"timestamp":"2026-01-01T10:00:02Z","type":"assistant","message":{"role":"assistant","model":"<synthetic>","content":"local command output"}}\n'
+            + CLAUDE_LATER_END,
+            True, id="api-error-scope-local-synthetic-after-error",
+        ),
+        pytest.param(
+            CLAUDE_START
+            + b'{"timestamp":"2026-01-01T10:00:02Z","type":"user","message":{"role":"user","content":"<command-name>/clear</command-name>"}}\n'
+            + b'{"timestamp":"2026-01-01T10:00:02Z","type":"assistant","message":{"role":"assistant","model":"<synthetic>","content":"local command output"}}\n'
+            + CLAUDE_LATER_END,
+            False, id="api-error-scope-local-synthetic-without-error",
+        ),
+        pytest.param(
+            CLAUDE_START
+            + CLAUDE_ERROR.replace(b'"role":"assistant"', b'"role":"assistant","model":"<synthetic>"')
+            + b'{"timestamp":"2026-01-01T10:00:02Z","type":"assistant","message":{"role":"assistant","model":"claude-sonnet-4-5","content":"recovered"}}\n'
+            + CLAUDE_LATER_END,
+            False, id="api-error-scope-model-retry-before-completion",
+        ),
+        pytest.param(
+            CLAUDE_START
+            + CLAUDE_ERROR.replace(b'"role":"assistant"', b'"role":"assistant","model":"<synthetic>"')
+            + CLAUDE_END
+            + b'{"timestamp":"2026-01-01T10:00:02Z","type":"assistant","message":{"role":"assistant","model":"claude-sonnet-4-5","content":"later reply"}}\n',
+            True, id="api-error-scope-model-reply-after-completion",
+        ),
     ],
 )
 def test_turn_evidence_recovery_api_error(transcript, api_error):
