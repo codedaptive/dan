@@ -31,7 +31,7 @@ def test_wo_cut_and_join(tmp_path, monkeypatch, request, case):
     if not binary.is_absolute():
         pytest.fail("CCWKO_FEATURE_BINARY must be an absolute path")
     if not binary.is_file():
-        pytest.skip("CCWKO_FEATURE_BINARY does not name an available file")
+        pytest.fail("CCWKO_FEATURE_BINARY does not name an available file")
 
     from dan.adapters.ccwko import Ccwko
     from dan.landing.shared.commands import now
