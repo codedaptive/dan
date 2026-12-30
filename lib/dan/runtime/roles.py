@@ -12,6 +12,7 @@ from dan.runtime.assistant_template import assistant_template
 from dan.runtime.codex_helper_text import codex_helper_text
 from dan.runtime.policy import approval_mode, review_mode
 from dan.runtime.roles_landing import designer_landing, land_template
+from dan.runtime.write_role import write_role
 
 from .resources import Resources
 
@@ -172,6 +173,7 @@ class Roles(Resources):
         tpls = {n: self._lane_template(t, n, r) for n, r in lanes.items()}
         outd = t.home / "roles"
         self.ports.files.ensure_folder(outd)
+
         common = self.common_values(t)
         rows = "\n".join(
             f"| `{n}` | {r['role']} | `{r['path']}` | {r['job'] or '-'} | `{t.lane_channel(n)}` |"
@@ -220,13 +222,15 @@ class Roles(Resources):
                 "the feature and its lanes.\n",
                 "",
             )
-        self.ports.files.write_text(outd / "orc.md", orc + codex_helper_text(t.m, "orc"))
+        write_role(self.ports.files, outd, "orc", orc + codex_helper_text(t.m, "orc"))
         for n, a in t.assistants.items():
             tpl = assistant_template(self.ports, self.ROLES_DIR, t, n, a)
             tier = t.tier_of(n)
             extra = designer_landing(self, t) if landing(t) and a.get("role") == "designer" else ""
-            self.ports.files.write_text(
-                outd / f"{n}.md",
+            write_role(
+                self.ports.files,
+                outd,
+                n,
                 self.render(
                     self.ports.files.read_text(tpl),
                     {
@@ -274,8 +278,10 @@ class Roles(Resources):
                 ) + walls_owns(r["owns"], t.manifest)
             if pinned:
                 walls = f"Read-only checkout of `{self.lane_repo(t, r)}` at `{r['ref']}`"
-            self.ports.files.write_text(
-                outd / f"{n}.md",
+            write_role(
+                self.ports.files,
+                outd,
+                n,
                 self.render(
                     self.ports.files.read_text(tpls[n]),
                     {

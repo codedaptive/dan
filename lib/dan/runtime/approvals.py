@@ -4,6 +4,7 @@ from dan.manifest.reader import runs_ccjin
 from dan.manifest.seats import seat_name
 from dan.runtime.jin_role_values import jin_role_values
 from dan.runtime.policy import approval_mode, review_mode
+from dan.runtime.role_text import ADVISORY_FILING, ZONE_ADVISORY
 
 from .resources import Resources
 
@@ -65,8 +66,8 @@ class Approvals(Resources):
     def approval_role_values(self, t) -> dict[str, str]:
         """Role text for the lander, zone coordinator and security reviewer naming who approves a squash. When the
         landing tool approves, this also replaces _review_values' `zone_kong_review` (land_role_values merges these after
-        _review_values), since no seat reviews and every finding is fixed forward. Values are filled here, never with a
-        placeholder: render() fills keys in order and these come after `land` and `orc`."""
+        _review_values), since no seat reviews and every finding is filed after publish. Values are filled here, never
+        with a placeholder: render() fills keys in order and these come after `land` and `orc`."""
         lander = seat_name(t.m, "lander")
         if approval_mode(t) != "scripted":
             reviewer = seat_name(t.m, "reviewer")
@@ -112,10 +113,11 @@ class Approvals(Resources):
                 f"file counts as clean: {lander} resolves it at landing. Not approved, the tool tells you the conflicted "
                 "files or the unproven checks: each is a request for a lead, and when they are fixed you squash again "
                 "(step 5). Nothing else sends a squash back before it lands. "
-                "After publish the tool's checks and reviews file all findings fix-forward (SPEC v5.5 §21.3). "
-                "Each finding reaches you as a FIX-FORWARD request (below). "
-                "A comment or doc finding you run as a comment-only request (step 1); a misfiled test is "
-                "moved by an ordinary request for a lead, since a move is not comment-only."
+                "After publish the tool's checks and reviews file all findings (SPEC v5.5 §21.3). "
+                f"{ZONE_ADVISORY} The fix-forward label in the NOTE is not a work request. "
+                "Once the orchestrator dispatches an authorized one, a comment or doc finding you run as a "
+                "comment-only request (step 1); a misfiled test is moved by an ordinary request for a lead, since a "
+                "move is not comment-only."
             ),
         }
 
@@ -159,7 +161,7 @@ class Approvals(Resources):
             f"{', unless your other findings hold it.' if send_back else '.'} Raise it to {t.orc_name()} at once: one "
             "NOTE with its severity, `file:line` and owning zone. Once the squash is published to the base branch, "
             f"record it: `{L} finding <change> --zone <zone> --where <file:line> --severity <1-3> --kind security "
-            '--what "<text>"`. Filing it opens the FIX-FORWARD request in the owning zone. The step that makes code '
+            f'--what "<text>"`. Recording a finding with `{L} finding` {ADVISORY_FILING} The step that makes code '
             "public is the only security gate (rule 12): "
             "on a team with `main` and `candidate` it is the Backporter's publish of `candidate` to `main`, "
             "which refuses, moving nothing, while any security finding is open on a change in `main..candidate`, "
@@ -180,7 +182,7 @@ class Approvals(Resources):
                     "6). Doc, comment and misfiled-test findings that you fix in the same review never send work back and "
                     "are never held for a later re-review. A small-files breach in new or changed code is never sent back "
                     "and holds nothing, also in a review that sends code findings back: you never edit code yourself, so "
-                    "once the squash is published, record it as a fix-forward to the owning zone with "
+                    "once the squash is published, record it against the owning zone with "
                     f"`{L} finding <change> --zone <zone> --where <file> --severity <1-3> --kind convention --what "
                     '"small-files rule <n>: <what>"`.' + security
                 ),
@@ -206,8 +208,8 @@ class Approvals(Resources):
         return {
             **short,
             "kong_interface_flaw": (
-                "An interface flaw against the spec is filed as a boundary finding, severity 1, and you warn each calling "
-                "zone not to build on that interface until it is fixed; the squash still lands."
+                "An interface flaw against the spec is filed as a boundary finding, severity 1, for the designer to "
+                "decide; the squash still lands."
             ),
             "kong_code_findings": (
                 "Code findings, other than security, never send the squash back: you never send code back. Approve the "
@@ -218,16 +220,13 @@ class Approvals(Resources):
                 "branch, file only your own code findings with "
                 f'{finding} <1-3> --kind <kind> --what "<text>"`, one call per finding. '
                 f"{_PUBLISH_FILES_LINES} "
-                "You file none of those by hand. Each finding opens a FIX-FORWARD request in the owning zone, "
-                "and the zone's next squash carries the fix up "
+                "You file none of those by hand. Each finding is an advisory the designer decides; only one the "
+                "designer authorizes is scheduled, and the squash that fixes it names it "
                 f"(`{L} squash <zone> --fixes <id>`). An interface flaw against the spec is filed as kind boundary, "
-                "severity 1 (`--kind boundary --severity 1`). In the same review, warn each zone that calls that interface "
-                "(find them with the team's code index or grep): one NOTE on its lane channel to its coordinator, "
-                f"`{t.cmd('say')} <zone> {t.guard or t.orc_name()} NOTE <coordinator> "
-                '"<interface>: build nothing new on it until its fix-forward is published"`. The squash still lands. Doc, '
+                "severity 1 (`--kind boundary --severity 1`). The squash still lands. Doc, "
                 "comment and misfiled-test findings you still fix yourself in the same review (step 6). A small-files "
                 "breach in new or changed code holds nothing: you never edit code yourself, so once the squash is "
-                f"published, record it as a fix-forward to the owning zone with `{L} finding <change> --zone <zone> "
+                f"published, record it against the owning zone with `{L} finding <change> --zone <zone> "
                 '--where <file> --severity <1-3> --kind convention --what "small-files rule <n>: <what>"`.' + security
             ),
             "kong_fix_fails": "file it once the squash is published (step 5).",
@@ -239,11 +238,7 @@ class Approvals(Resources):
             "zone_kong_review": (
                 f"{reviewer} reviews the squash by its change ID and sends nothing back: he approves it, and only a merge "
                 "conflict or failing landing tests stop a squash. "
-                f"After publish {reviewer} files his own code findings. Each finding reaches you as a FIX-FORWARD request "
-                "(below). Queue each fix-forward request as your zone's next work order, "
-                f"ahead of feature work, a boundary finding (an interface flaw against the spec, severity 1) first. {reviewer} "
-                "warns each zone that calls an interface with a boundary finding: when you are warned, start no new work "
-                "on that interface until its fix-forward is published."
+                f"After publish {reviewer} files his own code findings. {ZONE_ADVISORY}"
             ),
         }
 

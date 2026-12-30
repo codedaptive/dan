@@ -111,3 +111,32 @@ def test_director_template_required(runtime_session, seat_role_team, shared_file
     refusal = f"assistant 'Director-Q': no role template {runtime_session.ROLES_DIR / 'assistants' / 'director.md'}"
     with pytest.raises(SystemExit, match=f"^{re.escape(refusal)}$"):
         runtime_session.render_roles(seat_role_team, {"lanes": {}})
+
+
+@pytest.mark.parametrize("seat, with_designer, actions", [
+    pytest.param("orc", True, ("list",), id="orc-delegates-with-designer"),
+    pytest.param("orc", False, ("list", "answered", "withdraw"), id="orc-authorized-without-designer"),
+    pytest.param("Designer-Q", True, ("list", "answered", "withdraw"), id="designer-authorized"),
+    pytest.param("Director-Q", True, ("list", "answered", "withdraw"), id="director-authorized"),
+])
+def test_render_question_commands(runtime_session, seat_role_team, shared_files, tmp_path, seat, with_designer, actions):
+    root = Path(__file__).resolve().parents[3] / "roles"
+    for name in ("orchestrator.md", "docs.md", "assistants/designer.md", "assistants/director.md"):
+        target = runtime_session.ROLES_DIR / name
+        shared_files.ensure_folder(target.parent)
+        shared_files.write_text(target, (root / name).read_text())
+    seat_role_team.assistants = {"Docs": {"agent": "docs"},
+                                 "Director-Q": {"agent": "director", "home": str(tmp_path / "director")}}
+    if with_designer:
+        seat_role_team.assistants["Designer-Q"] = {"role": "designer"}
+        seat_role_team.designers = lambda: ["Designer-Q"]
+    runtime_session.render_roles(seat_role_team, {"lanes": {}})
+    rendered = shared_files.read_text(seat_role_team.home / "roles" / f"{seat}.md")
+    prefix = f"{runtime_session.TOOL_DIR / 'bin' / 'codeteam-question'} {seat_role_team.manifest}"
+    commands = re.findall(r"`([^`]+)`", rendered)
+    found = {
+        match.group(1)
+        for command in commands
+        if (match := re.match(rf"^{re.escape(prefix)} (list|answered|withdraw)(?:\s|$)", command))
+    }
+    assert found == set(actions)
