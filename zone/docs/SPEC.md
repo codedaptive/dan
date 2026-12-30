@@ -448,6 +448,12 @@ This is the one `heads_remote` reader that SPEC v5.5 §25 step 3 and §5 step 6 
     repository folder, and any Git error (`save_push_state.py`; ADR 0291). A team still opens in each case; it opens with save-push off.
 - `lock_wait_deadline(team)` reads `[land] lock_wait_deadline_s`, defaulting to 1800 seconds. It accepts numbers below the clock's `DURATION_BOUND` (9223372036.854776 seconds), including zero, negative numbers and negative infinity. It raises `ManifestError` for a non-number, NaN, positive infinity, a value at or above the bound, or a `[land]` value that is not a table.
 
+### Standing-seat recovery and handoff paths
+
+`dan.paths.handoff_path.handoff_path(ledger, *, read_exists=None)` returns `<ledger>/reports/handoff.md` for writes and by default. For a read with an existence callback, it prefers that canonical path, falls back to `<ledger>/handoff.md` only when the canonical file is absent, and returns the canonical path when neither exists. The legacy file is not moved or deleted. The zone start hook uses the same selection and names a handoff only when one exists.
+
+A fresh standing-seat launch carries recovery instructions before the seat acts on mail: read its role, mission or milestone and any handoff, then its MOOT history. If recall is incomplete, unavailable or fails, it may use an authorized previous local transcript only after verifying that both team and seat match; without prior local work it continues from the role, mission and current records. It reconciles newer instructions and actual repository, landing, folder and agent state, reports differences in its first message, preserves holds until lifted and reads the result of a completed action rather than repeating it. Fresh Codex launches put the recovery instructions in their profile; fresh native launches and Claude launches include them in their startup material. A resumed session retains its existing resume path. Compaction recovery directs the seat to recover before acting on mail; a queued resume renders the recovery order before commands or mail and identifies the old recovery command for reference rather than asking the seat to repeat it. This introduces no new gate (SPEC v5.5 §34).
+
 ### Transcript lines and mail paths
 
 - Transcript `tail_lines` and string `parse_lines` split on CRLF, lone CR or LF. Unicode line separator, paragraph separator, next-line, vertical tab and form feed do not split a record. The bytes path of `parse_lines` uses byte line splitting.
