@@ -327,6 +327,7 @@ def test_set_refresh_and_restore_hold_one_lock(monkeypatch, result, jin, capsys,
     ("pass", None, True), ("fail", 3, False), ("refused", 5, True),
     ("moved", None, True), ("jin-moved", None, True), ("carried", None, True), ("set", None, False),
     pytest.param("saved-close-retry", None, True, id="saved-close-retry"),
+    pytest.param("covered-run-fails", 3, True, id="covered-run-fails"),
     pytest.param("saved-close-unreadable-authority", 3, True, id="saved-close-unreadable-authority"),
     pytest.param("lifecycle-interrupted", None, True, id="lifecycle-interrupted"),
     pytest.param("multi-lifecycle-interrupted", None, True, id="multi-lifecycle-interrupted"),
@@ -383,7 +384,7 @@ def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, ca
         return 0, Result(0)
 
     ports.proc.programs["git"] = git_command
-    if case in ("saved-close-retry", "saved-close-unreadable-authority", "lifecycle-interrupted",
+    if case in ("saved-close-retry", "covered-run-fails", "saved-close-unreadable-authority", "lifecycle-interrupted",
                 "multi-lifecycle-interrupted", "same-tip-unprepared-sibling", "removal-interrupted"):
         team.m["land"]["jin"] = 2
         team.m["env"] = {"TMPDIR": str(tmp_path)}
@@ -400,7 +401,7 @@ def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, ca
                                                                    results=tuple(stored[order])),
         )
         close = Mock(side_effect=PolicyFault("close interrupted") if case in (
-            "saved-close-retry", "saved-close-unreadable-authority") else None)
+            "saved-close-retry", "covered-run-fails", "saved-close-unreadable-authority") else None)
         lifecycle = {order: [] for order in orders}
 
         def join_report(order, *, store, revision, set):
@@ -457,7 +458,8 @@ def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, ca
             except SystemExit:
                 pass
         saved = {order: team.wo(order)["verified_close"] for order in orders}
-        assert saved["one"]["kind"] == {"saved-close-retry": "removed", "saved-close-unreadable-authority": "removed",
+        assert saved["one"]["kind"] == {"saved-close-retry": "removed", "covered-run-fails": "removed",
+                                        "saved-close-unreadable-authority": "removed",
                                         "lifecycle-interrupted": "reporting", "multi-lifecycle-interrupted": "reporting",
                                         "same-tip-unprepared-sibling": "reporting", "removal-interrupted": "removing"}[case]
         for order in orders:
@@ -478,6 +480,19 @@ def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, ca
         report_counts = (report_join.call_count, report_test.call_count, report_verified.call_count)
         if case == "saved-close-unreadable-authority":
             ports.feature_policy.order_state = Mock(side_effect=PolicyFault("unreadable-json"))
+        if case == "covered-run-fails":
+            verified_commit = git.verified_commit
+            peeks = []
+
+            def peek(repo, revision):
+                if revision != "refs/heads/zone/app":
+                    return verified_commit(repo, revision)
+                peeks.append(moved if not peeks else tip)
+                return peeks[-1]
+
+            git.verified_commit = peek
+            prove.return_value = {"exit": 1, "tests": []}
+            capsys.readouterr()
         actual = None
         try:
             zit.cmd_zit(ports, team, args)
@@ -485,7 +500,19 @@ def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, ca
             actual = exc.code
             if case in ("removal-interrupted", "same-tip-unprepared-sibling"):
                 assert exc.rule == "proof-unavailable"
+            if case == "covered-run-fails":
+                assert getattr(exc, "rule", None) != "proof-unavailable"
         assert actual == exit_code
+        if case == "covered-run-fails":
+            assert peeks[:3] == [moved, tip, tip]
+            assert prove.call_count == 2
+            assert push.call_count == 1
+            assert ports.history.remove_folder.call_count == 1
+            assert record.call_count == record_count
+            close.assert_called_once()
+            assert close.call_args.kwargs["evidence"] == tuple(saved["one"]["ids"])
+            assert "zit app: FAIL" in capsys.readouterr().out
+            return
         if case == "same-tip-unprepared-sibling":
             assert (prove.call_count, push.call_count, ports.history.remove_folder.call_count) == (1, 1, 1)
             assert ports.history.remove_folder.call_args.args[1] == "one"
