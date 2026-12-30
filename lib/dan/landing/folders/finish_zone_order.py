@@ -4,7 +4,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from dan.landing.features.refuse_feature import refuse_feature
-from dan.landing.folders.close_verified_order import close_verified_order
+from dan.landing.folders.close_verified_order import close_verified_order, proof_gaps
 from dan.landing.folders.finish_closed_zone_order import (finish_closed_zone_order, path_present, removal_error,
                                                           save_close)
 from dan.landing.folders.read_close_history import read_close_history
@@ -93,16 +93,19 @@ def _disposition_lost(ports: LandingPorts, tree: Path, saved: dict | None, state
 
 
 def _saved_gaps(ports: LandingPorts, order: str, saved: dict) -> list[str]:
-    """What the saved proof lacks: a field, the order store, or a stored result it points to."""
-    missing = [f"saved {name}" for name in ("revision", "ref", "sha") if not saved.get(name)]
-    ids = saved.get("ids")
+    """Everything the saved proof, the order store and the stored results it points to lack."""
+    missing = [] if saved.get("revision") else ["saved revision"]
+    ids, store = saved.get("ids"), ports.promotion_store
     if not (isinstance(ids, list) and len(ids) == 2 and all(isinstance(item, str) and item for item in ids)):
-        missing, ids = [*missing, "saved ids"], []
-    if ports.promotion_store is None:
+        missing, ids = [*missing, "saved ids"], [None, None]
+    results = () if store is None else ports.promotion.stored_results(order, store=store).results
+    readback = {"ref": saved.get("ref"), "sha": saved.get("sha")}
+    missing += proof_gaps(results, tuple(ids), saved.get("revision"), readback)[0]
+    if store is None:
         return [*missing, "order store"]
-    found = {result.id for result in ports.promotion.stored_results(order, store=ports.promotion_store).results}
+    found = {result.id for result in results}
     return missing + [f"{name} result {item}" for name, item in zip(("zone-test", "push-verified"), ids)
-                      if item not in found]
+                      if item and item not in found]
 
 
 def _refuse_unavailable(ports: LandingPorts, order: str, missing: list[str]) -> None:

@@ -52,7 +52,7 @@ def close_verified_order(ports: LandingPorts, *, order: str, zone: str, revision
 def _fresh_pair(ports: LandingPorts, order: str, zone: str, revision: str, zone_test_id: str | None,
                 readback: dict, facts: dict) -> tuple[tuple[str, str], Callable[[], None]] | None:
     before = ports.promotion.stored_results(order, store=ports.promotion_store)
-    missing, conflicts = _gaps(before, (zone_test_id, None), revision, readback)
+    missing, conflicts = proof_gaps(before.results, (zone_test_id, None), revision, readback)
     if not zone_test_id:
         missing.append("zone-test id")
     report = _plan(ports, order, facts, missing, conflicts)
@@ -65,7 +65,7 @@ def _fresh_pair(ports: LandingPorts, order: str, zone: str, revision: str, zone_
                                         evidence=evidence, supersedes=previous)
     pair = (zone_test_id, push_id)
     stored = ports.promotion.stored_results(order, store=ports.promotion_store)
-    missing, conflicts = _gaps(stored, pair, revision, readback)
+    missing, conflicts = proof_gaps(stored.results, pair, revision, readback)
     if missing:
         refuse_feature(ports, f"{order}: proof-unavailable: {', '.join(missing)}", "proof-unavailable")
     if conflicts:
@@ -77,7 +77,7 @@ def _saved_pair(ports: LandingPorts, order: str, zone: str, revision: str, zone_
                 readback: dict, facts: dict, pair: tuple[str, str]
                 ) -> tuple[tuple[str, str], Callable[[], None]] | None:
     stored = ports.promotion.stored_results(order, store=ports.promotion_store)
-    report = _plan(ports, order, facts, *_gaps(stored, pair, revision, readback))
+    report = _plan(ports, order, facts, *proof_gaps(stored.results, pair, revision, readback))
     if not zone_test_id or pair[0] != zone_test_id:
         return None
     return (pair, report) if saved_pair_proven(stored, pair, zone, revision, readback) else None
@@ -87,7 +87,7 @@ def saved_pair_proven(stored, pair: tuple[str, str], zone: str, revision: str, r
     """Whether the saved pair is zone's current passing zone-test and push-verified pair at revision, with its receipt
     and exactly the saved ref and SHA."""
     previous = next((result.supersedes for result in stored.results if result.id == pair[1]), None)
-    return (_gaps(stored, pair, revision, readback) == ([], [])
+    return (proof_gaps(stored.results, pair, revision, readback) == ([], [])
             and _proven(stored, pair, zone, revision, _evidence(readback, pair[0]), previous))
 
 
@@ -102,16 +102,16 @@ def _refuse_conflicts(ports: LandingPorts, order: str, conflicts: list[str]) -> 
     refuse_feature(ports, f"{order}: proof-mismatch: {'; '.join(conflicts)}", "proof-mismatch")
 
 
-def _gaps(stored, pair: tuple, revision: str, readback: dict) -> tuple[list[str], list[str]]:
+def proof_gaps(results, pair: tuple, revision: str, readback: dict) -> tuple[list[str], list[str]]:
     """What the saved readback, the zone-test receipt and the stored push evidence lack, and where they disagree."""
     tested_id, push_id = pair
     missing = [f"saved {name}" for name, value in readback.items() if not value]
-    if any(result.id == tested_id and not (result.evidence and all(result.evidence)) for result in stored.results):
+    if any(result.id == tested_id and not (result.evidence and all(result.evidence)) for result in results):
         missing.append("zone-test receipt")
     sha, conflicts = readback["sha"], []
     if sha and revision and sha != revision:
         conflicts.append(f"sha: saved {sha}, revision {revision}")
-    for push in [result for result in stored.results if result.id == push_id][:1]:
+    for push in [result for result in results if result.id == push_id][:1]:
         recorded = dict(item.split("=", 1) for item in push.evidence if "=" in item)
         for name, value in readback.items():
             if not recorded.get(name):
