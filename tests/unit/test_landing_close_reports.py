@@ -19,6 +19,9 @@ from dan.model.policy_fault import PolicyFault
         pytest.param("unknown-remote", (), (), id="history-remote-unknown"),
         pytest.param("repeated-equal", ("zone-test-pass", "push-verified"), (), id="identical-repeat"),
         pytest.param("no-set", ("join", "zone-test-pass", "push-verified"), (), id="saved-no-set"),
+        pytest.param("present-join-no-set", ("zone-test-pass", "push-verified"), (), id="present-join-no-saved-set"),
+        pytest.param("missing-join-no-set", (), ("join",), id="missing-join-no-saved-set"),
+        pytest.param("out-of-order", (), (), id="test-before-join"),
         pytest.param("mismatch", (), (), id="late-history-mismatch"),
         pytest.param("repeated-conflict", (), (), id="conflicting-repeat"),
         pytest.param("gap", (), (), id="history-gap"),
@@ -66,6 +69,12 @@ def test_plan_close_reports(landing_case, capsys, case, expected_calls, missing_
         history = (join, SimpleNamespace(kind="join", revision="rev-a", set="set-a"))
     if case == "no-set":
         facts["join"]["set"] = None
+    if case in ("present-join-no-set", "missing-join-no-set"):
+        del facts["join"]["set"]
+    if case == "present-join-no-set":
+        history = (join,)
+    if case == "out-of-order":
+        history = (tested, join)
     if case == "mismatch":
         history = (join, tested, SimpleNamespace(kind="push-verified", pushed="rev-a", remote="rev-other"))
     if case == "repeated-conflict":
@@ -92,7 +101,7 @@ def test_plan_close_reports(landing_case, capsys, case, expected_calls, missing_
     if case == "malformed-push":
         policy.lifecycle_facts.return_value = (join, tested, SimpleNamespace(kind="push-verified", remote="rev-a"))
 
-    if missing_items or case in ("mismatch", "repeated-conflict", "gap"):
+    if missing_items or case in ("mismatch", "repeated-conflict", "gap", "out-of-order"):
         with pytest.raises(SystemExit) as refusal:
             plan_close_reports(ports, order="order-a", store=store, facts=facts, missing=missing)
         assert refusal.value.code == 3
@@ -104,8 +113,10 @@ def test_plan_close_reports(landing_case, capsys, case, expected_calls, missing_
             assert all(item in diagnostic for item in missing_items)
         else:
             assert getattr(refusal.value, "rule", None) == "proof-mismatch" or "mismatch" in diagnostic
-            if case == "gap":
+            if case in ("gap", "out-of-order"):
                 assert "zone-test-pass" in diagnostic
+                if case == "out-of-order":
+                    assert "join" in diagnostic
             else:
                 assert "rev-a" in diagnostic and "rev-other" in diagnostic
         policy.report_join.assert_not_called()
@@ -127,7 +138,7 @@ def test_plan_close_reports(landing_case, capsys, case, expected_calls, missing_
     assert policy.mock_calls == [call.lifecycle_facts("order-a", store=store)]
     report()
     calls = {
-        "join": call.report_join("order-a", store=store, revision="rev-a", set=facts["join"]["set"]),
+        "join": call.report_join("order-a", store=store, revision="rev-a", set=facts["join"].get("set")),
         "zone-test-pass": call.report_zone_test("order-a", store=store, revision="rev-a"),
         "push-verified": call.report_push_verified("order-a", store=store, pushed="rev-a", remote="rev-a"),
     }
