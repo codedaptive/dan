@@ -76,6 +76,12 @@ CLAUDE_ABORT_LATER = b'{"timestamp":"2026-01-01T10:00:03Z","type":"user","messag
 CLAUDE_NON_TRAILING = b'{"timestamp":"2026-01-01T10:00:00Z","type":"user","message":{"role":"user","content":"work [delivery target] more text"}}\n'
 CODEX_DELIVERY = b'{"timestamp":"2026-01-01T10:00:03Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"work [delivery target]"}]}}\n'
 CODEX_DELIVERY_END = b'{"timestamp":"2026-01-01T10:00:04Z","type":"event_msg","payload":{"type":"task_complete"}}\n'
+RECOVERY_START = b'{"type":"user","isMeta":false,"timestamp":"2026-12-30T03:02:10.876Z","message":{"role":"user","content":"<command-message>seat-resume</command-message>\\n<command-name>/seat-resume</command-name>\\n<command-args>writer [delivery proof-1229-2102]</command-args>"}}\n'
+RECOVERY_META = b'{"type":"user","isMeta":true,"timestamp":"2026-12-30T03:02:10.876Z","message":{"role":"user","content":[{"type":"text","text":"writer [delivery proof-1229-2102]"}]}}\n'
+RECOVERY_AT = datetime(2026, 12, 30, 3, 2, 10, 876000, tzinfo=timezone.utc)
+RECOVERY_SELECT = {"delivery_id": "proof-1229-2102"}
+RECOVERY_END = b'{"timestamp":"2026-12-30T03:02:11.876Z","type":"system","subtype":"turn_duration"}\n'
+RECOVERY_ABORT = b'{"timestamp":"2026-12-30T03:02:11.876Z","type":"user","message":{"role":"user","content":"[Request interrupted by user]"}}\n'
 
 
 @pytest.mark.parametrize(
@@ -90,6 +96,15 @@ CODEX_DELIVERY_END = b'{"timestamp":"2026-01-01T10:00:04Z","type":"event_msg","p
         pytest.param(CLAUDE_OLD + CLAUDE_END + CLAUDE_DELIVERY_LATER + CLAUDE_ABORT_LATER, {"delivery_id": "target"}, "aborted", LATER, id="matched-turn-aborted"),
         pytest.param(b"", {"since": SINCE, "delivery_id": "target"}, ValueError, None, id="both-selectors"),
         pytest.param(b"", {}, ValueError, None, id="neither-selector"),
+        pytest.param(RECOVERY_START + RECOVERY_META + RECOVERY_END, RECOVERY_SELECT, "completed", RECOVERY_AT, id="recovery-command-args-completed"),
+        pytest.param(RECOVERY_START + RECOVERY_META + RECOVERY_ABORT, RECOVERY_SELECT, "aborted", RECOVERY_AT, id="recovery-command-args-aborted"),
+        pytest.param(RECOVERY_START + RECOVERY_META, RECOVERY_SELECT, "none", RECOVERY_AT, id="recovery-command-args-unfinished"),
+        pytest.param(RECOVERY_START.replace(b"proof-1229-2102", b"other") + RECOVERY_META + RECOVERY_END, RECOVERY_SELECT, "none", None, id="recovery-command-args-wrong-id-meta-cannot-match"),
+        pytest.param(RECOVERY_START.replace(b"]</command-args>", b"] extra</command-args>") + RECOVERY_META + RECOVERY_END, RECOVERY_SELECT, "none", None, id="recovery-command-args-extra-text"),
+        pytest.param(RECOVERY_START.replace(b"]</command-args>", b"] </command-args>") + RECOVERY_META + RECOVERY_END, RECOVERY_SELECT, "none", None, id="recovery-command-args-trailing-space"),
+        pytest.param(RECOVERY_START.replace(b"writer [delivery proof-1229-2102]", b"[delivery proof-1229-2102] writer") + RECOVERY_META + RECOVERY_END, RECOVERY_SELECT, "none", None, id="recovery-command-args-non-trailing"),
+        pytest.param(RECOVERY_START.replace(b"writer [delivery proof-1229-2102]</command-args>", b"writer</command-args> [delivery proof-1229-2102]") + RECOVERY_META + RECOVERY_END, RECOVERY_SELECT, "none", None, id="recovery-command-args-outside-args"),
+        pytest.param(RECOVERY_START + RECOVERY_META + RECOVERY_END + RECOVERY_START.replace(b"03:02:10.876Z", b"03:02:12.876Z") + RECOVERY_META + RECOVERY_END.replace(b"03:02:11.876Z", b"03:02:13.876Z"), RECOVERY_SELECT, "none", None, id="recovery-command-args-duplicate-turns"),
     ],
 )
 def test_turn_evidence_delivery(transcript, selectors, status, started_at):
@@ -100,3 +115,19 @@ def test_turn_evidence_delivery(transcript, selectors, status, started_at):
         evidence = turn_evidence(transcript, **selectors)
         assert evidence.status == status
         assert evidence.turn_started_at == started_at
+
+
+@pytest.mark.parametrize(
+    ("transcript", "api_error"),
+    [
+        pytest.param(CLAUDE_START + CLAUDE_ERROR, True, id="recovery-command-args-api-error-last"),
+        pytest.param(CLAUDE_START + b'{"type":"assistant","message":{"role":"assistant","content":"done"}}\n' + CLAUDE_END, False, id="recovery-command-args-api-normal-end"),
+        pytest.param(CLAUDE_START + CLAUDE_ERROR + b'{"type":"assistant","message":{"role":"assistant","content":"recovered"}}\n' + CLAUDE_END, False, id="recovery-command-args-api-error-then-normal"),
+        pytest.param(CODEX_START + CODEX_ERROR, False, id="recovery-command-args-api-codex"),
+    ],
+)
+def test_turn_evidence_recovery_api_error(transcript, api_error):
+    evidence = turn_evidence(transcript, since=SINCE)
+    assert evidence.status == "completed"
+    assert evidence.turn_started_at == SINCE
+    assert getattr(evidence, "api_error", None) is api_error
