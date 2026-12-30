@@ -2,7 +2,6 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
-from typing import NoReturn
 
 import pytest
 
@@ -29,7 +28,12 @@ def record_calls(observer, target, name: str) -> list:
 def advance_and_close(setup: SimpleNamespace, tree: Path, *, tmp_path: Path, monkeypatch, capsys, kind: str) -> None:
     ports, policy = setup.ports, setup.ports.feature_policy
     store = Path(ports.promotion_store)
-    receipt, revision = _advance_zone(setup)
+    if kind == "reporting":
+        receipt, revision = _advance_zone(setup)
+    else:
+        receipt = setup.team.wo("a")["join_receipt"].copy()
+        revision = receipt["revision"]
+        assert revision == setup.git(setup.repo, "rev-parse", "zone/app")
     with monkeypatch.context() as observer:
         reports, failures = _record_reports(observer, policy)
         pushes = record_calls(observer, ports.git_history, "push_ref")
@@ -76,6 +80,12 @@ def advance_and_close(setup: SimpleNamespace, tree: Path, *, tmp_path: Path, mon
                                              "remote": readback_receipt["sha"], "at": readback_receipt["at"],
                                              "actor": readback_receipt["actor"]}),
         ]
+        if kind == "reporting":
+            assert not interrupted
+            assert failures == [("report_zone_test", "evidence-missing")]
+            assert reports == expected[:2]
+            replay.fail_refused_report(failures, expected, output.err, evidence, expected_refusal=True)
+            return
         if failures:
             replay.fail_refused_report(failures, expected, output.err, evidence)
         assert reports == expected
@@ -210,7 +220,8 @@ class _Replay:
                       if row.get("landed") == "a"]
             assert landed == [(saved["revision"], saved["ref"], saved["sha"])]
 
-    def fail_refused_report(self, failures: list, expected: list, errors: str, evidence: Path) -> NoReturn:
+    def fail_refused_report(self, failures: list, expected: list, errors: str, evidence: Path,
+                            *, expected_refusal: bool = False) -> None:
         reports, attempts, _, removals = self.calls
         method, outcome = failures[0]
         refused = f"{method} for a refused with {outcome}; evidence: {evidence}\n{errors}"
@@ -220,7 +231,8 @@ class _Replay:
         assert not attempts and not removals and self.tree.is_dir(), refused
         assert self.saved["kind"] == "reporting", refused
         assert self._history() == self._due_history()[:len(reports) - 1], refused
-        pytest.fail(refused)
+        if not expected_refusal:
+            pytest.fail(refused)
 
     def _history(self) -> list[tuple[str, str]]:
         history = self.setup.ports.feature_policy.lifecycle_facts("a", store=self.store)

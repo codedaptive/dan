@@ -12,9 +12,10 @@ from test_land_feature_close_support import advance_and_close, record_calls
 
 
 @pytest.mark.parametrize("case", ["feature", "single", "withdrawn-producer", "late-dependency", "cleanup-failure",
-                                  "readback-refused"])
+                                  "readback-refused", "joined-revision-mismatch"])
 def test_wo_cut_and_join(tmp_path, monkeypatch, request, capsys, case):
-    options = {"native_receipts": True} if case in ("feature", "cleanup-failure", "readback-refused") else {}
+    options = {"native_receipts": True} if case in ("feature", "cleanup-failure", "readback-refused",
+                                                     "joined-revision-mismatch") else {}
     setup = real_join_case(tmp_path, monkeypatch, request.addfinalizer, feature=True, **options)
     original_command, git, repo = setup.command, setup.git, setup.repo
 
@@ -56,7 +57,7 @@ def test_wo_cut_and_join(tmp_path, monkeypatch, request, capsys, case):
     ports, team = setup.ports, setup.team
     store = Path(ports.promotion_store)
     assert store.is_relative_to(tmp_path) and store == ccwko_store(team.root)
-    if case in ("feature", "cleanup-failure"):
+    if case in ("feature", "cleanup-failure", "joined-revision-mismatch"):
         assert not store.exists()
         store.mkdir(parents=True)
     else:
@@ -269,6 +270,10 @@ def test_wo_cut_and_join(tmp_path, monkeypatch, request, capsys, case):
     a = setup.change("app", "a")
     command("wo-cut", "b", "--parent", "feature", "--group", "web", "--depends-on", "a", "--goal", "goal", "--done", "done")
     b = setup.change("web", "b")
+    if case == "joined-revision-mismatch":
+        command("join", "a")
+        advance_and_close(setup, a, tmp_path=tmp_path, monkeypatch=monkeypatch, capsys=capsys, kind="reporting")
+        return
     assert git(b, "show", "HEAD:app/a.py") == "value = 'a'"
     command("wo-cut", "d", "--parent", "feature", "--group", "worker", "--depends-on", "b", "--goal", "goal", "--done", "done")
     d = setup.change("worker", "d")
