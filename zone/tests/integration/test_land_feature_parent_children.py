@@ -12,7 +12,8 @@ from dan.landing.features.close_child import close_child
 
 @pytest.mark.parametrize("case", ["feature", "single", "withdrawn-producer", "late-dependency", "cleanup-failure"])
 def test_wo_cut_and_join(tmp_path, monkeypatch, request, case):
-    setup = real_join_case(tmp_path, monkeypatch, request.addfinalizer, feature=True)
+    options = {"native_receipts": True} if case in ("feature", "cleanup-failure") else {}
+    setup = real_join_case(tmp_path, monkeypatch, request.addfinalizer, feature=True, **options)
     command, git, repo = setup.command, setup.git, setup.repo
     if case == "single":
         assert not (setup.team.dir / "v55-features.json").exists()

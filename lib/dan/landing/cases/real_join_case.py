@@ -16,7 +16,7 @@ from dan.program.wujiflow import workflow
 
 
 def real_join_case(tmp_path, monkeypatch, addfinalizer, *, jin=0, partner=False, indexed=True, partner_test=False,
-                   neighbour=False, feature=False):
+                   neighbour=False, feature=False, native_receipts=False):
     web_zone = partner or neighbour
     binary = shutil.which("ccwuji")
     if binary is None:
@@ -76,10 +76,17 @@ def real_join_case(tmp_path, monkeypatch, addfinalizer, *, jin=0, partner=False,
                 "from pathlib import Path\n\ndef test_scratch():\n"
                 "    assert (Path(__file__).resolve().parents[2] / 'base.txt').read_text() == 'base\\n'\n")
             (repo / zone / "base.txt").write_text("base\n")
-        (repo / "Makefile").write_text(
-            f'zone-test-one:\n\t@echo "$(DIR)" >> "{tmp_path / "make-runs"}"\n'
-            f'\t@"{sys.executable}" -m pytest -q -p no:cacheprovider "$(DIR)"\n'
-            f'clean:\n\t@test ! -e "{tmp_path / "fail-clean"}"\n')
+        record = f'\t@echo "$(DIR)" >> "{tmp_path / "make-runs"}"\n'
+        clean = f'clean:\n\t@test ! -e "{tmp_path / "fail-clean"}"\n'
+        if native_receipts:
+            source = Path(__file__).resolve().parents[4]
+            recipe = (f"ZONE_TOOL := {source / 'bin/zone-tool'}\nZONE_JOB_WAIT := 0\nCLASS := full\n"
+                      f"include {source / 'zone/zone.mk'}\n"
+                      f".PHONY: record-run test-one clean\nzone-test-one: record-run\nrecord-run:\n{record}"
+                      f'test-one:\n\t@"$(ZONE_TOOL)" test-one "$(DIR)"\n{clean}')
+        else:
+            recipe = f'zone-test-one:\n{record}\t@"{sys.executable}" -m pytest -q -p no:cacheprovider "$(DIR)"\n{clean}'
+        (repo / "Makefile").write_text(recipe)
     git(repo, "add", ".")
     git(repo, "commit", "-m", "base")
     old = git(repo, "rev-parse", "HEAD")
