@@ -170,6 +170,8 @@ def seed_action(policy, case, store, *verbs):
 
 
 def seed_order_state(policy, case, store):
+    from dan.model.close_disposition import CloseDisposition
+
     state = case["state"]
     if not isinstance(policy, FakePolicy):
         if state in ("missing", "unknown"):
@@ -202,7 +204,7 @@ def seed_order_state(policy, case, store):
                                         step["revision"], step["scope"], step["at"], step["actor"],
                                         tuple(step["evidence"])), store=store) is None
         closed = policy.close("state-child", store=store, at="2026-12-26T09:04:00Z", actor="dan",
-                              evidence=("zone", "push"), removed=True)
+                              evidence=("zone", "push"), disposition=CloseDisposition("removed"))
         if case.get("close_evidence_case"):
             assert closed["state"] == "closed"
     if isinstance(policy, FakePolicy):

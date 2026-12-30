@@ -139,6 +139,7 @@ def _action_cases():
         ("pending-cleanup", "pass", "pass", "push-verified", "r1", ["zone", "push"], False, None),
         ("resolve-cleanup", "pass", "pass", "push-verified", "r1", ["zone", "push"], False, None),
         ("close-removed", "pass", "pass", "push-verified", "r1", ["zone", "push"], False, None),
+        ("close-kept", "pass", "pass", "push-verified", "r1", ["zone", "push"], False, None),
     ):
         child = f"{name}-child"
         results = [
@@ -154,9 +155,11 @@ def _action_cases():
                             "at": "2026-12-26T09:03:30Z"})
         close = {"operation": "close", "id": child, "clean_failed": "busy",
                  "at": "2026-12-26T09:04:00Z", "actor": "dan", "evidence": evidence}
-        if name == "close-removed":
+        if name in ("close-removed", "close-kept"):
             close.pop("clean_failed")
-            close["removal"] = "removed"
+            close["removal"] = "removed" if name == "close-removed" else "kept"
+            if name == "close-kept":
+                close["kept"] = ["local.txt", "scratch.db"]
         pending = {"operation": "cleanup-pending"}
         resolved = {"operation": "cleanup-resolved", "id": child,
                     "at": "2026-12-26T09:05:00Z", "actor": "dan", "evidence": ["resolved-evidence"]}
@@ -165,6 +168,9 @@ def _action_cases():
         empty = {"exit_code": 0, "answer": {"ok": True, "pending": []}}
         requests = [close, pending, resolved, pending, resolved]
         answers = [_record(child, "closed"), debt, _record(child, "closed"), empty, _record(child, "closed")]
+        if name == "close-kept":
+            answers[0]["record"]["history"].append(
+                {"event": {"step": {"close": {"removal": {"kept": ["local.txt", "scratch.db"]}}}}})
         if name == "close-failure":
             view = _child(child, "closed")
             view["cleanup_pending"] = True

@@ -286,15 +286,26 @@ def test_add_dependency(promotion_policy, promotion_case, tmp_path):
 
 @pytest.mark.parametrize("promotion_case", [
     "close-valid", "close-missing", "close-zone-fail", "close-push-fail", "close-held", "close-wrong-kind",
-    "close-revision", "close-superseded", "close-failure", "close-removed",
+    "close-revision", "close-superseded", "close-failure", "close-removed", "close-kept",
 ], indirect=True)
 def test_close(promotion_policy, promotion_case, tmp_path):
+    import inspect
+
     policy, snapshot = promotion_policy
+    parameters = inspect.signature(policy.close).parameters
+    assert "disposition" in parameters
+    assert parameters["disposition"].kind is inspect.Parameter.KEYWORD_ONLY
+    assert parameters["disposition"].default is inspect.Parameter.empty
+    assert not {"removed", "kept", "clean_failed"} & parameters.keys()
+    from dan.model.close_disposition import CloseDisposition
+
     case = promotion_case
     store = tmp_path / "store"
     step = next(step for step in case["request"] if step["operation"] == "close")
-    args = dict(store=store, clean_failed=step.get("clean_failed"), removed=step.get("removal") == "removed",
-                at=step["at"], actor=step["actor"], evidence=tuple(step["evidence"]))
+    disposition = CloseDisposition(step.get("removal", "clean-failed"), step.get("clean_failed", ""),
+                                   tuple(step.get("kept", ())))
+    args = dict(store=store, disposition=disposition, at=step["at"], actor=step["actor"],
+                evidence=tuple(step["evidence"]))
     if case["close_refusal"]:
         before = snapshot()
         with pytest.raises(PolicyFault) as error:
@@ -307,6 +318,9 @@ def test_close(promotion_policy, promotion_case, tmp_path):
     else:
         record = policy.close(step["id"], **args)
         assert record["state"] == "closed"
+        if case["name"] == "close-kept":
+            assert record["history"][-1]["event"]["step"]["close"]["removal"] == {
+                "kept": ["local.txt", "scratch.db"]}
         if case["name"] == "close-failure":
             feature = policy.feature(f"parent-{case['name']}", store=store)
             assert feature.children[0].cleanup_pending is True
@@ -314,23 +328,26 @@ def test_close(promotion_policy, promotion_case, tmp_path):
 
 @pytest.mark.parametrize("promotion_case", ["pending-cleanup"], indirect=True)
 def test_cleanup_pending(promotion_policy, promotion_case, tmp_path):
+    from dan.model.close_disposition import CloseDisposition
     from dan.model.pending_cleanup import PendingCleanup
 
     policy, _ = promotion_policy
     store = tmp_path / "store"
     step = next(step for step in promotion_case["request"] if step["operation"] == "close")
-    policy.close(step["id"], store=store, clean_failed="busy", at=step["at"],
+    policy.close(step["id"], store=store, disposition=CloseDisposition("clean-failed", "busy"), at=step["at"],
                  actor=step["actor"], evidence=tuple(step["evidence"]))
     assert policy.cleanup_pending(store=store) == (PendingCleanup(id=step["id"], group=step["id"].lower(), error="busy"),)
 
 
 @pytest.mark.parametrize("promotion_case", ["resolve-cleanup"], indirect=True)
 def test_cleanup_resolved(promotion_policy, promotion_case, tmp_path):
+    from dan.model.close_disposition import CloseDisposition
+
     policy, _ = promotion_policy
     store = tmp_path / "store"
     close = next(step for step in promotion_case["request"] if step["operation"] == "close")
     resolved = next(step for step in promotion_case["request"] if step["operation"] == "cleanup-resolved")
-    policy.close(close["id"], store=store, clean_failed="busy", at=close["at"],
+    policy.close(close["id"], store=store, disposition=CloseDisposition("clean-failed", "busy"), at=close["at"],
                  actor=close["actor"], evidence=tuple(close["evidence"]))
     assert len(policy.cleanup_pending(store=store)) == 1
     args = dict(store=store, at=resolved["at"], actor=resolved["actor"], evidence=tuple(resolved["evidence"]))
