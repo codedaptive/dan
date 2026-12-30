@@ -36,10 +36,10 @@ def append_findings(ports: LandingPorts, team: Team, f: str, build) -> list[dict
 
 
 def change_finding(ports: LandingPorts, team: Team, a) -> None:
-    """finding under [land] v55: a finding on a published change (a.feature, its ID or a unique prefix), filed as
-    <change ID>#<n> in findings/<change ID>.json and sent on by route_finding, which names its routes; stdout is its
-    id. On a ccjin team it carries finding_receipt's "receipt" (a receipt id, none, or null when not given).
-    --same-as adds the filer to a finding already filed on the change instead."""
+    """File a finding on a published change (a.feature, its ID or a unique prefix) and print its <change ID>#<n>.
+    On a ccjin team it carries finding_receipt's "receipt" (a receipt id, none, or null when not given).
+    route_finding notifies the designer for an individual finding or a new group. --same-as records agreement
+    instead, without another notification."""
     me = ports.session or die(ports, f"set {env_name('CODETEAM_SESSION')} to your session name")
     if a.wo:
         die(ports, "v5.5 findings name the change, not work orders: drop --wo")
@@ -92,39 +92,38 @@ def _check_fields(ports: LandingPorts, team: Team, a) -> None:
 
 
 def rekind_finding(ports: LandingPorts, team: Team, a) -> None:
-    """finding-rekind <a.id> --kind K [--severity N] [--zone Z]: set the open finding's kind (and severity and zone
-    when given), log the change in its "rekinds" list, take its id out of every fix-forward record that batched it
-    under the old kind, then send it on by route_finding as the rekinder. stdout is "<id>: <old> -> <new>". A finding
-    not filed on a published change (no change_id: validation, recheck, tool and rule rows) is refused, nothing saved."""
+    """Reclassify an open finding on a published change and print "<id>: <old> -> <new>".
+    A change of kind, severity or zone is logged in "rekinds" and routed as a new advisory. Repeating the
+    current classification leaves the finding and its groups untouched and sends no notification."""
     require_v55(ports, "finding-rekind", team)
     me = ports.session or die(ports, f"set {env_name('CODETEAM_SESSION')} to your session name")
     if a.zone and a.zone not in team.zones and a.zone != "orc":
         die(ports, f"unknown zone {a.zone}")
     with FindingsLock(team, ports=ports):
         row, old = _rekind(ports, team, a, me)
-        _unbatch(ports, team, a.id)
-    route_finding(ports, team, row, me)
+    if row is not None:
+        route_finding(ports, team, row, me)
     ports.output(f"{a.id}: {old} -> {a.kind}")
 
 
-def _rekind(ports: LandingPorts, team: Team, a, me: str) -> tuple[dict, str]:
-    """Under the caller's FindingsLock: rekind open finding a.id in its findings file; return the row and its old
-    kind."""
+def _rekind(ports: LandingPorts, team: Team, a, me: str) -> tuple[dict | None, str]:
+    """Under FindingsLock, save and unbatch a changed finding. Return the row to route, if any, and the old kind."""
     feature = a.id.rsplit("#", 1)[0]
     items = load_findings(team, feature, ports=ports)
     row = next((x for x in items if x["id"] == a.id and x["state"] == "open"), None) or die(ports,
         f"no open finding {a.id}"
     )
-    if "change_id" not in row:  # route_finding reads change_id and commit; refuse before anything is saved
+    if "change_id" not in row:
         die(ports, f"{a.id} was not filed on a published change; finding-rekind takes a finding on a published change")
     old = row["kind"]
-    row["kind"] = a.kind
-    if a.severity is not None:
-        row["severity"] = a.severity
-    if a.zone:
-        row["zone"] = a.zone
+    severity = a.severity if a.severity is not None else row["severity"]
+    zone = a.zone or row["zone"]
+    if (a.kind, severity, zone) == (old, row["severity"], row["zone"]):
+        return None, old
+    row.update(kind=a.kind, severity=severity, zone=zone)
     row.setdefault("rekinds", []).append({"from": old, "to": a.kind, "by": me, "time": now(ports)})
     save_findings(team, feature, items, ports=ports)
+    _unbatch(ports, team, a.id)
     return row, old
 
 

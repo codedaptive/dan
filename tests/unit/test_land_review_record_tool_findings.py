@@ -29,6 +29,8 @@ def recorder(ports, tmp_path, monkeypatch):
         repo=tmp_path,
         manifest="team.toml",
         v55=True,
+        m={"assistants": [{"name": "Designer-Dan", "role": "designer"}]},
+        notify=Mock(),
         c=lambda key, default: default,
     )
 
@@ -58,16 +60,14 @@ def recorder(ports, tmp_path, monkeypatch):
     def send(*args):
         assert not locked[0] and events[-1] == "exit"
 
-    sink = Mock(side_effect=send)
+    team.notify.side_effect = send
     ports.FindingsLock, ports.load_findings, ports.save_findings = Lock, load, save
     ports.now = lambda: "2026-11-17T10:00:00Z"
-    monkeypatch.setattr(subject, "security_fix_forward", lambda deps, *args: sink(*args))
     return SimpleNamespace(
         record=partial(subject.record_tool_findings, ports, rules="tao.toml"),
         team=team,
         store=store,
         events=events,
-        sink=sink,
     )
 
 
@@ -115,9 +115,10 @@ def test_full_record_shape_and_severity_mapping(recorder):
         },
     ]
     assert recorder.events == ["enter", "save", "exit"]
-    recorder.sink.assert_called_once_with(
-        recorder.team, recorder.store["W1"][1], "work orders W1", "codeteam-land team.toml squash app --fixes W1#2"
-    )
+    calls = recorder.team.notify.call_args_list
+    assert sorted(call.args[:2] for call in calls) == [("Designer-Dan", "NOTE"), ("orc", "NOTE")]
+    designer = next(call.args[2] for call in calls if call.args[0] == "Designer-Dan")
+    assert designer.startswith("FIX-FORWARD W1#2") and "security" in designer.lower()
 
 
 def test_severity_requires_exact_error(recorder):
@@ -129,7 +130,7 @@ def test_severity_requires_exact_error(recorder):
     ]}"""
     assert recorder.record(recorder.team, report, "W1") == ["W1#1"]
     assert [row["severity"] for row in recorder.store["W1"]] == [2]
-    recorder.sink.assert_not_called()
+    recorder.team.notify.assert_not_called()
 
 
 def test_v54_security_routes_to_land(recorder):
@@ -137,9 +138,9 @@ def test_v54_security_routes_to_land(recorder):
     assert recorder.record(recorder.team, '{"exit":4,"findings":[' + SECURITY + "]}", "W1") == ["W1#1"]
     row = recorder.store["W1"][0]
     assert row["state"] == "open"
-    recorder.sink.assert_called_once_with(
-        recorder.team, row, "work orders W1", "codeteam-land team.toml land <wo> --fixes W1#1"
-    )
+    calls = recorder.team.notify.call_args_list
+    assert sorted(call.args[:2] for call in calls) == [("Designer-Dan", "NOTE"), ("orc", "NOTE")]
+    assert next(call.args[2] for call in calls if call.args[0] == "Designer-Dan").startswith("FIX-FORWARD W1#1")
 
 
 @pytest.mark.parametrize("line", [3, 9], ids=["same-line", "different-line"])
@@ -148,7 +149,7 @@ def test_existing_finding_dedupes_without_save(recorder, line):
     report = '{"findings":[' + SECURITY.replace('"line":3', f'"line":{line}') + "]}"
     assert recorder.record(recorder.team, report, "W1") == []
     assert "save" not in recorder.events
-    recorder.sink.assert_not_called()
+    recorder.team.notify.assert_not_called()
 
 
 def test_legacy_row_strips_only_its_last_line(recorder):
@@ -163,7 +164,7 @@ def test_non_cctao_does_not_dedupe(recorder):
     recorder.store["W1"] = [{"by": "Kong", "what": "Reason: secret2_x leak", "where": "app/a.py:3"}]
     assert recorder.record(recorder.team, '{"findings":[' + SECURITY + "]}", "W1") == ["W1#2"]
     assert len(recorder.store["W1"]) == 2
-    assert recorder.sink.call_count == 1
+    assert recorder.team.notify.call_count == 2
 
 
 def test_dedupe_distinguishes_message_and_path(recorder):
@@ -178,7 +179,7 @@ def test_dedupe_distinguishes_message_and_path(recorder):
     )
     assert recorder.record(recorder.team, report, "W1") == ["W1#1", "W1#2", "W1#3"]
     assert [row["where"] for row in recorder.store["W1"]] == ["app/a.py:3", "app/a.py:3", "cli/b.py:3"]
-    assert recorder.sink.call_count == 3
+    assert recorder.team.notify.call_count == 6
 
 
 def test_colon_in_path_dedupes_by_last_colon(recorder):
@@ -191,7 +192,7 @@ def test_colon_in_path_dedupes_by_last_colon(recorder):
     )
     assert recorder.record(recorder.team, report, "W1") == ["W1#1"]
     assert recorder.store["W1"][0]["where"] == "a:b.py:3"
-    assert recorder.sink.call_count == 1
+    assert recorder.team.notify.call_count == 2
 
 
 def test_ids_count_existing_rows_and_return_report_order(recorder):
@@ -253,7 +254,7 @@ def test_invalid_report_is_atomic(recorder, report):
         recorder.record(recorder.team, report, "W1")
     assert recorder.store == {"W1": [{"by": "Kong", "what": "existing", "where": "x:1"}]}
     assert "save" not in recorder.events
-    recorder.sink.assert_not_called()
+    recorder.team.notify.assert_not_called()
 
 
 def test_null_line_security_records_path_and_routes(recorder):
@@ -284,9 +285,9 @@ def test_null_line_security_records_path_and_routes(recorder):
             "reason": None,
         },
     ]
-    recorder.sink.assert_called_once_with(
-        recorder.team, recorder.store["W1"][0], "work orders W1", "codeteam-land team.toml squash app --fixes W1#1"
-    )
+    calls = recorder.team.notify.call_args_list
+    assert sorted(call.args[:2] for call in calls) == [("Designer-Dan", "NOTE"), ("orc", "NOTE")]
+    assert next(call.args[2] for call in calls if call.args[0] == "Designer-Dan").startswith("FIX-FORWARD W1#1")
 
 
 @pytest.mark.parametrize(
@@ -303,7 +304,7 @@ def test_null_and_lined_findings_dedupe_in_either_order(recorder, findings, wher
         pytest.fail(f"null line must be accepted: {exc}")
     assert ids == ["W1#1"]
     assert [row["where"] for row in recorder.store["W1"]] == [where]
-    assert recorder.sink.call_count == 1
+    assert recorder.team.notify.call_count == 2
 
 
 @pytest.mark.parametrize(
@@ -330,7 +331,7 @@ def test_numeric_suffix_path_is_distinct_from_line(recorder, findings, lines):
         ("W1#1", "a:3", lines[0]),
         ("W1#2", "a:3", lines[1]),
     ]
-    assert recorder.sink.call_count == 2
+    assert recorder.team.notify.call_count == 4
 
 
 @pytest.mark.parametrize(
@@ -341,7 +342,7 @@ def test_colon_without_numeric_suffix_is_not_a_line(recorder, stored):
     report = '{"findings":[' + SECURITY.replace("app/a.py", "a") + "]}"
     assert recorder.record(recorder.team, report, "W1") == ["W1#2"]
     assert recorder.store["W1"][1]["where"] == "a:3"
-    assert recorder.sink.call_count == 1
+    assert recorder.team.notify.call_count == 2
 
 
 def test_covers_nothing_with_warning_records_rule_file_row(recorder):
@@ -369,7 +370,7 @@ def test_covers_nothing_with_warning_records_rule_file_row(recorder):
         },
     ]
     assert recorder.events == ["enter", "save", "exit"]
-    recorder.sink.assert_not_called()
+    recorder.team.notify.assert_not_called()
 
 
 def test_covers_nothing_follows_error_findings_in_list_order(recorder):
@@ -384,7 +385,7 @@ def test_covers_nothing_follows_error_findings_in_list_order(recorder):
         ("W1#4", "Reason: own-y covers nothing"),
     ]
     assert [row["zone"] for row in recorder.store["W1"][2:]] == ["cli", "cli"]
-    assert recorder.sink.call_count == 1
+    assert recorder.team.notify.call_count == 2
 
 
 def test_covers_nothing_unowned_rule_file_falls_back_to_orc(recorder):
@@ -403,7 +404,7 @@ def test_covers_nothing_duplicate_rules_in_one_report_record_once(recorder):
     assert [(row["id"], row["kind"], row["where"], row["zone"], row["what"]) for row in recorder.store["W1"]] == [
         ("W1#1", "rule-file", "tao.toml", "cli", "Reason: own-x covers nothing"),
     ]
-    recorder.sink.assert_not_called()
+    recorder.team.notify.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -421,14 +422,14 @@ def test_covers_nothing_second_call_does_not_save(recorder, rules, zone):
     assert len(recorder.store["W1"]) == 1
     row = recorder.store["W1"][0]
     assert (row["where"], row["zone"], row["what"]) == (rules, zone, "Reason: own-x covers nothing")
-    recorder.sink.assert_not_called()
+    recorder.team.notify.assert_not_called()
 
 
 def test_null_covers_nothing_records_only_the_findings(recorder):
     report = '{"exit":4,"findings":[' + SECURITY + '],"covers_nothing":null}'
     assert recorder.record(recorder.team, report, "W1") == ["W1#1"]
     assert [row["where"] for row in recorder.store["W1"]] == ["app/a.py:3"]
-    assert recorder.sink.call_count == 1
+    assert recorder.team.notify.call_count == 2
 
 
 @pytest.mark.parametrize("covers", [{}, False, "own-x", ["own-x"], [{"rule": 1}], [{}]])
@@ -439,7 +440,7 @@ def test_invalid_covers_nothing_is_atomic_before_lock(recorder, covers):
         recorder.record(recorder.team, report, "W1")
     assert recorder.store == {"W1": [{"by": "Kong", "what": "existing", "where": "x:1"}]}
     assert recorder.events == []
-    recorder.sink.assert_not_called()
+    recorder.team.notify.assert_not_called()
 
 
 @pytest.fixture(autouse=True)

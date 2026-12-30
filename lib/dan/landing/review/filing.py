@@ -1,8 +1,8 @@
 """Filing for landing reviews."""
 from dan.landing.findings.store import change_finding
 from dan.landing.records.notices import finding_receipt
-from dan.landing.review.batches import daily_fix_forward, docs_fix_forward
-from dan.landing.review.routing import spec_doc
+from dan.landing.review.finding_detail import finding_detail
+from dan.landing.review.routing import route_advisory
 from dan.landing.shared.commands import die, now
 from dan.paths.env_name import env_name
 from dan.paths.lane import safe
@@ -14,27 +14,18 @@ from .records import feature_of, guard_name, landed_rec, load_feature, review_re
 from .reviewed import recorded_pass, review_refusal
 
 
-def finding_work_orders(team, feature: str, wos: list[str],
-                        me: str | None = None, *, ports: LandingPorts) -> tuple[set[str], dict[str, dict]]:
-    in_feature = {item["wo"] for item in load_feature(team, feature, ports=ports)["landed"]}
-    in_feature.update(wo for wo in wos if (rec := landed_rec(team, wo, ports=ports)) and feature_of(rec) == feature)
+def finding_work_orders(team, feature: str, wos: list[str], me: str, *,
+                        ports: LandingPorts) -> tuple[set[str], dict[str, dict], bool]:
+    landed = {item["wo"] for item in load_feature(team, feature, ports=ports)["landed"]}
+    landed.update(wo for wo in wos if (rec := landed_rec(team, wo, ports=ports)) and feature_of(rec) == feature)
     rows = review_records(team, ports=ports)
-    pending = {wo: row for wo, row in rows.items() if row["state"] == "pending" and row.get("feature", wo) == feature}
-    if me:
-        # A lone work order the filer already passed at its tip, not yet landed: a finding on it is stored and routed
-        # at once. A set member is not counted: a late finding on a set the filer owes no verdict in stays refused.
-        in_feature.update(wo for wo, row in rows.items() if not row.get("with") and row.get("feature", wo) == feature
-                          and recorded_pass(team, row, me, ports=ports))
-        # A --with set lands in one step, and its Stage 3 request has the set's commits read together; each member's
-        # review row names its partners in "with", so the set is read from the rows, not the queue. While the filer
-        # still owes a verdict on one member, a finding may name any partner that row names, and that verdict sends
-        # the whole set back (D390, Orc-Moot #4078: Kong found GLK's classifier wrong, finding refused it, and the
-        # set landed).
-        for row in rows.values():
-            if row["state"] == "pending" and row["reviewers"].get(me) == "pending":
-                pending.update({o["wo"]: rows[o["wo"]] for o in row.get("with", [])
-                                if o["wo"] in rows and rows[o["wo"]].get("feature", o["wo"]) == feature})
-    return in_feature | pending.keys(), pending
+    members = {wo: row for wo, row in rows.items() if row.get("feature", wo) == feature}
+    pending = {wo: row for wo, row in members.items() if row["state"] == "pending"}
+    passed = {wo for wo, row in members.items() if not row.get("with") and recorded_pass(team, row, me, ports=ports)}
+    for row in rows.values():
+        if row["state"] == "pending" and row["reviewers"].get(me) == "pending":
+            pending.update({o["wo"]: members[o["wo"]] for o in row.get("with", []) if o["wo"] in members})
+    return landed | passed | pending.keys(), pending, not landed.isdisjoint(wos)
 
 
 def backlog_finding(team, a, me: str, *, ports: LandingPorts) -> bool:
@@ -72,6 +63,7 @@ def validate_finding(team, a, in_feature: set[str], *, backlog: bool = False, po
 
 
 def notify_finding(team, a, fid: str, me: str) -> None:
+    """Route an unheld Stage 3 finding on work that has not landed."""
     guard = guard_name(team)
     to = team.c("orchestrator", "orc")
     route = f"Route to Coord-{a.zone} as a work order"
@@ -81,37 +73,33 @@ def notify_finding(team, a, fid: str, me: str) -> None:
     if a.kind == "security":
         route = (f"It holds nothing (rule 12): the work it was found in lands and promotes as normal. Route to "
                  f"Coord-{a.zone} as a fix-forward work order")
+    about = f"work orders {', '.join(a.wo)}"
     team.notify(to, "REQUEST",
-                f"FIX-FORWARD {fid} | zone {a.zone} | work orders {', '.join(a.wo)} | sev {a.severity} {a.kind} | "
-                f"{a.where}: {a.what}" + (f" | belongs: {a.belongs}" if a.belongs else "") +
-                f" | from {me}. {route}; it lands with codeteam-land {team.manifest} land <wo> --fixes {fid}. "
+                f"FIX-FORWARD {fid} | {finding_detail(a, about, me)} {route}; "
+                f"it lands with codeteam-land {team.manifest} land <wo> --fixes {fid}. "
                 f"Not real: codeteam-land {team.manifest} finding-drop {fid} --reason <why>.")
 
 
 def cmd_finding(team, a, *, ports: LandingPorts):
-    """Hold Stage 3 findings until verdict. Route backlog, feature and security findings immediately.
-    A security finding may name any order of its feature with a Stage 3 review row or a landed record.
-    For other findings outside the backlog, review_refusal explains when a named work order already landed,
-    was sent back or belongs to a set that holds its verdict.
-    On a ccjin team it carries finding_receipt's "receipt" (a receipt id, none, or null when not given).
-    Print the id. The v55 path uses a published change (change_finding)."""
+    """Record a finding and print its id. Backlog and landed advisories go to the designer.
+    Stage 3 findings wait for a verdict unless they concern security, which is raised immediately."""
     if team.v55:
         return change_finding(ports, team, a)
     me = ports.session or die(ports, f"set {env_name('CODETEAM_SESSION')} to your session name")
-    in_feature, pending = finding_work_orders(team, a.feature, a.wo or [], me, ports=ports)
+    wos = a.wo or []
+    in_feature, pending, landed = finding_work_orders(team, a.feature, wos, me, ports=ports)
     backlog = backlog_finding(team, a, me, ports=ports)
     security = getattr(a, "kind", None) == "security"
     if security:
         rows = review_records(team, ports=ports)
-        in_feature |= {wo for wo in a.wo or [] if (wo in rows and rows[wo].get("feature", wo) == a.feature)
-                       or ((rec := landed_rec(team, wo, ports=ports)) and feature_of(rec) == a.feature)}
-    named = [] if backlog or security else [line for wo in a.wo or [] if wo not in in_feature
-                                                        if (line := review_refusal(team, wo, ports=ports))]
+        in_feature.update(wo for wo in wos if wo in rows and rows[wo].get("feature", wo) == a.feature)
+    named = [] if backlog or security else [line for wo in wos if wo not in in_feature
+                                           if (line := review_refusal(team, wo, ports=ports))]
     if named:
         die(ports, "; ".join(named))
     if not in_feature and not backlog:
         die(ports, f"feature {a.feature} has no work orders under review (codeteam-land {team.manifest} findings)"
-            + lane_review_features(review_records(team, ports=ports), a.wo or [], a.feature))
+            + lane_review_features(review_records(team, ports=ports), wos, a.feature))
     if a.same_as:
         agree_finding(team, a.feature, a.same_as, me, ports=ports)
         return
@@ -126,27 +114,15 @@ def cmd_finding(team, a, *, ports: LandingPorts):
         items.append(x)
         save_findings(team, a.feature, items, ports=ports)
     if not held_for_verdict(a.wo, pending, x):
-        if backlog:
+        if backlog or landed:
             _route_backlog_finding(team, a, fid, me, ports=ports)
         else:
             notify_finding(team, a, fid, me)
     print(fid)
 
 
-def _route_backlog_finding(team, a, fid, me, *, ports: LandingPorts):
-    """Spec v5.5 §9 step 7 for the v5.4 backlog review. Any finding on a .md under docs/design/ or rules/
-    (spec_doc) stays its own fix-forward for the file's owner (notify_finding). Otherwise a comment finding joins
-    the zone's docs-only work order, fix-forward/docs-<zone>.json (docs_fix_forward): the one that starts it sends
-    one REQUEST to the guard (stderr instead, when the guard filed it), who cuts and lands that order, a later one
-    no message. A severity 3 code finding joins the zone's fix-forward for the day (daily_fix_forward): the one
-    that starts it sends one REQUEST naming the record, a later one no message. Every other finding goes to
-    notify_finding."""
-    if spec_doc(a.where) or a.kind == "security" or (a.kind != "comment" and a.severity != 3):
-        return notify_finding(team, a, fid, me)
-    m = f"codeteam-land {team.manifest}"
-    if a.kind == "comment":
-        return docs_fix_forward(ports, team, a, fid, me, f"work orders {', '.join(a.wo)}",
-                                "cuts it, fixes its findings with comment-integrity and lands it: "
-                                f"{m} land <wo> --fixes <id> for each id in that record")
-    daily_fix_forward(ports, team, a, fid, me, f"work orders {', '.join(a.wo)}",
-                      f"Route as a work order; it lands with {m} land <wo> --fixes <id> for each id in that record")
+def _route_backlog_finding(team, a, fid: str, me: str, *, ports: LandingPorts) -> None:
+    """Route a backlog or landed advisory, naming its work orders and the land command it goes up with."""
+    about = f"work orders {', '.join(a.wo)}" if a.wo else f"backlog {a.zone}"
+    fix = f"codeteam-land {team.manifest} land <wo> --fixes {fid}"
+    route_advisory(ports, team, dict(vars(a), id=fid, by=me), me, about, fix)

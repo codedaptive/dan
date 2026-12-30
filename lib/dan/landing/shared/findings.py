@@ -104,7 +104,7 @@ def file_held_findings(ports: LandingPorts, team, zone, row):
     claim = team.dir / SECURITY_HELD_DIR / f"{zone}.claim.jsonl"
     if not ports.files.exists(held) and not ports.files.exists(
         claim
-    ):  # before the lock: FindingsLock makes the findings folder
+    ):
         return
     try:
         with FindingsLock(team, ports=ports):
@@ -116,7 +116,7 @@ def file_held_findings(ports: LandingPorts, team, zone, row):
                 if ports.files.exists(claim)
                 else []
             )
-    except Exception as e:  # the publish has happened: a damaged held or claim file is one line, never a raise
+    except Exception as e:
         ports.emit(f"held security findings of {zone} not filed: {e}", file=ports.stderr())
         return
     change, commit = row["change_id"], row["commit"]
@@ -133,7 +133,7 @@ def file_held_findings(ports: LandingPorts, team, zone, row):
             continue
         _file_held_findings_done(ports, team, held, claim, lines[i + 1 :])
         try:
-            security_fix_forward(ports,
+            security_fix_forward(
                 team, finding, f"change {change} at {commit[:12]}", f"{m} squash {zone} --fixes {finding['id']}"
             )
         except Exception as e:

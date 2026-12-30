@@ -115,18 +115,19 @@ def test_retire_raises_security_finding_without_holding_it(request_case, monkeyp
     assert team.notifications[0][:2] == ("orc", "NOTE") and "owner land" in team.notifications[0][2]
 
 
-def test_publication_claims_each_held_finding_once(request_case, monkeypatch):
+def test_publication_claims_each_held_finding_once(request_case):
     team, ports = request_case
+    team.m["assistants"] = [{"name": "Designer-Dan", "role": "designer"}]
     folder = team.dir / "security-held"
     ports.files.ensure_folder(folder)
     ports.files.write_text(folder / "land.jsonl", json.dumps(FINDING) + "\n")
-    notify = Mock()
-    monkeypatch.setattr(findings, "security_fix_forward", notify)
     for _ in range(2):
         findings.file_held_findings(ports, team, "land", {"change_id": "one", "commit": "S1"})
     row, = json.loads(ports.files.read_text(team.dir / "findings/one.json"))
     assert (row["kind"], row["where"], row["severity"], row["wos"]) == ("security", "bin/x.py:12", 2, ["w"])
-    assert notify.call_count == 1 and notify.call_args.args[2] == row
+    assert sorted((to, kind) for to, kind, _ in team.notifications) == [("Designer-Dan", "NOTE"), ("orc", "NOTE")]
+    designer = next(text for to, _, text in team.notifications if to == "Designer-Dan")
+    assert designer.startswith(f"FIX-FORWARD {row['id']}") and "security" in designer.lower()
     assert not list(ports.files.glob(folder, "*.jsonl"))
 
 

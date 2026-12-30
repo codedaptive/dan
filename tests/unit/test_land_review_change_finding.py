@@ -7,7 +7,6 @@ from unittest.mock import Mock
 
 import dan.landing.findings.store as subject
 import pytest
-from dan.landing.review import routing
 from dan.testing.landing_jobs import isolate
 from landing_cases import review_ports  # noqa: F401
 
@@ -26,9 +25,6 @@ def unit(ports, tmp_path, monkeypatch):
     items = []
     monkeypatch.setattr(ports, "load_findings", lambda team, feature: list(items))
     monkeypatch.setattr(ports, "save_findings", lambda team, feature, value: items.__setitem__(slice(None), value))
-    monkeypatch.setattr(
-        ports, "zone_coordinator", lambda team, zone: "Orchestrator" if zone == "orc" else "Coord-" + zone
-    )
     monkeypatch.setattr(ports, "agree_finding", Mock())
     team = SimpleNamespace(
         v55=True,
@@ -36,7 +32,7 @@ def unit(ports, tmp_path, monkeypatch):
         zones={"app": []},
         manifest="team.toml",
         notify=Mock(),
-        m={},
+        m={"assistants": [{"name": "Designer-Dan", "role": "designer"}]},
         c=lambda key, default: default,
     )
     args = SimpleNamespace(
@@ -108,35 +104,32 @@ def test_record_and_sequential_ids(ports, unit):
     assert unit.items == [filed(1), filed(2)]
 
 
-def test_request_goes_to_zone_coordinator_with_fix_forward(ports, unit):
+def test_note_goes_to_designer_with_fix_forward(ports, unit):
     unit.args.zone = "orc"
     subject.change_finding(ports, unit.team, unit.args)
+    unit.team.notify.assert_called_once()
     recipient, kind, text = unit.team.notify.call_args.args
-    assert (recipient, kind) == ("Orchestrator", "REQUEST")
-    assert "FIX-FORWARD fullchangeid123#1" in text
-    assert "squash orc --fixes fullchangeid123#1" in text
+    assert (recipient, kind) == ("Designer-Dan", "NOTE")
+    assert text.startswith("FIX-FORWARD fullchangeid123#1")
+    assert "spec" in text
 
 
 def test_same_as_uses_full_change_id(ports, unit):
     unit.args.same_as = "fullchangeid123#1"
     subject.change_finding(ports, unit.team, unit.args)
     ports.agree_finding.assert_called_once_with(unit.team, "fullchangeid123", "fullchangeid123#1", "Reviewer")
+    unit.team.notify.assert_not_called()
 
 
-def test_security_change_routes_through_fix_forward(ports, unit, monkeypatch):
-    route = Mock()
-    monkeypatch.setattr(routing, "security_fix_forward", lambda deps, *args: route(*args), raising=False)
+def test_security_change_routes_through_fix_forward(ports, unit):
     unit.args.kind = "security"
     subject.change_finding(ports, unit.team, unit.args)
-    assert len(unit.items) == 1
-    assert (unit.items[0]["kind"], unit.items[0]["state"]) == ("security", "open")
-    route.assert_called_once_with(
-        unit.team,
-        filed(1, "security"),
-        "change fullchangeid123 at commit123456",
-        "codeteam-land team.toml squash app --fixes fullchangeid123#1",
-    )
-    unit.team.notify.assert_not_called()
+    assert unit.items == [filed(1, "security")]
+    calls = unit.team.notify.call_args_list
+    assert sorted(call.args[:2] for call in calls) == [("Designer-Dan", "NOTE"), ("orc", "NOTE")]
+    designer = next(call.args[2] for call in calls if call.args[0] == "Designer-Dan")
+    assert designer.startswith("FIX-FORWARD fullchangeid123#1")
+    assert "security" in designer.lower()
 
 
 @pytest.fixture(autouse=True)

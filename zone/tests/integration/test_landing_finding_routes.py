@@ -13,18 +13,18 @@ from dan.testing.landing_review import review_case
 @pytest.fixture
 def case(shared_files):
     team, ports = review_case(shared_files)
-    ports.zone_coordinator = lambda team, zone: f"Coord-{zone}"
     ports.error = Mock()
     ports.actor = "Kong"
     ports.bin_dir = team.root / "bin"
+    team.m["assistants"].append({"name": "Designer-Dan", "role": "designer"})
     return team, ports
 
 
-@pytest.mark.parametrize("kind,by,recipient", [
-    ("comment", "Kong", None), ("comment", "Nagatha", "Kong"), ("spec", "Kong", "Coord-app"),
+@pytest.mark.parametrize("kind,by", [
+    ("comment", "Kong"), ("comment", "Nagatha"), ("spec", "Kong"),
 ])
 @pytest.mark.parametrize("backlog", [True, False])
-def test_batch_starts_once_and_names_both_findings(case, kind, by, recipient, backlog):
+def test_batch_starts_once_and_names_both_findings(case, kind, by, backlog):
     team, ports = case
     ids = []
     for index in (1, 2):
@@ -43,17 +43,33 @@ def test_batch_starts_once_and_names_both_findings(case, kind, by, recipient, ba
     [record] = ports.files.glob(team.dir / "fix-forward", "*.json")
     assert record.name == ("docs-app.json" if kind == "comment" else f"app-{ports.now()[:10]}.json")
     assert json.loads(ports.files.read_text(record))["fixes"] == ids
-    if recipient:
-        [notice] = team.notify.call_args_list
-        assert notice.args[:2] == (recipient, "REQUEST")
-        first = notice.args[2]
+    assert len(team.notify.call_args_list) == 1
+    notice = team.notify.call_args_list[0]
+    assert notice.args[:2] == ("Designer-Dan", "NOTE")
+    assert notice.args[2].startswith(f"FIX-FORWARD {ids[0]}") and str(record) in notice.args[2]
+    assert ids[1] not in notice.args[2]
+    for fid in ids:
+        path = team.dir / f"findings/{fid.rsplit('#', 1)[0]}.json"
+        rows = json.loads(ports.files.read_text(path))
+        for row in rows:
+            row["state"] = "closed"
+        ports.save_record(path, rows)
+    feature = "v54-backlog-app" if backlog else "change3"
+    fid = f"{feature}#{3 if backlog else 1}"
+    row = dict(id=fid, state="open", kind=kind, by=by, zone="app", severity=3, belongs=None,
+               change_id=feature, commit="tip", where="app/a:3", what="later", wo=["w"])
+    path = team.dir / f"findings/{feature}.json"
+    prior = json.loads(ports.files.read_text(path)) if ports.files.exists(path) else []
+    ports.save_record(path, prior + [row])
+    if backlog:
+        filing._route_backlog_finding(team, SimpleNamespace(**row), fid, by, ports=ports)
     else:
-        team.notify.assert_not_called()
-        first = ports.error.call_args_list[0].args[0]
-    assert first.startswith(f"FIX-FORWARD {ids[0]}") and str(record) in first
-    assert ("land <wo> --fixes" if backlog else "squash app --fixes") in first
-    last = ports.error.call_args.args[0]
-    assert ids[1] in last and str(record) in last
+        routing.route_finding(ports, team, row, by)
+    assert json.loads(ports.files.read_text(record))["fixes"] == [fid]
+    assert len(team.notify.call_args_list) == 2
+    notice = team.notify.call_args_list[1]
+    assert notice.args[:2] == ("Designer-Dan", "NOTE")
+    assert notice.args[2].startswith(f"FIX-FORWARD {fid}") and str(record) in notice.args[2]
 
 
 @pytest.mark.parametrize("where,kind,severity", [
@@ -69,12 +85,41 @@ def test_individual_fix_names_the_order_and_never_batches(case, where, kind, sev
         filing._route_backlog_finding(team, SimpleNamespace(**row), "feat#1", "Kong", ports=ports)
     else:
         routing.route_finding(ports, team, row, "Kong")
-    [notice] = team.notify.call_args_list
-    assert notice.args[:2] == ("Coord-app", "REQUEST")
+    assert len(team.notify.call_args_list) == 1
+    notice = team.notify.call_args_list[0]
+    assert notice.args[:2] == ("Designer-Dan", "NOTE")
     text = notice.args[2]
     assert text.startswith("FIX-FORWARD feat#1")
-    assert ("land <wo> --fixes feat#1" if backlog else "squash app --fixes feat#1") in text
+    assert f"| sev {severity} {kind} |" in text
+    assert where in text
     assert not ports.files.exists(team.dir / "fix-forward")
+
+
+@pytest.mark.parametrize("stage", ["backlog", "landed", "unlanded"])
+def test_legacy_filing_routes_only_integration_advisories(case, stage):
+    team, ports = case
+    team.zones = {"app": ["app"]}
+    ports.session = "Kong"
+    feature = "v54-backlog-app" if stage == "backlog" else "feat"
+    if stage == "backlog":
+        ports.save_record(team.dir / "reviews/backlog-app.json", {"state": "pending"})
+    elif stage == "landed":
+        ports.save_record(team.dir / "wo/w.landed.json", {"wo": "w", "feature": "feat"})
+    else:
+        ports.save_record(team.dir / "reviews/w.json", {
+            "wo": "w", "feature": "feat", "stage": 3, "state": "pending", "reviewers": {"Kong": "pending"}})
+    args = SimpleNamespace(feature=feature, wo=[] if stage == "backlog" else ["w"], same_as=None,
+                           zone="app", where="app/a:3", severity=2, kind="spec", what="broken", belongs=None)
+    filing.cmd_finding(team, args, ports=ports)
+    rows = json.loads(ports.files.read_text(team.dir / f"findings/{feature}.json"))
+    assert [(row["id"], row["state"], row["what"]) for row in rows] == [(f"{feature}#1", "open", "broken")]
+    if stage == "unlanded":
+        team.notify.assert_not_called()
+    else:
+        team.notify.assert_called_once()
+        recipient, kind, text = team.notify.call_args.args
+        assert (recipient, kind) == ("Designer-Dan", "NOTE")
+        assert text.startswith(f"FIX-FORWARD {feature}#1")
 
 
 def test_withdrawal_uses_exact_findings_and_deduplicates_message_ids(case, monkeypatch):
