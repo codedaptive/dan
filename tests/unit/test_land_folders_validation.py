@@ -52,6 +52,7 @@ def _record(ports, folder, name, key, log, counts=(), result=None):
 
 @pytest.mark.parametrize("case,passed,has_receipt", [
     ("fresh", True, True),
+    ("named", True, False),
     ("wrong-commit", True, False),
     ("dirty", True, False),
     ("wrong-group", True, False),
@@ -70,6 +71,7 @@ def test_plain_zit_run_records_native_receipt(ports, monkeypatch, tmp_path, caps
     rows = []
     team.log = rows.append
     receipt = checkout / ".test-record-native.json"
+    named_receipt = str(checkout / ".test-record-named.json")
 
     def run(*args, **kwargs):
         if case != "missing":
@@ -83,14 +85,15 @@ def test_plain_zit_run_records_native_receipt(ports, monkeypatch, tmp_path, caps
             timestamp = 1 if case == "old" else 2000000000
             ports.files.set_times(receipt, (timestamp, timestamp))
         kwargs["on_result"]({"name": "tests land (crates/land)", "outcome": "PASS" if passed else "FAIL",
-                             "tail": []})
+                             "tail": [], **({"records": [named_receipt]} if case == "named" else {})})
         return passed, ["PASS steps" if passed else "FAIL steps"]
 
     _steps(ports, monkeypatch, run)
     assert validation.plain_zit_run(ports, team, checkout, "land", None) is passed
     assert len(rows) == 1
     assert (rows[0]["zit"], rows[0]["commit"], rows[0]["passed"]) == ("zone/land", tip, passed)
-    assert rows[0].get("result_ids", []) == ([str(receipt)] if has_receipt else [])
+    expected = [named_receipt] if case == "named" else ([str(receipt)] if has_receipt else [])
+    assert rows[0].get("result_ids", []) == expected
     if case == "fresh":
         assert "ran native land group=integration:" in capsys.readouterr().out
 
