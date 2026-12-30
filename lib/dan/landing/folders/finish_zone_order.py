@@ -24,12 +24,14 @@ def finish_zone_order(ports: LandingPorts, team: Team, rec: dict, *, zone: str, 
     disposition a later call reuses. Lost proof refuses (exit 3); other holds are printed on stderr. With defer, a
     first close saves its proof, hands defer the call that finishes it and returns the outcome, and returns None."""
     tree, saved = Path(rec["tree"]), rec.get("verified_close")
-    if state not in ("open", "replay", "closed") or (state == "closed" and not saved):
+    if state not in ("open", "closed") or (state == "closed" and not saved):
         return None
     missing = ["saved disposition"] if _disposition_lost(ports, tree, saved, state) else []
     if saved:
         missing += _saved_gaps(ports, rec["wo"], saved)
     if missing:
+        if state != "closed" and not (rec.get("join_receipt") or {}).get("revision"):
+            missing.append("join revision")
         _refuse_unavailable(ports, rec["wo"], missing)
     keep = tuple(saved["kept"]) if saved and saved.get("kept") else deliberately_keep
     if refusal := _refusal(ports, tree, saved, state, keep):
@@ -86,10 +88,13 @@ def _close_open(ports: LandingPorts, team: Team, rec: dict, *, zone: str, revisi
 
 def _disposition_lost(ports: LandingPorts, tree: Path, saved: dict | None, state: str) -> bool:
     if not saved:
-        return state == "replay" or not path_present(ports, tree)
-    if saved.get("kind") in _FINAL:
-        return False
-    return saved.get("kind") != "reporting" or state == "closed" or not path_present(ports, tree)
+        return not path_present(ports, tree)
+    kind, kept = saved.get("kind"), saved.get("kept")
+    if kind == "kept":
+        return not (isinstance(kept, list) and kept and all(isinstance(entry, str) and entry for entry in kept))
+    if kind == "clean-failed":
+        return not saved.get("error")
+    return kind != "removed" and (kind != "reporting" or state == "closed" or not path_present(ports, tree))
 
 
 def _saved_gaps(ports: LandingPorts, order: str, saved: dict) -> list[str]:
@@ -100,12 +105,9 @@ def _saved_gaps(ports: LandingPorts, order: str, saved: dict) -> list[str]:
         missing, ids = [*missing, "saved ids"], [None, None]
     results = () if store is None else ports.promotion.stored_results(order, store=store).results
     readback = {"ref": saved.get("ref"), "sha": saved.get("sha")}
-    missing += proof_gaps(results, tuple(ids), saved.get("revision"), readback)[0]
-    if store is None:
-        return [*missing, "order store"]
-    found = {result.id for result in results}
-    return missing + [f"{name} result {item}" for name, item in zip(("zone-test", "push-verified"), ids)
-                      if item and item not in found]
+    pair = (None, None) if store is None else tuple(ids)
+    missing += proof_gaps(results, pair, saved.get("revision"), readback)[0]
+    return missing if store is not None else [*missing, "order store"]
 
 
 def _refuse_unavailable(ports: LandingPorts, order: str, missing: list[str]) -> None:

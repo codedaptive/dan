@@ -19,10 +19,9 @@ def close_verified_order(ports: LandingPorts, *, order: str, zone: str, revision
                          save_proof: Callable[[tuple[str, str]], None] | None = None,
                          closing_ids: tuple[str, str] | None = None,
                          defer: Callable[[Callable[[], None]], None] | None = None) -> bool:
-    """Prove order's zone-test and push-verified pair, save it with save_proof, report the lifecycle facts the history
-    lacks, then close as disposition_for says. closing_ids replays that saved pair and records no result. defer takes
-    the reports and close to run later. False when the pair is not the current passing one; missing or mismatched proof
-    refuses (exit 3)."""
+    """Prove order's zone-test and push-verified pair, save it with save_proof, report the missing lifecycle facts, then
+    close as disposition_for says. closing_ids replays that saved pair and records no result. defer takes the reports
+    and close to run later. False for a pair that is not current and passing; missing or wrong proof refuses (exit 3)."""
     facts = {"join": join_receipt, "zone-test-pass": {"revision": revision},
              "push-verified": {"pushed": sha, "remote": sha, "ref": ref} if sha else None}
     readback = {"ref": ref, "sha": sha}
@@ -103,9 +102,12 @@ def _refuse_conflicts(ports: LandingPorts, order: str, conflicts: list[str]) -> 
 
 
 def proof_gaps(results, pair: tuple, revision: str, readback: dict) -> tuple[list[str], list[str]]:
-    """What the saved readback, the zone-test receipt and the stored push evidence lack, and where they disagree."""
+    """What the saved readback and the pair's stored results lack, and where they disagree."""
     tested_id, push_id = pair
+    found = {result.id for result in results}
     missing = [f"saved {name}" for name, value in readback.items() if not value]
+    missing += [f"stored {name} result {item}" for name, item in zip(("zone-test", "push-verified"), pair)
+                if item and item not in found]
     if any(result.id == tested_id and not (result.evidence and all(result.evidence)) for result in results):
         missing.append("zone-test receipt")
     sha, conflicts = readback["sha"], []
