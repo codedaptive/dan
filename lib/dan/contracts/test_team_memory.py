@@ -17,7 +17,7 @@ from dan.timefmt.stamp import Stamp, stamp
 @pytest.mark.parametrize("outcome", ["answered", "withdrawn"])
 def test_questions(team_memory: TeamMemory, outcome: str):
     first = QuestionRecord("q1", "2026-01-01", "A", "First? options: yes, no")
-    second = QuestionRecord("q2", "2026-01-02", "B", "Second?")
+    second = QuestionRecord("q2", "2026-01-02", "B", "Second?", origin="shared")
     third = QuestionRecord("q3", "2026-01-03", "C", "Third?")
     for question in (first, second, third):
         team_memory.ask(question)
