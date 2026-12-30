@@ -12,7 +12,7 @@ from dan.hooks.session import Session
 from dan.program.hooks import LocalPorts
 from dan.team.team_thread_record import thread_record
 
-from cold_start_case import cold_start_case
+from recovery_helpers.cold_start_case import cold_start_case
 
 
 def _session_start(

@@ -9,7 +9,7 @@ from dan.model.handoff import Handoff
 from dan.program.session import runtime_ports
 from dan.runtime.init.carry_handoffs import carry_handoffs
 
-from cold_start_case import cold_start_case
+from recovery_helpers.cold_start_case import cold_start_case
 
 
 @pytest.mark.parametrize("canonical", [False, True], ids=["carry-original", "preserve-canonical"])

@@ -9,9 +9,9 @@ import pytest
 from dan.scheduler.recovery_evidence import recovery_evidence
 from dan.scheduler.recovery_turn import recovery_turn
 
-from cold_start_case import cold_start_case
-from recovery_reader_case import recovery_reader_case
-from recovery_start_turn import recovery_start_turn
+from recovery_helpers.cold_start_case import cold_start_case
+from recovery_helpers.recovery_reader_case import recovery_reader_case
+from recovery_helpers.recovery_start_turn import recovery_start_turn
 
 
 @pytest.mark.parametrize("cold_start_case", [

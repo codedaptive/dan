@@ -58,7 +58,7 @@ def cold_start_case(
     machine.parent.mkdir()
     machine.write_text(f'[memory.policy]\ncatalog = {json.dumps(str(catalog))}\n')
     files, clock, proc = LocalFiles(), SystemClock(), ProcAdapter()
-    checkout = Path(__file__).resolve().parents[2]
+    checkout = Path(__file__).resolve().parents[3]
     session = open_session(runtime_ports(checkout=checkout), None)
 
     configuration = request.param if isinstance(request.param, dict) else {"backend": request.param}

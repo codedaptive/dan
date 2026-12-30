@@ -13,8 +13,8 @@ from dan.scheduler.constants import RESUME_LINE
 from dan.scheduler.record_start import record_start
 from dan.team.team_launch_history import LaunchHistory
 
-from cold_start_case import cold_start_case
-from recovery_runtime import recovery_runtime
+from recovery_helpers.cold_start_case import cold_start_case
+from recovery_helpers.recovery_runtime import recovery_runtime
 from test_rit_recovery_launch_binding import _session_start
 
 

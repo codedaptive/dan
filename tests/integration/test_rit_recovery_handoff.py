@@ -8,7 +8,7 @@ import pytest
 from codeteam2.handoff_body import handoff_body
 from dan.cli.cmd_handoff import cmd_handoff
 
-from cold_start_case import cold_start_case
+from recovery_helpers.cold_start_case import cold_start_case
 
 
 def _handoff(case: SimpleNamespace, text: str | None = None) -> str:
