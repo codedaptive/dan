@@ -20,7 +20,7 @@ from dan.testing.landing_folders import folder_case
     "landed", "uncontained", "unmatched", "replayed", "findings-held", "agent-clean", "agent-lookup-error", "agent-dirty",
     "agent-unique", "agent-unrecorded",
     "remove-fails", "unset", "unknown-remote", "mismatch", "missing-receipt", "stale-receipt", "close-refused",
-    "ordinary-checkpoint-no-store",
+    "ordinary-checkpoint-no-store", "saved-revision-missing-sibling",
     "closed-order",
     "Authentication failed", "could not read from remote",
     "does not appear to be a git repository", "Permission denied", "other git failure",
@@ -77,7 +77,8 @@ def test_land_zone(case, capsys, monkeypatch):
         assert is_dataclass(disposition) and type(disposition).__name__ == "CloseDisposition"
         assert disposition.kept == ()
         events.append(("close", order, tuple(evidence), disposition.kind, disposition.error))
-        if case == "close-refused" and order in ("one", "two"):
+        if (case == "close-refused" and order in ("one", "two") or
+                case == "saved-revision-missing-sibling" and not retry):
             raise PolicyFault("close-refused")
         return {}
 
@@ -203,9 +204,9 @@ def test_land_zone(case, capsys, monkeypatch):
         git.remote_refs = remote_refs
     elif case not in ("landed", "uncontained", "unmatched", "replayed", "findings-held", "remove-fails",
                        "missing-receipt", "stale-receipt", "close-refused", "closed-order",
-                       "ordinary-checkpoint-no-store") and not case.startswith("agent-"):
+                       "ordinary-checkpoint-no-store", "saved-revision-missing-sibling") and not case.startswith("agent-"):
         git.push_ref = Mock(side_effect=GitError(case))
-    refused_evidence = case in ("missing-receipt", "stale-receipt", "close-refused")
+    refused_evidence = case in ("missing-receipt", "stale-receipt", "close-refused", "saved-revision-missing-sibling")
     landed = case in ("landed", "uncontained", "unmatched", "replayed", "findings-held", "remove-fails", "unset", "closed-order") or case.startswith("agent-")
     if case in ("missing-receipt", "stale-receipt"):
         with pytest.raises(SystemExit) as refusal:
@@ -249,7 +250,8 @@ def test_land_zone(case, capsys, monkeypatch):
         retired = live.with_suffix(".retired.json")
         tree = team.root / "wo" / zone / wo
         assert ports.files.exists(live) == (wo not in removed)
-        refused_after_removal = case == "close-refused" and any(event[:2] == ("close", wo) for event in events)
+        refused_after_removal = case in ("close-refused", "saved-revision-missing-sibling") and any(
+            event[:2] == ("close", wo) for event in events)
         assert ports.files.exists(tree) == (wo not in removed and not refused_after_removal)
         assert not ports.files.exists(retired)
         if wo in removed:
@@ -272,7 +274,8 @@ def test_land_zone(case, capsys, monkeypatch):
                            for event in events)
         else:
             assert any(event[0] == "close" for event in events)
-    for order in removed | ({event[1] for event in events if event[0] == "close"} if case == "close-refused" else set()):
+    for order in removed | ({event[1] for event in events if event[0] == "close"}
+                            if case in ("close-refused", "saved-revision-missing-sibling") else set()):
         records_for_order = [(i, event[2]) for i, event in enumerate(events)
                              if event[0] == "record" and event[1] == order]
         tests = [(i, result) for i, result in records_for_order if result.name == "zone-test"]
@@ -296,6 +299,34 @@ def test_land_zone(case, capsys, monkeypatch):
         removal = next(i for i, event in enumerate(events) if event == ("remove", order))
         assert read < removal < close_index
         assert events[close_index][3:] == ("removed", "")
+    if case == "saved-revision-missing-sibling":
+        assert {event[1] for event in events if event[0] == "close"} == {"one", "two"}
+        saved_two = team.wo("two")["verified_close"]
+        assert saved_two["kind"] == "removed"
+        assert saved_two["ids"] == [result.id for result in stored["two"]]
+        damaged = team.wo("one")
+        del damaged["verified_close"]["revision"]
+        team.save_wo(damaged)
+        events.clear()
+        ports.history.remove_folder.reset_mock()
+        capsys.readouterr()
+        retry = True
+        with pytest.raises(SystemExit) as refusal:
+            land_zone(ports, team, "app", commit)
+        assert refusal.value.code == 3
+        assert refusal.value.rule == "proof-unavailable"
+        output = capsys.readouterr()
+        diagnostic = output.out + output.err + str(refusal.value)
+        assert "one" in diagnostic and "revision" in diagnostic
+        assert not any(event[0] in ("push", "remove", "record") for event in events)
+        ports.history.remove_folder.assert_not_called()
+        assert [event for event in events if event[0] == "close"] == [
+            ("close", "two", tuple(saved_two["ids"]), "removed", "")]
+        assert team.wo("one") == damaged
+        assert not ports.files.exists(team.wo_file("two"))
+        assert not ports.files.exists(team.root / "wo/app/two")
+        assert len(stored["one"]) == len(stored["two"]) == 2
+        return
     if case == "close-refused":
         error = capsys.readouterr().err
         refused = [event[1] for event in events if event[0] == "close"]
