@@ -8,6 +8,7 @@ import pytest
 from dan.landing.features.require_verified_predecessor import require_verified_predecessor
 from dan.landing.folders.close_verified_order import close_verified_order
 from dan.landing.folders.record_zone_order_test import record_zone_order_test
+from dan.model.policy_fault import PolicyFault
 from dan.model.policy_result import PolicyResult
 
 
@@ -198,7 +199,8 @@ class _OrderIdentity:
     "absent-identity", "goal-mismatch", "attempt-mismatch", "absent-results", "missing-store", "empty-results",
     "malformed-results", "no-closing-ids", "empty-closing-ids", "one-closing-id", "three-closing-ids",
     "duplicate-closing-id", "duplicate-result-id", "test-missing", "push-missing", "test-wrong-kind", "push-wrong-kind",
-    "test-failed", "push-failed", "stale-pair",
+    "test-failed", "push-failed", "stale-pair", "close-fault-absent", "close-fault-no-close",
+    "close-fault-ambiguous-close", "close-fault-malformed",
 ])
 def test_require_verified_predecessor(case):
     identity = _OrderIdentity("previous", "app", "parent-a", "Build", "Done", "earlier", ("producer",))
@@ -248,21 +250,27 @@ def test_require_verified_predecessor(case):
         results = ()
     ports = SimpleNamespace(
         promotion_store=Path("team/ccwko/store"), emit=Mock(), stderr=lambda: None,
-        feature_policy=SimpleNamespace(order=Mock(return_value=identity)),
+        feature_policy=SimpleNamespace(order=Mock(return_value=identity), close_evidence=Mock(return_value=closing_ids)),
         promotion=SimpleNamespace(stored_results=Mock(return_value=SimpleNamespace(state=result_state, results=results))),
     )
+    fault = case.removeprefix("close-fault-") if case.startswith("close-fault-") else None
+    if fault:
+        ports.feature_policy.close_evidence.side_effect = PolicyFault(fault)
     if case in ("verified", "reversed", "competing-pair", "opaque-evidence", "cumulative-evidence"):
-        assert require_verified_predecessor(ports, "wo-cut", "previous", facts, state, closing_ids=closing_ids) is None
+        assert require_verified_predecessor(ports, "wo-cut", "previous", facts, state) is None
         ports.promotion.stored_results.assert_called_once_with("previous", store=Path("team/ccwko/store"))
     else:
         with pytest.raises(SystemExit) as refusal:
-            require_verified_predecessor(ports, "wo-cut", "previous", facts, state, closing_ids=closing_ids)
+            require_verified_predecessor(ports, "wo-cut", "previous", facts, state)
         assert refusal.value.code == 3
-        assert refusal.value.rule == ("predecessor-not-closed" if case == "withdrawn" else "predecessor-unverified")
+        assert refusal.value.rule == (fault or ("predecessor-not-closed" if case == "withdrawn" else "predecessor-unverified"))
         message = str(ports.emit.call_args.args[0])
         assert "previous" in message
+        if fault:
+            assert fault in message
         if case == "withdrawn":
             assert "designer" in message.lower()
+            ports.feature_policy.close_evidence.assert_not_called()
             ports.promotion.stored_results.assert_not_called()
         failing = {"one-closing-id": "test-id", "duplicate-closing-id": "test-id", "duplicate-result-id": "test-id",
                    "test-missing": "test-id", "push-missing": "push-id",
@@ -272,3 +280,5 @@ def test_require_verified_predecessor(case):
             assert failing in message
     if case != "withdrawn":
         ports.feature_policy.order.assert_called_once_with("previous", store=Path("team/ccwko/store"))
+    if state == "closed" and case not in ("absent-identity", "goal-mismatch", "attempt-mismatch"):
+        ports.feature_policy.close_evidence.assert_called_once_with("previous", store=Path("team/ccwko/store"))

@@ -47,7 +47,8 @@ def attempt_case(landing_case):
     ports.actor, ports.promotion_store = "coordinator", team.root / "ccwko/store"
     ports.rejection_history = SimpleNamespace(entry_for_order=Mock(), consume=Mock())
     ports.feature_policy = SimpleNamespace(cut=Mock(return_value={}), order=Mock(return_value=None),
-                                           order_state=Mock(return_value="closed"))
+                                           order_state=Mock(return_value="closed"),
+                                           close_evidence=Mock(return_value=("test-id", "push-id")))
     results = (
         PolicyResult("test-id", "zone-test", "pass", "verified-revision", "app", "2026-12-29T12:00:00Z",
                      "coordinator", ("receipt",)),

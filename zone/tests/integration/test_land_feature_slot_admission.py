@@ -25,10 +25,10 @@ def slot_case(tmp_path, monkeypatch, request):
     if not all(hasattr(setup.ports, name) for name in ("feature_policy", "promotion_store", "rejection_history")):
         pytest.skip("waiting for real policy, rejection history and canonical store program wiring")
     policy = setup.ports.feature_policy
-    if (not hasattr(policy, "order") or not hasattr(policy, "order_state")
+    if (not hasattr(policy, "order") or not hasattr(policy, "order_state") or not hasattr(policy, "close_evidence")
             or not hasattr(getattr(setup.ports, "promotion", None), "stored_results")
             or "attempt_of" not in inspect.signature(policy.cut).parameters):
-        pytest.skip("waiting for Shared order, state and result readback and attempt-aware cut")
+        pytest.skip("waiting for Shared order, state, close evidence and result readback and attempt-aware cut")
     if not hasattr(Feature, "current_attempt"):
         pytest.skip("waiting for Shared's typed feature attempt chain")
     from dan.model.correction_result import CorrectionResult
