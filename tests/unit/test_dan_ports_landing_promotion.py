@@ -63,6 +63,16 @@ def test_feature_policy_order_state_signature():
                                       "return": Literal["open", "closed", "withdrawn", "absent"]}
 
 
+def test_feature_policy_close_evidence_signature():
+    method = FeaturePolicy.close_evidence
+    params = signature(method).parameters
+    assert tuple(params) == ("self", "order", "store")
+    assert params["order"].kind == Parameter.POSITIONAL_OR_KEYWORD
+    assert params["store"].kind == Parameter.KEYWORD_ONLY
+    assert params["store"].default is Parameter.empty
+    assert get_type_hints(method) == {"order": str, "store": FilePath, "return": tuple[str, ...]}
+
+
 def test_feature_policy_order_signature():
     from dan.model.order_identity import OrderIdentity
 

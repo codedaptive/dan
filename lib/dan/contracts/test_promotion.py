@@ -174,6 +174,20 @@ def test_order_state(promotion_policy, promotion_case, tmp_path):
     assert policy.order_state("state-child", store=tmp_path / "store") == expected, f"raw record: {raw!r}"
 
 
+@pytest.mark.parametrize("promotion_case", [
+    "close-evidence-closed", "close-evidence-absent", "close-evidence-open",
+], indirect=True)
+def test_close_evidence(promotion_policy, promotion_case, tmp_path):
+    policy, seed = promotion_policy
+    seed()
+    if promotion_case["state"] == "closed":
+        assert policy.close_evidence("state-child", store=tmp_path / "store") == ("zone", "push")
+    else:
+        with pytest.raises(PolicyFault) as error:
+            policy.close_evidence("state-child", store=tmp_path / "store")
+        assert error.value.outcome == {"absent": "absent", "open": "no-close"}[promotion_case["state"]]
+
+
 @pytest.mark.parametrize("promotion_case", CUT_REPLAY_CASES, indirect=True, ids=lambda case: case["name"])
 def test_order(promotion_policy, promotion_case, tmp_path):
     from dan.model.order_identity import OrderIdentity

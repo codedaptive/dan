@@ -19,6 +19,21 @@ ORDER_STATE_CASES = [_order_state_case(state, parent) for state in ("open", "clo
                      for parent in (False, True)] + [_order_state_case(state, False) for state in ("missing", "unknown")]
 
 
+def _close_evidence_case(state):
+    case = _order_state_case(state, False)
+    case["name"] = f"close-evidence-{state}"
+    case["close_evidence_case"] = True
+    if state != "absent":
+        history = [{"event": {"step": {"cut": {}}}, "evidence": ["seed-evidence"]}]
+        if state == "closed":
+            history.append({"event": {"step": {"close": {}}}, "evidence": ["zone", "push"]})
+        case["expected"][-1]["record"] = {"history": history, "evidence": ["seed-evidence", "zone", "push"]}
+    return case
+
+
+CLOSE_EVIDENCE_CASES = [_close_evidence_case(state) for state in ("closed", "absent", "open")]
+
+
 def _child(name, state="cut", dependencies=(), unmet=()):
     return {"id": name, "group": name.lower(), "state": state, "dependencies": list(dependencies),
             "unmet_dependencies": list(unmet), "cleanup_pending": False}

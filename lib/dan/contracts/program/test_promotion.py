@@ -12,7 +12,7 @@ from dan.adapters.files import LocalFiles
 from dan.adapters.proc import ProcAdapter
 from dan.contracts.program.correction_cases import CORRECTION_CASES
 from dan.contracts.program.promotion_support import (
-    ACTION_CASES, FEATURE_CASES, ORDER_STATE_CASES, STORED_RESULTS_CASE, _feature_fixture,
+    ACTION_CASES, CLOSE_EVIDENCE_CASES, FEATURE_CASES, ORDER_STATE_CASES, STORED_RESULTS_CASE, _feature_fixture,
 )
 from dan.contracts.program.seed_cut_replay import seed_cut_replay
 from dan.fakes.promotion import FakePolicy
@@ -180,6 +180,8 @@ def seed_order_state(policy, case, store):
         def execute(*args, at="2026-12-26T09:00:00Z"):
             result = _command(policy.binary, *args, "--store", str(store), "--at", at, "--actor", "dan", "--json")
             assert result.returncode == 0, (args, result.stdout, result.stderr)
+            if case.get("close_evidence_case"):
+                assert json.loads(result.stdout)["ok"] is True, (args, result.stdout, result.stderr)
 
         execute("cut", "state-parent", "--group", "lib", "--goal", "fixture", "--done-when", "done")
         if state != "absent":
@@ -196,18 +198,24 @@ def seed_order_state(policy, case, store):
                     at="2026-12-26T09:03:00Z")
     if state == "closed":
         for step in case["request"][:2]:
-            policy.record_result("state-child", PolicyResult(step["result_id"], step["name"], step["outcome"],
-                                 step["revision"], step["scope"], step["at"], step["actor"], tuple(step["evidence"])),
-                                 store=store)
-        policy.close("state-child", store=store, at="2026-12-26T09:04:00Z", actor="dan",
-                     evidence=("zone", "push"), removed=True)
+            assert policy.record_result("state-child", PolicyResult(step["result_id"], step["name"], step["outcome"],
+                                        step["revision"], step["scope"], step["at"], step["actor"],
+                                        tuple(step["evidence"])), store=store) is None
+        closed = policy.close("state-child", store=store, at="2026-12-26T09:04:00Z", actor="dan",
+                              evidence=("zone", "push"), removed=True)
+        if case.get("close_evidence_case"):
+            assert closed["state"] == "closed"
     if isinstance(policy, FakePolicy):
         return case["expected"][-1]["record"]
     if state == "absent":
         return None
     result = _command(policy.binary, "show", "state-child", "--store", str(store), "--json")
     assert result.returncode == 0, (result.stdout, result.stderr)
-    record = json.loads(result.stdout)["record"]
+    answer = json.loads(result.stdout)
+    assert answer["ok"] is True
+    record = answer["record"]
+    if case.get("close_evidence_case") and state == "closed":
+        assert record["evidence"] == ["seed-evidence", "zone", "push"]
     print(f"{case['name']}: raw state={record.get('state', '<missing>')!r}")
     return record
 
@@ -329,6 +337,6 @@ def promotion_case(request):
     if request.param == "stored-results":
         return copy.deepcopy(STORED_RESULTS_CASE)
     if isinstance(request.param, str):
-        return copy.deepcopy(next(case for case in (*FEATURE_CASES, *ACTION_CASES, *CORRECTION_CASES, *ORDER_STATE_CASES)
+        return copy.deepcopy(next(case for case in (*FEATURE_CASES, *ACTION_CASES, *CORRECTION_CASES, *ORDER_STATE_CASES, *CLOSE_EVIDENCE_CASES)
                     if (case[0] if isinstance(case, tuple) else case["name"]) == request.param))
     return copy.deepcopy(request.param)

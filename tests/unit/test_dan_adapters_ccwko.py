@@ -253,6 +253,33 @@ def test_order_state_argv(code, answer, expected, store):
     assert captured == [("ccwko", "show", "child", "--store", "private-store", "--json")]
 
 
+@pytest.mark.parametrize("code,answer,expected", [
+    pytest.param(0, {"ok": True, "record": {"evidence": ["seed", "b", "a"], "history": [
+        {"event": {"step": {"cut": {}}}, "evidence": ["seed"]},
+        {"event": {"step": {"close": {}}}, "evidence": ["b", "a"]},
+    ]}}, ("b", "a"), id="closed"),
+    pytest.param(4, {"ok": False, "error": "not-found"}, "absent", id="absent"),
+    pytest.param(0, {"ok": True, "record": {"history": []}}, "no-close", id="no-close"),
+    pytest.param(0, {"ok": True, "record": {"history": [
+        {"event": {"step": {"close": {}}}, "evidence": ["a"]},
+        {"event": {"step": {"close": {}}}, "evidence": ["b"]},
+    ]}}, "ambiguous-close", id="ambiguous"),
+    pytest.param(0, {"ok": True, "record": {"history": [
+        {"event": {"step": {"close": {}}}, "evidence": ["a", 2]},
+    ]}}, "malformed", id="malformed"),
+])
+@pytest.mark.parametrize("store", ["private-store", Path("private-store")], ids=["str", "path"])
+def test_close_evidence_argv(code, answer, expected, store):
+    policy, captured = _argv_probe(answer, code)
+    if isinstance(expected, str):
+        with pytest.raises(PolicyFault) as error:
+            policy.close_evidence("child", store=store)
+        assert error.value.outcome == expected
+    else:
+        assert policy.close_evidence("child", store=store) == expected
+    assert captured == [("ccwko", "show", "child", "--store", "private-store", "--json")]
+
+
 @pytest.mark.parametrize("kind,code,stdout,expected", [
     pytest.param("folder", 0, b"not json", "malformed", id="invalid-json"),
     pytest.param("folder", 0, b'{"ok":true,"record":{}}', "malformed", id="missing-results"),
