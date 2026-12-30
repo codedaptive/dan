@@ -64,7 +64,7 @@ if _closed is not None:
         ({"result_id": "z2", "at": "not-a-time"}, "bad-time"),
         ({"result_id": "bad/id"}, "bad-id"),
         ({"result_id": "z2", "outcome": "unknown"}, "bad-outcome"),
-        ({}, "result-exists"),
+        ({"outcome": "fail"}, "result-exists"),
         ({"result_id": "z2", "supersedes": "absent"}, "supersedes-unknown"),
         ({"id": "absent", "result_id": "z2"}, "exit 4"),
         ({"result_id": "z2", "missing_store": True}, "exit 5"),
@@ -74,6 +74,11 @@ if _closed is not None:
             "request": [_cut, _valid, {**_valid, **_changes}],
             "expected": [_on_cut, _on_cut, {"rule": _outcome}],
         })
+    _fixtures.append({
+        "name": "dan_result_identical_repeat_success", "policy": {}, "results": [],
+        "request": [_cut, _valid, _valid],
+        "expected": [_on_cut, _on_cut, _on_cut],
+    })
 
 
 _revisions = {"zone-test": "r1", "producer": "producer-r1"}
