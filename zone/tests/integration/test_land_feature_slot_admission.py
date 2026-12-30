@@ -22,9 +22,14 @@ def slot_case(tmp_path, monkeypatch, request):
     if not binary:
         pytest.skip("CCWKO_FEATURE_BINARY must name the pinned ccwko binary")
     setup = real_join_case(tmp_path, monkeypatch, request.addfinalizer, feature=True)
+    local_bin = tmp_path / "home/.local/bin"
+    local_bin.mkdir(parents=True)
+    pinned = Path(binary).resolve(strict=True)
+    (local_bin / "ccwko").symlink_to(pinned)
     if not all(hasattr(setup.ports, name) for name in ("feature_policy", "promotion_store", "rejection_history")):
         pytest.skip("waiting for real policy, rejection history and canonical store program wiring")
     policy = setup.ports.feature_policy
+    assert Path(policy.binary).resolve(strict=True) == pinned
     if (not hasattr(policy, "order") or not hasattr(policy, "order_state") or not hasattr(policy, "close_evidence")
             or not hasattr(getattr(setup.ports, "promotion", None), "stored_results")
             or "attempt_of" not in inspect.signature(policy.cut).parameters):
@@ -37,10 +42,6 @@ def slot_case(tmp_path, monkeypatch, request):
 
     store = Path(setup.ports.promotion_store)
     assert store.is_relative_to(tmp_path)
-    local_bin = tmp_path / "home/.local/bin"
-    local_bin.mkdir(parents=True)
-    pinned = Path(binary).resolve(strict=True)
-    (local_bin / "ccwko").symlink_to(pinned)
     root = Path(__file__).resolve().parents[3]
     env = os.environ.copy()
     env["PYTHONPATH"] = str(root / "lib")
