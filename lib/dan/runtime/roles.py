@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 from dan.manifest.landing import landing
+from dan.paths.handoff_path import handoff_path
 from dan.paths.program_name import program_name
 from dan.runtime.api_resume.settings import CHECK_PREFIXES, SCRATCH_AGE_HOURS
 from dan.runtime.assistant_template import assistant_template
@@ -17,6 +18,24 @@ from .resources import Resources
 
 class Roles(Resources):
     from dan.runtime.roles_landing import land_cmd
+
+    COLD_START_RECOVERY = (
+        "\n## Cold-start recovery\n\n"
+        "This applies when you start cold: after a clear, a compaction, an idle end or a restart. An ordinary resume "
+        "with your context intact is not a cold start. A new seat with no prior state starts normally.\n\n"
+        "Before you act on any mail, read in this order:\n\n"
+        "1. This role file, your mission or current milestone, and your handoff, `{handoff}`, if one is available. "
+        "Only when that file is absent, read the legacy `handoff.md` directly in your own ledger instead. The legacy "
+        "file is read-only: never write or delete it, and write every handoff only to the `reports/` path just named.\n"
+        "2. Your MOOT history: your journal, your last handoff memory and the facts for your open subjects.\n"
+        "3. Only when MOOT recall is incomplete or fails: an authorized previous local transcript of "
+        "this same seat in this same team, if one exists. Never read another seat's or another team's.\n\n"
+        "Then check what you recovered against what is true now: the current instructions in your channel, the "
+        "repository, the landing records, your open folders and the agents still running. Where they differ, go by "
+        "the newer and say what differed in your first message.\n\n"
+        "A hold, a freeze or a pending answer stays in force until whoever set it lifts it. When the records show an "
+        "action as done, read its result; do not do it again. Preserve the work already in progress.\n"
+    )
 
     @staticmethod
     def coord_name(lane):
@@ -234,7 +253,7 @@ class Roles(Resources):
                 if r["path"] != "."
                 else "Your job, above. You share the repository with other function lanes."
             )
-            if r["path"] == ".":  # whole-repo lanes are walled off from what other lanes own (zone guard)
+            if r["path"] == ".":
                 theirs = [
                     f"`{x}` ({o})"
                     for o, ro in team["lanes"].items()
@@ -289,7 +308,12 @@ class Roles(Resources):
             )
         for n in [*t.staff(), *lanes]:
             f = outd / ("orc.md" if n == "orc" else f"{n}.md")
-            self.ports.files.write_text(f, self.ports.files.read_text(f) + self.folders_section(t, team, n))
+            self.ports.files.write_text(
+                f,
+                self.ports.files.read_text(f)
+                + self.folders_section(t, team, n)
+                + self.COLD_START_RECOVERY.format(handoff=handoff_path(t.ledger(n))),
+            )
         if t.local_only:
             note = (
                 f"\n## Test mode\n\nThis team is a test of {program_name('codeteam')}. Keep all work local: "

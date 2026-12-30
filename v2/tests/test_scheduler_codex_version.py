@@ -31,10 +31,14 @@ def test_start_codex_version(codex_start, reason):
         assert fault.reason == reason
     profiles = files.glob(codex_home, "dan-team-a-*.config.toml")
     assert len(profiles) == 1
-    assert tomllib.loads(files.read_text(profiles[0])) == {
-        "developer_instructions": "synthetic role",
-        "plugins": {"ccdan@dan-team": {"enabled": True}},
-    }
+    profile = tomllib.loads(files.read_text(profiles[0]))
+    assert profile["plugins"] == {"ccdan@dan-team": {"enabled": True}}
+    instructions = profile["developer_instructions"]
+    assert instructions.startswith("synthetic role")
+    target = team.ports.seats.launch_target(team.team_json(), session.key)
+    canonical = target.session_dir / "ledger/reports/handoff.md"
+    assert instructions.count(str(canonical)) == 1
+    assert str(target.session_dir / "ledger/handoff.md") not in instructions
     script = team.dir / "launch" / "a.sh"
     assert len(panes.runs) == 1
     assert panes.runs[0][1] == f"bash {script}"

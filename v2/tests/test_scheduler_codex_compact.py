@@ -1,4 +1,5 @@
 # codechi:test zit
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
@@ -16,6 +17,7 @@ from loop_support import SCREEN_EMPTY
 CODEX = "/opt/codex/bin/codex"
 
 
+@pytest.mark.parametrize("handoff_case", ["canonical", "legacy", "missing"])
 @pytest.mark.parametrize("harness,body,typed,version,location,expected_body,cfg", [
     pytest.param("codex", COMPACT_COMMAND, "/compact", None, None, None, None, id="codex-compact-command"),
     pytest.param("codex", "/compact", "/compact", None, None, None, None, id="codex-compact-bare"),
@@ -29,6 +31,7 @@ CODEX = "/opt/codex/bin/codex"
     pytest.param("codex", RESUME_LINE, None, "0.0.10", None, None, None, id="codex-latest-version"),
     pytest.param("claude_code", COMPACT_COMMAND, None, None, None, None, None, id="claude-compact"),
     pytest.param("claude_code", RESUME_LINE, None, None, None, None, None, id="claude-resume"),
+    pytest.param("claude_code", "/recover-from-compact", None, None, None, None, None, id="claude-recover"),
     pytest.param("codex", "/refocus", None, None, "commands/refocus.md",
                  "Do the steps of {root}/commands/refocus.md.", None, id="codex-refocus-command"),
     pytest.param("codex", "/refocus", None, None, "commands/refocus.md",
@@ -50,8 +53,17 @@ CODEX = "/opt/codex/bin/codex"
     pytest.param("claude_code", "/seat-resume seat-key-1", None, None, None, None, None, id="claude-seat-resume"),
     pytest.param("claude_code", "/prepare-for-compact", None, None, None, None, None, id="claude-prepare-for-compact"),
 ])
-def test_deliver_compaction(compact_scenario, harness, body, typed, version, location, expected_body, cfg):
+def test_deliver_compaction(compact_scenario, harness, body, typed, version, location, expected_body, cfg, handoff_case):
     team, herdr, store, rt, root, calls = compact_scenario
+    seat_dir = root / "actual-seat"
+    canonical = seat_dir / "ledger/reports/handoff.md"
+    legacy = seat_dir / "ledger/handoff.md"
+    team.team_json = lambda: {"lanes": {}}
+    team.ports.seats.launch_target = lambda _team, key: SimpleNamespace(session_dir=seat_dir)
+    if handoff_case in ("canonical", "legacy"):
+        loop.write(legacy, "old handoff")
+    if handoff_case == "canonical":
+        loop.write(canonical, "current handoff")
     swt = root / "seat/worktree"
     rt.files.ensure_folder(swt.parent / "ledger")
     rt.files.write_text(swt.parent / "ledger/ctx-state.thread.json", thread_record_stand_in("T"))
@@ -68,8 +80,16 @@ def test_deliver_compaction(compact_scenario, harness, body, typed, version, loc
     mid = store.add("runtime", "codeteam", RUNTIME, "Coord-a", "a", body)
     rt.deliver(team.session("a"), mid, team.state)
     assert store.get(mid)["state"] == "delivered"
+    assert store.get(mid)["body"] == body
+    is_resume = body == RESUME_LINE
     if harness == "claude_code":
-        assert herdr.prompts == [("a", body)]
+        if is_resume:
+            assert len(herdr.prompts) == 1
+            assert herdr.prompts[0][0] == "a"
+            delivered = herdr.prompts[0][1]
+            assert ".claude/commands/recover-from-compact.md" in delivered
+        else:
+            assert herdr.prompts == [("a", body)]
         assert herdr.typed == []
         assert herdr.keys == []
         assert calls == []
@@ -80,18 +100,34 @@ def test_deliver_compaction(compact_scenario, harness, body, typed, version, loc
         assert herdr.key_times[0] - herdr.typing_times[0] >= 1
         assert calls == []
     else:
-        expected = (expected_body.format(root=root) if expected_body else
-                    f"Compaction done. Do steps 1-3 of {root.parent / version}/commands/recover-from-compact.md "
-                    "(find your handoff, walk back if needed, check the repo), then carry on with the work in progress.")
-        assert calls == [[CODEX, "queue", "--thread", "T", "--message", expected]]
+        assert len(calls) == 1
+        assert calls[0][:-1] == [CODEX, "queue", "--thread", "T", "--message"]
+        if expected_body:
+            assert calls[0][-1] == expected_body.format(root=root)
+        else:
+            delivered = calls[0][-1]
+            assert str(root.parent / version / "commands/recover-from-compact.md") in delivered
+            if body == "/recover-from-compact":
+                assert str(canonical) not in delivered
+                assert str(legacy) not in delivered
         assert ".claude" not in calls[0][-1]
         assert herdr.prompts == []
         assert herdr.typed == []
         assert herdr.keys == []
+    if is_resume:
+        assert f"next handoff to {canonical}" in delivered
+        if handoff_case == "missing":
+            assert delivered.count(str(canonical)) == 1
+            assert str(legacy) not in delivered
+        else:
+            selected = canonical if handoff_case == "canonical" else legacy
+            assert f"earlier handoff is {selected}" in delivered
 
 
 def test_deliver_reads_launch_once(compact_scenario, monkeypatch):
     team, _, store, rt, root, _ = compact_scenario
+    team.team_json = lambda: {"lanes": {}}
+    team.ports.seats.launch_target = lambda _team, key: SimpleNamespace(session_dir=root / "actual-seat")
     swt = root / "seat/worktree"
     rt.files.ensure_folder(swt.parent / "ledger")
     rt.files.write_text(swt.parent / "ledger/ctx-state.thread.json", thread_record_stand_in("T"))
@@ -107,6 +143,10 @@ def test_deliver_reads_launch_once(compact_scenario, monkeypatch):
 
 def test_queue_compaction_delivery(compact_scenario):
     team, herdr, store, rt, root, calls = compact_scenario
+    team.team_json = lambda: {"lanes": {}}
+    team.ports.seats.launch_target = lambda _team, key: SimpleNamespace(session_dir=root / "actual-seat")
+    handoff = root / "actual-seat/ledger/reports/handoff.md"
+    loop.write(handoff, "previous handoff")
     swt = root / "seat/worktree"
     rt.files.ensure_folder(swt.parent / "ledger")
     rt.files.write_text(swt.parent / "ledger/ctx-state.thread.json", thread_record_stand_in("T"))
@@ -121,10 +161,13 @@ def test_queue_compaction_delivery(compact_scenario):
     assert store.get(mids[0])["state"] == "delivered"
     herdr.screen = SCREEN_EMPTY
     rt.deliver(team.session("a"), mids[1], team.state)
-    expected = (f"Compaction done. Do steps 1-3 of {root}/commands/recover-from-compact.md "
-                "(find your handoff, walk back if needed, check the repo), then carry on with the work in progress.")
-    assert calls == [[CODEX, "queue", "--thread", "T", "--message", expected]]
+    assert len(calls) == 1
+    assert calls[0][:-1] == [CODEX, "queue", "--thread", "T", "--message"]
+    assert str(root / "commands/recover-from-compact.md") in calls[0][-1]
+    assert f"earlier handoff is {handoff}" in calls[0][-1]
+    assert f"next handoff to {handoff}" in calls[0][-1]
     assert herdr.typed == [("a", "/compact")]
+    assert [store.get(mid)["body"] for mid in mids] == [COMPACT_COMMAND, RESUME_LINE]
     assert store.get(mids[1])["state"] == "delivered"
 
 

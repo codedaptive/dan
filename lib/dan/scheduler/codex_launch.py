@@ -9,6 +9,7 @@ from dan.model.team import Session
 from dan.paths.manifest_stem import manifest_stem
 from dan.team.seat_codex_home import seat_codex_home
 from dan.team.team_seat_model import seat_model
+from dan.team.team_seat_recovery import seat_recovery
 
 from .codex_bin import codex_bin
 from .codex_plugin_root import codex_plugin_root
@@ -55,9 +56,14 @@ def codex_launch(rt: Runtime, s: Session, rec: dict) -> dict | None:
         return refuse_codex_launch(rt, s, rec, "codex-plugin-missing")
     target = rt.team.ports.seats.launch_target(rt.team.team_json(), s.key)
     selection = Selection(Harness.CODEX, seat_model(rt.team, s, target.model))
+    thread = codex_thread_id(rt.files, ctx, s.key)
     try:
+        instructions = rt.files.read_text(target.role)
+        if thread is None:
+            recovery = seat_recovery(rt.files, rt.team.product, rt.team.manifest, s.display, target.session_dir)
+            instructions = f"{instructions}\n\n{recovery}"
         profile = rt.team.codex_profile_write(
-            manifest_stem(str(rt.team.manifest)), s.key, rt.files.read_text(target.role), environ=env, codex=codex,
+            manifest_stem(str(rt.team.manifest)), s.key, instructions, environ=env, codex=codex,
             folder=str(target.cwd), selection=selection, policy=rt.team.read_codex_policy(),
             hooks_file=rt.files.read_bytes(root / "hooks" / "hooks.json"),
             trusted_hooks_sha256=record["codex_hooks_sha256"], team_root=str(rt.team.data.root),
@@ -67,7 +73,6 @@ def codex_launch(rt: Runtime, s: Session, rec: dict) -> dict | None:
         return refuse_codex_launch(rt, s, rec, exc.reason)
     except OSError as exc:
         return refuse_codex_launch(rt, s, rec, str(exc))
-    thread = codex_thread_id(rt.files, ctx, s.key)
     argv = rt.team.codex_launch_argv(codex, str(target.cwd), profile.name.removesuffix(".config.toml"), selection,
                                      thread)
     return {"exec_argv": argv, "thread_id": thread, "codex_home": str(home), "profile": profile,

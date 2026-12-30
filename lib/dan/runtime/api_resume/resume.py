@@ -95,7 +95,7 @@ def cmd_compact_now(session: Session, t, args):
             return ports.files.read_text(tr, errors='ignore').count('"compact_boundary"') if tr else 0
         except OSError:
             return 0
-    ports.clock.sleep(3)          # let the turn that posted the handoff end
+    ports.clock.sleep(3)
     before = boundaries()
     if not TypingPanes.type_checked(session, t, team, n, e, "/compact", stop=False):
         Output.say_line(session, f"{n}: compact-now could not type into its tab")
@@ -110,7 +110,9 @@ def cmd_compact_now(session: Session, t, args):
         Output.say_line(session, f"{n}: no compaction seen in 20 min; resume line not typed")
         return
     ports.clock.sleep(5)
-    if TypingPanes.type_checked(session, t, team, n, e, "Compaction done. Do steps 1-3 of .claude/commands/recover-from-compact.md, "
-                         f"then carry on with your work: run `{t.cmd('watch')} {n} --now` and do what it prints.",
+    if TypingPanes.type_checked(session, t, team, n, e, "Compaction done. Follow `Cold-start recovery` in your role "
+                         "file before you act on any mail. Only if MOOT recall is incomplete or fails, "
+                         "use an authorized previous local transcript of this same team and seat, if one exists. Then "
+                         f"carry on with your work: run `{t.cmd('watch')} {n} --now` and do what it prints.",
                          stop=False):
         Output.say_line(session, f"{n}: resumed after /compact")

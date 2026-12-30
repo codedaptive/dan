@@ -5,6 +5,7 @@ from dan.model.mail import FLAG_NO_WAKE, RUNTIME
 from dan.model.scheduler import START_GRACE_S
 from dan.model.team import Session
 from dan.paths.new_stored_names import NEW_STORED
+from dan.team.team_seat_recovery import seat_recovery
 from dan.transcripts.earlier_sids import earlier_sids
 
 from .agy_launch import agy_launch
@@ -62,6 +63,9 @@ def _script(self, s, harness, launch, resume_sid, seat, mail):
         return *self.team.write_launch_script(s, resume_sid=resume_sid, mail=text, **first, **launch), None
     parts = [f"You are {s.display}, part of team {self.team.product}. Messages from the team arrive as prompts that "
              "begin with [codeteam]."]
+    if not resume_sid:
+        target = self.team.ports.seats.launch_target(self.team.team_json(), s.key)
+        parts.append(seat_recovery(self.files, self.team.product, self.team.manifest, s.display, target.session_dir))
     if seat:
         parts.append(f"Resume your seat: /seat-resume {seat}")
     if text:
@@ -126,8 +130,7 @@ def _launch(self, s, st, fresh, pane, resume, harness, launch):
            "earlier_sids": earlier_sids(st.get(s.key, {}), sid, starting_at, fresh.get(s.key, {})),
            "starting_at": starting_at, "awaiting_turn": False, "alerted": False,
            "starve_alerted": False, "wake_requested": None, "first_turn_seen": False, "last_mid": None,
-           "last_mids": [],
-           "stopping_at": None, "stop_reason": None,
+           "last_mids": [], "stopping_at": None, "stop_reason": None,
            "clean_on_exit": None,
            "restart_pending": None, "restart_marked_at": None, "restart_unreadable_reported": None,
            "stop_screen_hold": None,

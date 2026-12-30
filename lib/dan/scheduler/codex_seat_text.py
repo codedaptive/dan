@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from dan.model.team import Session
 
 from .codex_plugin_root import codex_plugin_root
+from .compaction_resume_text import compaction_resume_text
 from .constants import (CODEX_COMMAND_ARGUMENTS, CODEX_COMMAND_LINE, CODEX_RESUME_LINE, REFRESH_COMMANDS,
                         RESUME_LINE)
 from .team_refresh_commands import team_refresh_commands
@@ -38,6 +39,8 @@ def codex_seat_text(rt: Runtime, s: Session, rec: dict, text: str, ctx: dict[str
         root = codex_plugin_root(rt, s, rec, ctx)
         recover = (str(root / "commands" / "recover-from-compact.md") if root
                    else "commands/recover-from-compact.md in the ccdan plugin")
+        if text == RESUME_LINE:
+            return compaction_resume_text(rt, s, recover)
         return CODEX_RESUME_LINE.format(recover=recover)
     match = _COMMAND.match(text)
     if not match or text.split(" ", 1)[0] not in _refresh_words(rt):

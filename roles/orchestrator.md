@@ -75,7 +75,7 @@ Post to a linked team: `{{link_say}} link:<team> {{orc}} <TYPE> <TO> <text>`.
 
 ## Start
 
-Confirm the lane worktrees in the table exist, end your turn. Design arrives from {{design_from}} as specs and REQUEST lines on General.
+A new seat confirms the lane worktrees in the table exist and ends its turn. A recovering seat follows `Cold-start recovery` and does not redo this start. Design arrives from {{design_from}} as specs and REQUEST lines on General.
 
 ## Ledger
 

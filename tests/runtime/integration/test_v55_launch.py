@@ -1,5 +1,6 @@
 # codechi:test zit
 import json
+import shlex
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -33,6 +34,49 @@ def test_resume_requires_local_transcript(runtime_session, tmp_path, shared_file
         shared_files.write_text(path, "")
     assert runtime_session.resume_here("cli", tmp_path, "sid", asked, had) == (asked and here)
     assert ("starting fresh" in capsys.readouterr().out) == (asked and had and not here)
+
+
+@pytest.mark.parametrize("mode,canonical,legacy", [
+    pytest.param("new", False, False, id="new-seat"),
+    pytest.param("resume", True, True, id="ordinary-resume"),
+    pytest.param("recover", True, True, id="canonical-wins"),
+    pytest.param("recover", True, False, id="canonical-only"),
+    pytest.param("recover", False, True, id="legacy-fallback"),
+    pytest.param("recover", False, False, id="transcript-only"),
+])
+def test_write_launch_script_recovery(runtime_session, team, shared_files, mode, canonical, legacy):
+    ledger = team.ledger("orc")
+    for path, exists in ((ledger / "reports" / "handoff.md", canonical), (ledger / "handoff.md", legacy)):
+        if exists:
+            shared_files.ensure_folder(path.parent)
+            shared_files.write_text(path, "fixture handoff")
+    sid = "old-seat-sid" if mode != "recover" else "new-recovery-sid"
+    script = runtime_session.write_launch_script(
+        team, "orc", team.root, "Orc", "", team.home / "roles" / "orc.md", "", "", sid,
+        mode == "resume", recover=mode == "recover",
+    )
+    argv = shlex.split(next(line for line in shared_files.read_text(script).splitlines()
+                            if line.startswith("/bin/claude ")))
+    flag = "--resume" if mode == "resume" else "--session-id"
+    assert argv[argv.index(flag) + 1] == sid
+    assert ("--resume" in argv) == (mode == "resume")
+    prompt = argv[-1]
+    if mode == "recover":
+        assert prompt.index("Cold-start recovery") < prompt.index("codeteam watch orc --now")
+        if canonical or legacy:
+            selected = ledger / "reports" / "handoff.md" if canonical else ledger / "handoff.md"
+            assert str(selected) in prompt
+        else:
+            assert str(ledger / "reports" / "handoff.md") not in prompt
+            assert str(ledger / "handoff.md") not in prompt
+        if canonical:
+            assert str(ledger / "handoff.md") not in prompt
+    elif mode == "new":
+        assert "Cold-start recovery" not in prompt
+        assert "codeteam watch" not in prompt
+    else:
+        assert "Cold-start recovery" not in prompt
+        assert "codeteam watch orc --now" in prompt
 
 
 @pytest.mark.parametrize("model,expected", [("", "claude-haiku-5-5"), ("custom", "custom")], ids=["default", "custom"])

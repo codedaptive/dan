@@ -29,6 +29,9 @@ Report to the user. Keep project files read-only.
 
 ## On every start
 
+On a cold start, follow `Cold-start recovery` first. Then continue the checks below, using results already
+obtained during recovery rather than repeating completed steps.
+
 1. Read `{{decide_cmd}} --list "current milestone"` and `{{milestone_cmd}} --read`.
    Check `{{decide_cmd}} --list "decision needed"` for open questions and `{{decide_cmd}} --list <subject>` for
    the decisions each touches.
@@ -62,6 +65,7 @@ Then end your turn. Never wait inside a turn.
 
 Use the team's decision store for routine status. File `{{decide_cmd}} <subject> <text>` only for `director status`,
 `director watch <id>` and `delivered <milestone>`. Never change the team's milestone or decision records.
+Apart from the reports allowed below, write only your own seat's handoff at `<ledger>/reports/handoff.md`.
 Keep no other files or task list. The records take precedence over conversation and compaction.
 
 ## Director reports
@@ -70,7 +74,7 @@ Save each requested report in Moot first using moot_file_memory with the full Ma
 
     codeteam2 say <manifest> reports <Director-name> REPORT YYYY-MM-DD-topic.md 'Full report'
 
-Read the file back and send its path with your reply. This command saves locally without sending mail. Keep source and project files read-only. This report rule takes precedence over generic memory and handoff guidance.
+Read the file back and send its path with your reply. This command saves locally without sending mail. Keep source and project files read-only. For where a report is saved, this rule takes precedence over generic memory and handoff guidance; it does not replace `Cold-start recovery`.
 
 ## Never
 
@@ -79,4 +83,7 @@ Read the file back and send its path with your reply. This command saves locally
 - Make design rulings or change a spec, role file or manifest.
 - Start, stop or restart any session.
 
-For shell commands use only `{{status}}`, `{{say}}`, `{{question}}`, `{{decide_cmd}}` and `{{milestone_cmd}} --read`. If a step needs more, report it as a finding to the user rather than working around it.
+For shell commands use only `{{status}}`, `{{say}}`, `{{question}}`, `{{decide_cmd}}` and `{{milestone_cmd}} --read`.
+The only exception is read-only access for `Cold-start recovery` (SPEC §34) to your own seat's handoff
+(legacy path only if the canonical file is missing) and, if MOOT recall fails or is incomplete, the previous
+local transcript for this same team and seat. If a step needs more, report it as a finding to the user rather than working around it.

@@ -14,13 +14,12 @@ from dan.testing.scheduler_team import FakeTeam
 
 from loop_support import make_runtime
 
-RESUME = ("Compaction done. Do steps 1-3 of .claude/commands/recover-from-compact.md (find your handoff, walk "
-          "back if needed, check the repo), then carry on with the work in progress.")
-
-
 @pytest.fixture
 def seat(tmp_path):
     team = FakeTeam(tmp_path, ["a"])
+    team.team_json = lambda: {"lanes": {}}
+    team.ports.seats.launch_target = lambda _team, key: SimpleNamespace(session_dir=tmp_path / "seats" / key)
+    loop.write(tmp_path / "seats/a/ledger/reports/handoff.md", "previous handoff")
     pane = FakeHerdr({"a": "working"})
     pane.screen = "❯ "
     pane.births["a"] = loop.clock.now() - 3600
@@ -79,8 +78,14 @@ def test_tick_refresh_before_mail(seat, source):
     assert seat.pane.prompts == [("a", COMPACT[2])]
     record(seat, "user", message={"content": "<command-name>/compact</command-name>"})
     seat.rt.tick()
-    assert seat.pane.prompts == [("a", COMPACT[2]), ("a", RESUME)]
-    record(seat, "user", message={"content": RESUME})
+    assert len(seat.pane.prompts) == 2
+    assert seat.pane.prompts[1][0] == "a"
+    resume = seat.pane.prompts[1][1]
+    handoff = seat.team.dir / "seats/a/ledger/reports/handoff.md"
+    assert f"earlier handoff is {handoff}" in resume
+    assert f"next handoff to {handoff}" in resume
+    assert ".claude/commands/recover-from-compact.md" in resume
+    record(seat, "user", message={"content": resume})
     record(seat, "system", subtype="turn_duration", isSidechain=True)
     seat.rt.tick()
     assert [seat.store.get(mid)["state"] for mid in (mail, later)] == ["queued", "queued"]
@@ -151,7 +156,8 @@ def test_lead_turn_and_stale_ready_cannot_release_compaction(seat):
     assert seat.pane.prompts == [("a", COMPACT[2])]
     record(seat, "user", message={"content": "<local-command-stdout>Compacted</local-command-stdout>"})
     seat.rt.tick()
-    assert seat.pane.prompts[-1] == ("a", RESUME)
+    assert seat.pane.prompts[-1][0] == "a"
+    assert str(seat.team.dir / "seats/a/ledger/reports/handoff.md") in seat.pane.prompts[-1][1]
 
 
 def test_start_keeps_mail_behind_queued_compaction(seat):

@@ -14,6 +14,8 @@ from .codex_launch_thread import codex_launch_thread
 from .codex_pane_transport import CodexPaneTransport
 from .codex_queue_transport import CodexQueueTransport
 from .codex_seat_text import codex_seat_text
+from .compaction_resume_text import compaction_resume_text
+from .constants import RESUME_LINE
 from .orc_send import orc_send
 from .wakes import wakes
 
@@ -30,10 +32,13 @@ def _oldest_typable(rec: dict, msgs: list) -> list:
 
 def seat_transport(rt: Runtime, s: Session, rec: dict, msgs: list) -> tuple[Transport | None, list, str, bool]:
     harness = rt.seat_harness(rt.team.data.manifest, s.key)
-    if harness in (Harness.AGY, Harness.GROK):
-        return CodexPaneTransport(herdr=rt.herdr, clock=rt.clock), msgs, rt.message_text(s, msgs), False
     if harness != Harness.CODEX:
-        return rt.transport, msgs, rt.message_text(s, msgs), False
+        native = harness in (Harness.AGY, Harness.GROK)
+        transport = CodexPaneTransport(herdr=rt.herdr, clock=rt.clock) if native else rt.transport
+        text = rt.message_text(s, msgs)
+        if text == RESUME_LINE:
+            text = compaction_resume_text(rt, s, ".claude/commands/recover-from-compact.md")
+        return transport, msgs, text, False
     ctx, thread, first_due = codex_launch_thread(rt, s.key, rec)
     if first_due:
         msgs = _oldest_typable(rec, msgs)

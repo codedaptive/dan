@@ -155,7 +155,14 @@ def test_runtime_start_launch_and_mail(tmp_path, team_inputs, harness, thread, c
     profile = signature(codex_profile_write).bind(None, *args, **kwargs).arguments
     assert profile["team"] == "team"
     assert profile["seat"] == "a"
-    assert profile["developer_instructions"] == "synthetic role"
+    instructions = profile["developer_instructions"]
+    if thread:
+        assert instructions == "synthetic role"
+    else:
+        assert "synthetic role" in instructions
+        assert "journal" in instructions.lower() and "transcript" in instructions.lower()
+        assert "fixture" in instructions and session.display in instructions
+        assert str(tmp_path / "workcrews/a/ledger/reports/handoff.md") in instructions
     assert profile["codex"] == "/synthetic/codex"
     assert profile["folder"] == str(session.cwd)
     assert profile["selection"] == Selection(Harness.CODEX, "gpt-test")

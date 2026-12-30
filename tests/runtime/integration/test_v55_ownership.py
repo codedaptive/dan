@@ -168,4 +168,8 @@ def test_compact_recovers_only_after_a_new_boundary(runtime_session, team, share
     assert typed[0] == "/compact"
     assert len(typed) == (2 if case == "compacted" else 1)
     if case == "compacted":
-        assert "codeteam watch cli --now" in typed[1]
+        prompt = typed[1]
+        watch = prompt.index("codeteam watch cli --now")
+        assert prompt.index("Cold-start recovery") < watch
+        assert prompt.index("authorized previous local transcript") < prompt.index("same team and seat") < watch
+        assert ".claude/commands/recover-from-compact.md" not in prompt

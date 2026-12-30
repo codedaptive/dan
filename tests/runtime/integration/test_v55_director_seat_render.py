@@ -4,6 +4,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
+from dan.runtime.team import Team
 
 from seat_role_team import seat_role_team
 
@@ -27,11 +28,22 @@ def test_render_director_seat(runtime_session, seat_role_team, shared_files, tmp
     seat_role_team.designers = lambda: ["Designer-Q"]
     if with_director:
         seat_role_team.assistants["Director-Q"] = {"agent": "director", "home": str(tmp_path / "dir-home")}
+    seat_role_team.staff = lambda: Team.staff(seat_role_team)
     runtime_session.render_roles(seat_role_team, {"lanes": {}})
 
     out = seat_role_team.home / "roles"
     orc = shared_files.read_text(out / "orc.md")
     designer = shared_files.read_text(out / "Designer-Q.md")
+    names = ["orc", "Docs", "Designer-Q"] + (["Director-Q"] if with_director else [])
+    for name in names:
+        text = shared_files.read_text(out / f"{name}.md")
+        assert text.count("\n## Cold-start recovery\n") == 1
+        recovery = text.split("\n## Cold-start recovery\n", 1)[1].split("\n## ", 1)[0]
+        assert recovery.count(str(seat_role_team.ledger(name) / "reports" / "handoff.md")) == 1
+        for number, tokens in ((1, ("role", "handoff")), (2, ("moot", "journal")), (3, ("transcript",))):
+            step = next(line.lower() for line in recovery.splitlines() if line.startswith(f"{number}. "))
+            assert all(token in step for token in tokens)
+        assert all(token in recovery.lower() for token in ("mail", "hold"))
     assert "{{" not in orc
     assert "{{" not in designer
     if with_director:

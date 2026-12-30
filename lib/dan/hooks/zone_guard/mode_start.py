@@ -13,6 +13,7 @@ from dan.hooks.zone_guard.log import log
 from dan.hooks.zone_guard.rule_text import rule_text
 from dan.hooks.zone_guard.save_state import save_state
 from dan.paths.env_name import env_name
+from dan.paths.handoff_path import handoff_path
 from dan.paths.program_name import program_name
 
 
@@ -20,6 +21,11 @@ def _owns_doc(ctx, rel):
     """True for <ZONE>_*.md in docs/reference, docs/_public/reference or docs/internal/reference
     (the rule is lane_walls')."""
     return lane_rule(ctx).owns_doc(rel)
+
+
+def _handoff(ctx):
+    path = handoff_path(ctx.LANE_DIR / "ledger", read_exists=ctx.ports.files.exists)
+    return path if ctx.ports.files.exists(path) else None
 
 
 def _zone_brief(ctx, source):
@@ -37,10 +43,10 @@ def _zone_brief(ctx, source):
             docs += sorted(f"{sub}/{f.name}" for f in map(Path, ctx.ports.files.glob(str(ref / "*.md"))) if _owns_doc(ctx, f"{sub}/{f.name}"))
     if docs:
         spec += ("\n\n" if spec else "") + "Your zone's SPEC and INTERFACE: " + ", ".join(f"`{d}`" for d in docs) + "."
-    handoff = ctx.LANE_DIR / "ledger" / "reports" / "handoff.md"
+    handoff = _handoff(ctx)
     hand = (f"Your handoff file: `{handoff}` (written "
             f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(ctx.ports.files.info(handoff).mtime))})."
-            if ctx.ports.files.exists(handoff) else "No handoff file yet.")
+            if handoff else "No handoff file yet.")
     try:
         parked = ctx.ports.files.exists(ctx.PENDING_MOOT) and ctx.ports.files.read_text(ctx.PENDING_MOOT, errors='ignore').strip()
     except OSError:
@@ -89,9 +95,9 @@ def mode_start(ctx, d):
     if active(ctx):
         ctx.output(_zone_brief(ctx, source))
     elif source == "compact":
-        handoff = ctx.LANE_DIR / "ledger" / "reports" / "handoff.md"
+        handoff = _handoff(ctx)
         ctx.output(f"You ({ctx.LANE} lane) have just compacted. Before anything else, do steps 1-3 of "
               ".claude/commands/recover-from-compact.md (find your handoff, walk back if needed, check the "
               f"repo), then carry on with the work in progress; step 4's 'wait' does not apply to a lane "
-              f"session. Your handoff file: `{handoff}`.")
+              "session." + (f" Your handoff file: `{handoff}`." if handoff else ""))
     log(ctx, "brief", source)

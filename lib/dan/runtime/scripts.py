@@ -9,6 +9,7 @@ from pathlib import Path
 from dan.manifest import launch
 from dan.manifest.landing import land_v55
 from dan.paths.env_name import env_name
+from dan.paths.handoff_path import handoff_path
 from dan.runtime.lane_exchange import lane_exchange
 
 from .resources import Resources
@@ -87,19 +88,27 @@ class Scripts(Resources):
                 "it prints the messages waiting in your inbox. Carry out the requests in them, as your role file directs, then end your turn.",
             ]
         elif recover:
+            handoff = handoff_path(t.ledger(name), read_exists=self.ports.files.exists)
             flags += [
                 "--session-id",
                 sid,
-                f"You are starting fresh. Run /recover-from-compact to pick up your handoff "
-                f"(a copy is in {t.ledger(name) / 'reports' / 'handoff.md'}). Then run "
+                "You are starting fresh after an earlier session of this seat. Follow `Cold-start recovery` in your "
+                "role file before you act on any mail; "
+                + (
+                    f"your handoff is `{handoff}`"
+                    if self.ports.files.exists(handoff)
+                    else "do not assume a handoff exists"
+                )
+                + ". Only if MOOT recall is incomplete or fails, use an authorized previous local "
+                "transcript of this same team and seat, if one exists. Then run "
                 f"`{t.cmd('watch')} {name} --now` and carry out the requests it prints, as your role file directs. "
-                f"When the work is done or waiting on others, end your turn.",
+                "When the work is done or waiting on others, end your turn.",
             ]
         else:
             flags += ["--session-id", sid, "Start your first task."]
         cmd = " ".join(shlex.quote(str(f)) for f in [self.CLAUDE_BIN, *flags])
         exports = self.launch_exports(t, name, display, model)
-        manifest_env = len(self.session_env(t))  # launch_exports' first entries, single-quoted whatever their name
+        manifest_env = len(self.session_env(t))
         env = (
             "".join(f"export {k}='{v}'\n" for k, v in exports[:manifest_env])
             + f"mkdir -p '{t.scratchpad(name)}' '{t.ledger(name) / 'memory' / 'auto'}'\n"

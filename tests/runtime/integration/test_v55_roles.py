@@ -173,11 +173,14 @@ def test_common_values_without_mirror_remote(runtime_session, seat_role_team, br
     pytest.param("Kong", "kong", False, "kong", None, False, "v1", None, id="kong-v1"),
     pytest.param("Nagatha", "nagatha", False, "kong", None, False, None, None, id="nagatha-v1"),
     pytest.param("Kong", "kong", True, "kong", None, True, None, "DAN_", id="kong-v55-prefixed"),
+    pytest.param("Backporter", "backporter", True, "kong", None, False, None, None, id="backporter"),
+    pytest.param("Helper", "generic", True, "kong", None, False, None, None, id="generic-assistant"),
 ])
 def test_render_assistant_roles(runtime_session, seat_role_team, shared_files, monkeypatch, name, role, landing, approval, review, session, interface, prefix):
     root = Path(__file__).resolve().parents[3] / "roles"
     shared_files.ensure_folder(runtime_session.ROLES_DIR / "assistants")
     shared_files.write_text(runtime_session.ROLES_DIR / "orchestrator.md", (root / "orchestrator.md").read_text())
+    shared_files.write_text(runtime_session.ROLES_DIR / "assistant.md", (root / "assistant.md").read_text())
     for template in (root / "assistants").glob("*.md"):
         shared_files.write_text(runtime_session.ROLES_DIR / "assistants" / template.name, template.read_text())
     seat_role_team.m["land"].update(enabled=landing, approval=approval)
@@ -185,11 +188,36 @@ def test_render_assistant_roles(runtime_session, seat_role_team, shared_files, m
         seat_role_team.m["review"] = review
     seat_role_team.mirror_remote = "none"
     seat_role_team.assistants = {name: {"role": role}}
+    if role == "backporter":
+        seat_role_team.m["tool_owner"] = True
     seat_role_team.staff = lambda: ["orc", name]
     if prefix:
         monkeypatch.setattr("dan.runtime.role_values.env_name", lambda key: prefix + key)
     runtime_session.render_roles(seat_role_team, {"lanes": {}})
     text = shared_files.read_text(seat_role_team.home / "roles" / f"{name}.md")
+    assert text.count("\n## Cold-start recovery\n") == 1
+    recovery = text.split("\n## Cold-start recovery\n", 1)[1].split("\n## ", 1)[0]
+    assert recovery.count(str(seat_role_team.ledger(name) / "reports" / "handoff.md")) == 1
+    for number, tokens in ((1, ("role", "handoff")), (2, ("moot", "journal")), (3, ("transcript",))):
+        step = next(line.lower() for line in recovery.splitlines() if line.startswith(f"{number}. "))
+        assert all(token in step for token in tokens)
+    assert all(token in recovery.lower() for token in ("mail", "hold"))
+    if role == "backporter":
+        delivery = text.split("\n## Assigned downstream delivery\n", 1)[1].split("\n## ", 1)[0]
+        assert all(token in delivery for token in ("candidate.yml", "release.yml", "run ID"))
+        assert all(token in delivery.lower() for token in (
+            "explicitly assigned", "within your authorized folders", "for access before editing",
+            "monitor", "failure", "completion", "keep their checks, signing and approvals",
+            "no change to a dan harness, gate or hook", "never retry or rerun it automatically",
+        ))
+        resume = next(line.lower() for line in delivery.splitlines() if "resume monitoring" in line.lower())
+        assert all(token in resume for token in (
+            "if the run is still open", "same run id from your handoff", "already terminal",
+            "read the recorded result", "do not dispatch it again",
+        ))
+        assert any("no watcher" in line.lower() and "team mail" in line.lower() for line in text.splitlines())
+        assert "\n## Requests from other teams\n" in text
+        assert "\n## Helpers\n" not in text
     if interface == "scripted":
         assert "Interface sync:" not in text
         assert "boundary finding, severity 1" in runtime_session.land_role_values(seat_role_team)["kong_interface_flaw"]
@@ -235,6 +263,13 @@ def test_render_roles_codex_helper_wiring(init_git_team, key, codex):
     lane = {"path": "runtime", "role": "owner", "job": "", "guide": "runtime/AGENTS.md"}
     session.render_roles(team, {"lanes": {"runtime": lane}})
     text = (team.home / "roles" / f"{key}.md").read_text()
+    assert text.count("\n## Cold-start recovery\n") == 1
+    recovery = text.split("\n## Cold-start recovery\n", 1)[1].split("\n## ", 1)[0]
+    assert recovery.count(str(team.ledger(key) / "reports" / "handoff.md")) == 1
+    for number, tokens in ((1, ("role", "handoff")), (2, ("moot", "journal")), (3, ("transcript",))):
+        step = next(line.lower() for line in recovery.splitlines() if line.startswith(f"{number}. "))
+        assert all(token in step for token in tokens)
+    assert all(token in recovery.lower() for token in ("mail", "hold"))
     command = f"codeteam2 helper {key} <agent> <prompt>"
     assert (command in text) is codex
     if codex:
