@@ -13,24 +13,26 @@ from dan.team.team_thread_record import thread_record
 @pytest.mark.parametrize("case,backend,delivery_id", [
     ("fresh", "files", None), ("fresh", "moot", None), ("fresh-no-start", "files", None),
     ("resume", "files", None), ("resume", "moot", None),
-    ("seat-resume", "files", None), ("refused", "files", None), ("claude-override", "files", None),
+    ("seat-resume", "files", None), ("refused", "files", None), ("missing-model", "files", None),
+    ("claude-override", "files", None),
     ("fresh", "files", "recovery-123"), ("resume", "files", "recovery-123"),
     ("seat-resume", "files", "recovery-123"), ("claude-seat-resume", "files", "recovery-123"),
 ])
 def test_write_launch_script_codex(tmp_path, team_inputs, case, backend, delivery_id):
     team = Team(*team_inputs(
-        tmp_path, env={"HOME": str(tmp_path)},
-        manifest={"harness": "codex", "codex_model": "gpt-5.4", "effort": "high",
-                  "memory": {"backend": backend}},
+        tmp_path, env={"HOME": str(tmp_path), "CODEX_HOME": str(tmp_path / "outside-process")},
+        manifest={"harness": "codex", "effort": "high", "memory": {"backend": backend},
+                  **({} if case == "missing-model" else {"codex_model": "gpt-5.4"})},
         assistants={"writer": {"harness": "claude"}},
-        cfg={"session_env": {"orc": {"CODETEAM_START_ID": "configured"},
+        cfg={"session_env": {"orc": {"CODETEAM_START_ID": "configured", "CODEX_HOME": "/outside-config"},
                              "writer": {"CODETEAM_START_ID": "configured"}}},
         record={"exists": True, "harness": {"codex": True, "claude_code": True}},
     ))
     files = team.ports.files
     seats = team.ports.seats
     seats.codex_bin = str(tmp_path / "installed" / "codex")
-    snapshot = str(tmp_path / "checked-profile.toml")
+    profile_stem = "dan-test-orc-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    snapshot = str(team.home / "codex-home" / "profiles" / f"{profile_stem}.toml")
     seats.snapshot = Mock(return_value=snapshot)
     seats.policy = str(tmp_path / "host-policy.toml")
     seats.team_config = str(tmp_path / "team-config.toml")
@@ -47,10 +49,13 @@ def test_write_launch_script_codex(tmp_path, team_inputs, case, backend, deliver
             "thread_id": "thread-123", "rollout": str(tmp_path / "rollout.jsonl")
         }))
     script = team.dir / "launch" / f"{key}.sh"
-    if case == "refused":
-        with pytest.raises(ModelRefused):
+    if case in ("refused", "missing-model"):
+        with pytest.raises(ModelRefused) as error:
             team.write_launch_script(seat, mail="private mail")
         assert not files.exists(script)
+        if case == "missing-model":
+            assert "codex_model" in str(error.value)
+            seats.check_codex_launch.assert_not_called()
         return
 
     binding = {}
@@ -85,9 +90,16 @@ def test_write_launch_script_codex(tmp_path, team_inputs, case, backend, deliver
             "seat": "orc", "effort": "high",
         }
         seats.snapshot.assert_called_once_with("orc")
+        assert snapshot.startswith("/")
+        assert seats.check_codex_launch.call_args.args[1] == argv[1:-1]
+        assert seats.check_codex_launch.call_args.args[2]["CODEX_HOME"] == str(team.home / "codex-home")
+        exports = [line for line in text.splitlines() if line.startswith("export CODEX_HOME=")]
+        assert exports == [f"export CODEX_HOME={shlex.quote(str(team.home / 'codex-home'))}"]
         assert argv[1] == seats.codex_bin
         assert "--no-daemon" in argv
-        for flag, value in [("-C", str(tmp_path / "repo")), ("-p", snapshot), ("-m", "gpt-5.4"),
+        assert argv.count("-p") == 1
+        assert argv.count("-m") == 1
+        for flag, value in [("-C", str(tmp_path / "repo")), ("-p", profile_stem), ("-m", "gpt-5.4"),
                             ("-s", "danger-full-access"), ("-a", "never")]:
             assert argv[argv.index(flag) + 1] == value
         if case == "resume":

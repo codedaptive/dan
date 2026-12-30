@@ -76,7 +76,7 @@ def test_write_launch_script_codex_real(tmp_path, monkeypatch, seat, approval, p
     text = path.read_text()
     argv = shlex.split(text[text.index("\nexec ") + 1:])
     assert argv[:-1] == [
-        "exec", str(binary), "--no-daemon", "-C", str(repo), "-p", str(snapshot),
+        "exec", str(binary), "--no-daemon", "-C", str(repo), "-p", f"dan-launch-test-{seat}-{digest}",
         "-m", "gpt-5.4", "-s", "danger-full-access", "-a", "never",
     ]
     exports = [line for line in text.splitlines() if line.startswith("export CODEX_HOME=")]
