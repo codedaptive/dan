@@ -85,17 +85,22 @@ def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict):
                           else _join_with_pass(ports, team, rec, row, state))
             if result.status == "joined":
                 rec.pop("retake", None)
+                revision = git(ports, rec["tree"], "rev-parse", bookmark).stdout.strip()
+                if revision != state.zone_before or "join_receipt" not in rec:
+                    rec["join_receipt"] = {"revision": revision, "set": seen[2][0] if seen[2] else None}
+                    team.save_wo(rec)
                 record_join(ports, team, rec, revisions)
             return result
         except JjError as error:
             ports.exit_on_paused(f"join {wo}", error)
-            answer = error.answer
-            if not (isinstance(answer, dict) and answer.get("outcome") == "refused" and "partner" in answer):
-                raise
-        team.save_wo(rec)
-        print(f"refused {wo}: partner {answer['partner']} conflicts in {', '.join(answer.get('files', ()))}; "
-              "nothing moved; resolve with the partner, then join again")
-        sys.exit(GATE)
+            match error.answer:
+                case {"outcome": "refused", "partner": partner} as answer:
+                    team.save_wo(rec)
+                    print(f"refused {wo}: partner {partner} conflicts in {', '.join(answer.get('files', ()))}; "
+                          "nothing moved; resolve with the partner, then join again")
+                    sys.exit(GATE)
+                case _:
+                    raise
 
 
 def _lock_partners(

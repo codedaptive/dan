@@ -15,6 +15,7 @@ from dan.landing.folders.producer_folder import producer_folder
 from dan.landing.folders.restore_zone_folder import restore_zone_folder
 from dan.landing.folders.set_zit_folder_head import set_zit_folder_head
 from dan.landing.folders.validation import plain_zit_run, zone_run_tip
+from dan.landing.folders.zone_order_close import ZoneOrderClose
 from dan.landing.folders.zone_push import land_zone
 from dan.landing.folders.zones import ccwuji_folder_retry, existing_zone_folder
 from dan.landing.moves.change_lock import change_lock
@@ -30,6 +31,8 @@ def cmd_zit(ports: LandingPorts, team, a):
     on another commit is followed at once by a run on that commit; the last run gives the verdict and the landing. A
     folder that could not be brought back to its zone ends the runs."""
     require_landing(ports, "zit", team)
+    if ZoneOrderClose(ports, team, a.zone).resume():
+        return
     folder = existing_zone_folder(ports, team, "zit", a.zone)
     while True:
         passed, tip, merge, fault = _run(ports, team, folder, a.zone)

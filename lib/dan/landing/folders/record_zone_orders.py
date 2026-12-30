@@ -1,14 +1,17 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager, suppress
+from contextlib import ExitStack, contextmanager
 from functools import partial
-from hashlib import sha256
+from pathlib import Path
 
+from dan.landing.features.refuse_feature import refuse_feature
 from dan.landing.folders.finish_zone_order import finish_zone_order
 from dan.landing.folders.kept_line import kept_line
 from dan.landing.folders.record_zone_order_test import record_zone_order_test
-from dan.landing.moves.locks import file_lock
+from dan.landing.folders.remove import remove_request_tree
+from dan.landing.folders.require_fresh_close_history import require_fresh_close_history
+from dan.landing.folders.zone_order_close import ZoneOrderClose
 from dan.landing.review.records import read_landing_rows
 from dan.landing.review.zit_verdict import zit_verdict
 from dan.model.policy_fault import PolicyFault
@@ -16,75 +19,97 @@ from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 
-def record_zone_orders(ports: LandingPorts, team: Team, zone: str, commit: str,
-                       held: list[dict]) -> Callable[[dict, str, str, Callable[[], None]], str | None]:
-    """Record the zone-test result at commit of each request in held that has no saved close proof and whose
-    order_state is open, and return finish(rec, ref, sha, remove), to ask once the push of commit has read back.
-    Under the order's lock it reads the record and state again and returns finish_zone_order's outcome. None means
-    the request is held, with the reason on stderr."""
-    receipts = _receipts(ports, team, zone, commit) if held else []
-    tests = {rec["wo"]: _record_test(ports, rec["wo"], zone, commit, receipts)
-             for rec in held if "verified_close" not in rec and _is_open(ports, rec["wo"])}
-    return partial(_finish, ports, team, zone, commit, tests)
+@contextmanager
+def record_zone_orders(close: ZoneOrderClose, commit: str, held: list[dict]) -> Iterator[Callable[[str, str], None]]:
+    """Preflight the whole batch before writing any test results. Hold its locks through readback and close."""
+    ports, team, zone = close.ports, close.team, close.zone
+    with ExitStack() as locks:
+        orders = []
+        for wo in sorted(rec["wo"] for rec in held):
+            rec = locks.enter_context(close.locked(wo))
+            if "joined" not in rec or "verified_close" in rec:
+                refuse_feature(ports, f"proof-mismatch {wo}: joined record changed", "proof-mismatch")
+            state = close.state(wo)
+            if state == "open":
+                orders.append(rec)
+            else:
+                ports.emit(kept_line(wo, f"order {state}, no close started"), file=ports.stderr())
+        receipts = _receipts(ports, team, zone, commit) if orders else []
+        for rec in orders:
+            _require_receipts(ports, rec, receipts)
+            try:
+                require_fresh_close_history(ports, order=rec["wo"])
+            except AttributeError as error:
+                refuse_feature(ports, f"proof-unavailable {rec['wo']}: history: {error}", "proof-unavailable")
+        tested = [(rec, _record_test(ports, rec["wo"], zone, commit, receipts)) for rec in orders]
+        yield partial(_finish, close, commit, tested)
 
 
-def _is_open(ports: LandingPorts, wo: str) -> bool:
-    with suppress(PolicyFault, AttributeError):
-        return ports.feature_policy.order_state(wo, store=ports.promotion_store) == "open"
-    return False
+def _record_test(ports: LandingPorts, wo: str, zone: str, commit: str, receipts: list[str]) -> str:
+    try:
+        result = record_zone_order_test(ports, order=wo, zone=zone, revision=commit, receipts=receipts)
+    except (PolicyFault, AttributeError) as error:
+        refuse_feature(ports, f"proof-unavailable {wo}: zone-test: {error} {getattr(error, 'detail', '')}".rstrip(),
+                       "proof-unavailable")
+    if not result:
+        refuse_feature(ports, f"proof-unavailable {wo}: zone-test result at {commit}", "proof-unavailable")
+    return result
+
+
+def _finish(close: ZoneOrderClose, commit: str, tested: list[tuple[dict, str]], ref: str, sha: str) -> None:
+    """Save every eligible order's exact proof before any report, removal or close can interrupt the batch."""
+    ports, team = close.ports, close.team
+    prepared = []
+    refusal = None
+    for rec, test_id in tested:
+        try:
+            with close.guard(rec):
+                state = close.state(rec["wo"])
+                if state != "open":
+                    ports.emit(kept_line(rec["wo"], f"order {state}, no close started"), file=ports.stderr())
+                    continue
+                deferred: list[Callable[[], str]] = []
+                finish_zone_order(ports, team, rec, zone=close.zone, revision=commit, zone_test_id=test_id,
+                                  ref=ref, sha=sha, state=state, remove=partial(remove_request_tree, ports, team, rec),
+                                  defer=deferred.append)
+                if deferred:
+                    prepared.append((rec, deferred[0]))
+                else:
+                    ports.emit(f"held {rec['wo']}: no passing proof pair at {commit}", file=ports.stderr())
+        except SystemExit as error:
+            if getattr(error, "rule", None) not in ("proof-mismatch", "proof-unavailable"):
+                raise
+            refusal = refusal or error
+    if refusal:
+        raise refusal
+    for rec, run in prepared:
+        close.finish(rec, commit, run)
+
+
+def _require_receipts(ports: LandingPorts, rec: dict, receipts: list[str]) -> None:
+    join = rec.get("join_receipt")
+    missing = []
+    if not isinstance(join, dict):
+        missing.append("join receipt")
+    elif not _text(join.get("revision")):
+        missing.append("join revision")
+    elif "set" not in join or not (join["set"] is None or _text(join["set"])):
+        missing.append("join set")
+    if not receipts:
+        missing.append("zone-test-pass receipt")
+    tree = Path(rec["tree"])
+    if not (ports.files.is_link(tree) or ports.files.exists(tree)):
+        missing.append("saved disposition")
+    if missing:
+        refuse_feature(ports, f"proof-unavailable {rec['wo']}: {', '.join(missing)}", "proof-unavailable")
+
+
+def _text(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip())
 
 
 def _receipts(ports: LandingPorts, team: Team, zone: str, commit: str) -> list[str]:
-    """The receipts of the zone's latest ZIT row at exactly commit; none when that row failed or names none."""
     row = next((row for row in reversed(read_landing_rows(team, ports=ports))
                 if row.get("commit") == commit and zit_verdict(row, zone) is not None), None)
-    return row.get("result_ids", []) if row and zit_verdict(row, zone) else []
-
-
-def _record_test(ports: LandingPorts, wo: str, zone: str, commit: str, receipts: list[str]) -> str | None:
-    try:
-        return record_zone_order_test(ports, order=wo, zone=zone, revision=commit, receipts=receipts)
-    except (PolicyFault, AttributeError) as error:
-        ports.emit(f"zone-test not recorded for {wo}: {error} {getattr(error, 'detail', '')}".rstrip(),
-                   file=ports.stderr())
-        return None
-
-
-def _finish(ports: LandingPorts, team: Team, zone: str, commit: str, tests: dict[str, str | None], rec: dict,
-            ref: str, sha: str, remove: Callable[[], None]) -> str | None:
-    wo = rec["wo"]
-    try:
-        with _order_lock(ports, wo):
-            if not ports.files.exists(team.wo_file(wo)):
-                return None
-            rec.update(team.wo(wo))
-            state = ports.feature_policy.order_state(wo, store=ports.promotion_store)
-            outcome = finish_zone_order(ports, team, rec, zone=zone, revision=commit, zone_test_id=tests.get(wo),
-                                        ref=ref, sha=sha, state=state, remove=remove)
-    except (PolicyFault, AttributeError, OSError, ImportError) as error:
-        ports.emit(f"held {wo}: order not finished: {error} {getattr(error, 'detail', '')}".rstrip(),
-                   file=ports.stderr())
-        return None
-    if not outcome:
-        proven = tests.get(wo) or rec.get("verified_close")
-        ports.emit(_held_line(wo, state, commit, bool(proven)), file=ports.stderr())
-    return outcome
-
-
-def _held_line(wo: str, state: str | None, commit: str, tested: bool) -> str:
-    if state in ("closed", "withdrawn"):
-        return kept_line(wo, f"order already {state}, no close started")
-    if state != "open":
-        return f"held {wo}: order_state is {state or 'unavailable'}, no close started"
-    reason = (f"no passing proof pair was finished at {commit}" if tested
-              else f"no zone-test result recorded at {commit}")
-    return f"held {wo}: order not closed: {reason}"
-
-
-@contextmanager
-def _order_lock(ports: LandingPorts, wo: str) -> Iterator[None]:
-    """One exclusive lock per (policy store, order), beside the resolved store, shared by every process closing it."""
-    store = ports.files.resolve(ports.promotion_store)
-    ports.files.ensure_folder(store.parent)
-    with file_lock(ports, store.parent / f"{store.name}.order-{sha256(wo.encode()).hexdigest()}.lock"):
-        yield
+    ids = row.get("result_ids") if row and zit_verdict(row, zone) else None
+    return ids if isinstance(ids, list) and all(map(_text, ids)) else []
