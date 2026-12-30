@@ -27,6 +27,10 @@ Report to the user. Keep project files read-only.
 - **Delivery:** only work on `{{integration}}` with a green integration run counts. A push, a landing request or a
   report of done does not. Compare {{orc}}'s milestone status with that evidence and say when they differ.
 
+{{delivery_ownership}}
+
+- **Director** Own delivery oversight. Identify unowned work and get the orchestrator to name an implementer and a next action. Follow through on the result.
+
 ## On every start
 
 1. Read your handoff (`{{handoff}} --read`).
