@@ -186,13 +186,15 @@ class _OrderIdentity:
     done_when: str
     attempt_of: str | None
     dependencies: tuple[str, ...]
+    evidence = ("seed-evidence", "test-id", "push-id")
 
     def differences(self, other):
         return tuple(field.name for field in fields(self) if getattr(self, field.name) != getattr(other, field.name))
 
 
 @pytest.mark.parametrize("case", [
-    "verified", "reversed", "competing-pair", "opaque-evidence", "open", "withdrawn", "absent-state", "empty-state",
+    "verified", "reversed", "competing-pair", "opaque-evidence", "cumulative-evidence", "open", "withdrawn",
+    "absent-state", "empty-state",
     "absent-identity", "goal-mismatch", "attempt-mismatch", "absent-results", "missing-store", "empty-results",
     "malformed-results", "no-closing-ids", "empty-closing-ids", "one-closing-id", "three-closing-ids",
     "duplicate-closing-id", "duplicate-result-id", "test-missing", "push-missing", "test-wrong-kind", "push-wrong-kind",
@@ -229,8 +231,10 @@ def test_require_verified_predecessor(case):
     if case == "opaque-evidence":
         test, push = replace(test, evidence=()), replace(push, evidence=("uninterpreted",))
     results = (() if case == "test-missing" else (test,)) + (() if case == "push-missing" else (push,))
-    if case not in ("verified", "reversed", "opaque-evidence"):
+    if case not in ("verified", "reversed", "opaque-evidence", "cumulative-evidence"):
         results += (other_test, other_push)
+    if case == "cumulative-evidence":
+        results += (replace(test, id="seed-evidence", name="approval"),)
     if case == "duplicate-result-id":
         results += (test,)
     closing_ids = {
@@ -247,7 +251,7 @@ def test_require_verified_predecessor(case):
         feature_policy=SimpleNamespace(order=Mock(return_value=identity)),
         promotion=SimpleNamespace(stored_results=Mock(return_value=SimpleNamespace(state=result_state, results=results))),
     )
-    if case in ("verified", "reversed", "competing-pair", "opaque-evidence"):
+    if case in ("verified", "reversed", "competing-pair", "opaque-evidence", "cumulative-evidence"):
         assert require_verified_predecessor(ports, "wo-cut", "previous", facts, state, closing_ids=closing_ids) is None
         ports.promotion.stored_results.assert_called_once_with("previous", store=Path("team/ccwko/store"))
     else:

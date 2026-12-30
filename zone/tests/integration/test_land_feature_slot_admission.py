@@ -132,7 +132,7 @@ def test_wo_cut_attempt_feature_slot(slot_case, case):
     parent = "foreign" if case == "foreign-parent" else "parent"
     group = "web" if case == "wrong-group" else "app"
     if case != "missing":
-        c.seed("holder", "--parent", parent, "--group", group,
+        c.seed("holder", "--parent", parent, "--group", group, "--evidence", "seed-evidence",
                *(["--depends-on", "producer"] if dependencies else []),
                done_when="retained done" if case == "landed-metadata" else "done")
         if case == "withdrawn":
@@ -143,7 +143,7 @@ def test_wo_cut_attempt_feature_slot(slot_case, case):
             c.local_child("holder", group, "cut" if case == "open" else "withdrawn" if case == "withdrawn" else "closed",
                           dependencies)
     if case in ("stale", "chained", "stale-open", "tip-open"):
-        c.seed("tip", "--parent", "parent", "--group", "app", "--attempt-of", "holder",
+        c.seed("tip", "--parent", "parent", "--group", "app", "--attempt-of", "holder", "--evidence", "seed-evidence",
                *(["--depends-on", "producer"] if dependencies else []))
         if case in ("stale", "chained"):
             c.close("tip")
