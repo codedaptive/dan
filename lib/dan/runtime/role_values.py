@@ -172,6 +172,20 @@ class RoleValues(Resources):
             "designer_channel": (t.assistant_channel(t.designers()[0]) if t.designers() else t.general),
             "deciders": ", ".join(self.deciders(t)),
             "question": question,
+            "question_routing": (
+                f"`{question} list` shows the team's whole list of open questions for the user. A question's owner is "
+                "the seat recorded as asker on its line (`- <id> | <date> <seat> | ...`); when the line ends with an "
+                "explicit `| Origin: <seat>` field that names exactly a session in this team's manifest, that seat is "
+                "the owner and the recorded asker filed it for them; otherwise the recorded asker stays the owner. "
+                "Nothing else decides it: never read an owner from the question's wording, and never write an "
+                "`Origin:` field yourself. Route a question another seat owns by sending that seat its ID; never send "
+                "one to yourself. Where your authority covers it, the moment the user answers one run "
+                f'`{question} answered <ID> "<the user\'s answer>"` and send the answer to its owner if that is '
+                "another seat; for one that no longer needs the user run "
+                f'`{question} withdraw <ID> --reason "<why>"`. If you may not message the owner or may not run the '
+                f"command, and you are not {t.orc_name()}, forward it to {t.orc_name()}. Never answer one for the "
+                "user; routing or retiring a question lifts no hold and adds no authority."
+            ),
             "open_route": (
                 f" Send the choice to {t.designers()[0]} as one line on `{t.assistant_channel(t.designers()[0])}`, "
                 "so a lasting answer goes into the spec with an ADR."
@@ -186,12 +200,8 @@ class RoleValues(Resources):
                 "the problem naming what was checked and `--pick` your recommendation. The problem is one plain "
                 "sentence saying what the team will do if the user does not answer, or, with options (two or "
                 "more, only where they help), a problem ending in the question; detail goes in a report named "
-                f"with `--detail`. The status bar counts those lines, which are kept only through `{question}`"
-            ),
-            "questions_by": (
-                f"the designer's, written only with `{question}` (you send a question to the designer"
-                if t.designers()
-                else f"yours, written only with `{question}` (you enter each question with its `ask`"
+                "with `--detail`. A seat's status bar counts only that seat's own open questions, which are kept only "
+                f"through `{question}`"
             ),
             "design_from": f"the user and {t.designers()[0]}" if t.designers() else "the user",
             "status_file": t.home / "status.md",
