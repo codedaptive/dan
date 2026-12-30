@@ -34,8 +34,8 @@ def test_wo_cut_and_join(tmp_path, monkeypatch, request, case):
         pytest.fail("CCWKO_FEATURE_BINARY does not name an available file")
 
     from dan.adapters.ccwko import Ccwko
-    from dan.landing.shared.commands import now
     from dan.paths.ccwko_store import ccwko_store
+    from dan.timefmt.stamp import Stamp, stamp
 
     local_bin = tmp_path / "home/.local/bin"
     local_bin.mkdir(parents=True, exist_ok=True)
@@ -51,7 +51,7 @@ def test_wo_cut_and_join(tmp_path, monkeypatch, request, case):
     def seed_parent(parent):
         if policy.order(parent, store=store) is None:
             policy.cut(parent, store=store, group="app", goal="goal", done_when="done",
-                       at=now(ports), actor="test")
+                       at=stamp(ports.clock.now(), Stamp.UTC), actor="test")
 
     if case == "cleanup-failure":
         command("wo-cut", "feature", "--goal", "goal", "--done", "done")
