@@ -98,10 +98,12 @@ class Ccwko:
         finally:
             self.files.discard_folder(folder)
 
-    def cut(self, child: str, *, store: FilePath, group: str, goal: str, done_when: str, at: str, actor: str,
+    def cut(self, child: str, *, store: FilePath, group: str | None, goal: str, done_when: str, at: str, actor: str,
             parent: str | None = None, depends_on: Sequence[str] = (),
             evidence: Sequence[str] = (), attempt_of: str | None = None) -> dict:
-        words = ["cut", child, "--group", group, "--goal", goal, "--done-when", done_when]
+        OrderIdentity.require_group(group, parent)
+        words = ["cut", child, *([] if group is None else ["--group", group]), "--goal", goal,
+                 "--done-when", done_when]
         if parent is not None:
             words.extend(["--parent", parent])
         if attempt_of is not None:

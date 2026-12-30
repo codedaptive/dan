@@ -3,14 +3,24 @@ from dataclasses import FrozenInstanceError, replace
 import pytest
 
 
-@pytest.mark.parametrize("group_field", [
-    pytest.param({}, id="group-absent"),
-    pytest.param({"group": None}, id="group-null"),
+@pytest.mark.parametrize("fields,refusal", [
+    pytest.param({}, None, id="group-absent"),
+    pytest.param({"group": None}, None, id="group-null"),
+    pytest.param({"group": ""}, None, id="group-empty"),
+    pytest.param({"parent": "feature"}, "unreadable-json", id="child-group-absent"),
+    pytest.param({"parent": "feature", "group": None}, "unreadable-json", id="child-group-null"),
+    pytest.param({"parent": "feature", "group": ""}, "unreadable-json", id="child-group-empty"),
 ])
-def test_from_answer(group_field):
+def test_from_answer(fields, refusal):
     from dan.model.order_identity import OrderIdentity
+    from dan.model.policy_fault import PolicyFault
 
-    record = {"id": "parent", "goal": "ship", "done_when": "done", **group_field}
+    record = {"id": "parent", "goal": "ship", "done_when": "done", **fields}
+    if refusal:
+        with pytest.raises(PolicyFault) as error:
+            OrderIdentity.from_answer(record)
+        assert error.value.outcome == refusal
+        return
     assert OrderIdentity.from_answer(record) == OrderIdentity(
         order="parent", group=None, parent=None, goal="ship", done_when="done", attempt_of=None, dependencies=())
 

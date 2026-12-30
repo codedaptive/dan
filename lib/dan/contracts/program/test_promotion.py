@@ -248,9 +248,10 @@ def promotion_policy(request, promotion_case, tmp_path):
         (tmp_path / "empty-store").mkdir()
         return policy, case
     if isinstance(case, dict) and case.get("cut_replay"):
-        if request.param == "ccwko":
-            seed_cut_replay(binary, policy, case, store, _command, _require, seed_feature)
-        return policy, None
+        if request.param == "fake":
+            return policy, None
+        seed_cut_replay(binary, policy, case, store, _command, _require, seed_feature)
+        return policy, policy.proc
     if not isinstance(case, tuple) and case["request"][0]["operation"] == "correction":
         if request.param == "fake":
             return policy, None
