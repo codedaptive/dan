@@ -192,7 +192,7 @@ class _OrderIdentity:
 
 
 @pytest.mark.parametrize("case", [
-    "verified", "reversed", "competing-pair", "opaque-evidence", "open", "absent-state", "empty-state",
+    "verified", "reversed", "competing-pair", "opaque-evidence", "open", "withdrawn", "absent-state", "empty-state",
     "absent-identity", "goal-mismatch", "attempt-mismatch", "absent-results", "missing-store", "empty-results",
     "malformed-results", "no-closing-ids", "empty-closing-ids", "one-closing-id", "three-closing-ids",
     "duplicate-closing-id", "duplicate-result-id", "test-missing", "push-missing", "test-wrong-kind", "push-wrong-kind",
@@ -209,7 +209,7 @@ def test_require_verified_predecessor(case):
     other_test = replace(test, id="other-test")
     other_push = replace(push, id="other-push", evidence=("ref=refs/heads/app", "sha=rev-a",
                                                          "zone-test-id=other-test"))
-    state = {"open": "open", "absent-state": None, "empty-state": ""}.get(case, "closed")
+    state = {"open": "open", "withdrawn": "withdrawn", "absent-state": None, "empty-state": ""}.get(case, "closed")
     if case == "absent-identity":
         identity = None
     elif case == "goal-mismatch":
@@ -253,13 +253,18 @@ def test_require_verified_predecessor(case):
     else:
         with pytest.raises(SystemExit) as refusal:
             require_verified_predecessor(ports, "wo-cut", "previous", facts, state, closing_ids=closing_ids)
-        assert refusal.value.code == 3 and refusal.value.rule == "predecessor-unverified"
+        assert refusal.value.code == 3
+        assert refusal.value.rule == ("predecessor-not-closed" if case == "withdrawn" else "predecessor-unverified")
         message = str(ports.emit.call_args.args[0])
         assert "previous" in message
+        if case == "withdrawn":
+            assert "designer" in message.lower()
+            ports.promotion.stored_results.assert_not_called()
         failing = {"one-closing-id": "test-id", "duplicate-closing-id": "test-id", "duplicate-result-id": "test-id",
                    "test-missing": "test-id", "push-missing": "push-id",
                    "test-wrong-kind": "test-id", "push-wrong-kind": "push-id", "test-failed": "test-id",
                    "push-failed": "push-id", "stale-pair": "push-id"}.get(case)
         if failing:
             assert failing in message
-    ports.feature_policy.order.assert_called_once_with("previous", store=Path("team/ccwko/store"))
+    if case != "withdrawn":
+        ports.feature_policy.order.assert_called_once_with("previous", store=Path("team/ccwko/store"))

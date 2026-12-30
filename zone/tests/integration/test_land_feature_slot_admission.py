@@ -65,15 +65,16 @@ def slot_case(tmp_path, monkeypatch, request):
 
     def close(name, group="app"):
         test_id = f"{name}-zone-test"
+        push_id = f"{name}-push"
         change("join", name, "--revision", "rev1")
         change("zone-test-pass", name, "--revision", "rev1")
         change("push-verified", name, "--pushed", "rev1", "--remote", "rev1")
         change("result", name, "--result-id", test_id, "--name", "zone-test", "--outcome", "pass",
                "--revision", "rev1", "--scope", group, "--evidence", "receipt")
-        change("result", name, "--result-id", f"{name}-push", "--name", "push-verified", "--outcome", "pass",
+        change("result", name, "--result-id", push_id, "--name", "push-verified", "--outcome", "pass",
                "--revision", "rev1", "--scope", group, "--evidence", f"ref=refs/heads/{group}",
                "--evidence", "sha=rev1", "--evidence", f"zone-test-id={test_id}")
-        change("close", name, "--removed")
+        change("close", name, "--removed", "--evidence", test_id, "--evidence", push_id)
 
     def reject(predecessor, successor, dependencies=(), submission="submission"):
         setup.team.save_wo({"wo": predecessor, "zone": "app", "goal": "goal", "done": "done"})

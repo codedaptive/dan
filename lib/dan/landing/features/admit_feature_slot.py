@@ -8,14 +8,18 @@ from dan.model.feature import Feature
 from dan.model.policy_fault import PolicyFault
 from dan.ports.landing import LandingPorts
 
+_UNCLOSED = {"open": ("attempt-still-open", ""),
+             "withdrawn": ("predecessor-not-closed",
+                           "; refer this part to the Designer, who retires it or authorizes a new request")}
+
 
 def admit_feature_slot(ports: LandingPorts, what: str, feature: Feature, group: str, attempt_of: str | None,
                        local: Sequence[str]) -> str | None:
-    """Admit a new child in group's slot: the first one, naming no predecessor, or the successor of the closed or
-    withdrawn tip of the slot's one chain, and return that tip's order_state (None for a first child). The feature
-    view gives only the slot's members and links. Refuses attempt-still-open when that tip is named and open,
-    predecessor-unverified when its state is any other or cannot be read, and group-taken otherwise, also when a child
-    of local, the slot's locally recorded ones, has no policy record."""
+    """Admit a new child in group's slot: the first one, naming no predecessor, or the successor of the closed tip of
+    the slot's one chain, and return that tip's order_state (None for a first child). The feature view gives only the
+    slot's members and links. Refuses attempt-still-open when that tip is named and open, predecessor-not-closed when it
+    is withdrawn, predecessor-unverified when its state is any other or cannot be read, and group-taken otherwise, also
+    when a child of local, the slot's locally recorded ones, has no policy record."""
     held = {child.id: child for child in feature.children if child.group == group}
     named = _predecessor(attempt_of, held)
     if unrecorded := [name for name in local if name not in held]:
@@ -27,10 +31,10 @@ def admit_feature_slot(ports: LandingPorts, what: str, feature: Feature, group: 
     if attempt_of in held and _only_tip(feature, held) == attempt_of:
         read = getattr(ports.feature_policy, "order_state", None)
         state = read(attempt_of, store=ports.promotion_store) if read else None
-        if state in ("closed", "withdrawn"):
+        if state == "closed":
             return state
-        refusal = "attempt-still-open" if state == "open" else "predecessor-unverified"
-        named += f"; order_state: {state or 'unavailable'}"
+        refusal, referral = _UNCLOSED.get(state, ("predecessor-unverified", ""))
+        named += f"; order_state: {state or 'unavailable'}{referral}"
     refuse_feature(ports, f"{what}: {refusal}: feature {feature.parent} slot {group} is held by "
                           f"{', '.join(held) or 'no child'}; {named}", refusal)
 

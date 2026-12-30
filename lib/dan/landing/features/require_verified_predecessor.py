@@ -11,11 +11,12 @@ from dan.ports.landing import LandingPorts
 
 
 def require_verified_predecessor(ports: LandingPorts, what: str, predecessor: str, facts: dict,
-                                 state: str | None) -> None:
+                                 state: str | None, *, closing_ids: Sequence[str] | None = None) -> None:
     """Refuse (predecessor-unverified) unless the policy store's order predecessor is exactly facts (group, parent,
-    goal, done_when, dependencies and attempt_of, all from trusted records) and state, its order_state, is closed with
-    one unsuperseded passing pair stored: a push-verified naming its ref, its sha and the zone-test-id of a zone-test
-    that holds receipts, both at that sha. A withdrawn predecessor of a feature child needs only the identity."""
+    goal, done_when, dependencies and attempt_of, all from trusted records), state, its order_state, is closed, and
+    closing_ids, the evidence ids its close recorded, are two distinct stored results: a zone-test and a push-verified,
+    both standing passes of the group at one revision. No other stored result stands in for them. A withdrawn
+    predecessor is refused predecessor-not-closed."""
     if "attempt_of" not in facts:
         _refuse(ports, what, f"the attempt_of link of {predecessor} is not established")
     found = ports.feature_policy.order(predecessor, store=ports.promotion_store)
@@ -25,32 +26,50 @@ def require_verified_predecessor(ports: LandingPorts, what: str, predecessor: st
         check_order_identity(found, predecessor, **facts)
     except PolicyFault as fault:
         _refuse(ports, what, fault.detail)
-    if state == "withdrawn" and facts["parent"] is not None:
-        return
+    if state == "withdrawn":
+        refuse_feature(ports, f"{what}: predecessor-not-closed: {predecessor} is withdrawn; refer this part to the "
+                              "Designer, who retires it or authorizes a new request", "predecessor-not-closed")
     if state != "closed":
         _refuse(ports, what, f"order_state of {predecessor} is {state or 'unavailable'}, not closed")
+    _check_closing_pair(ports, what, predecessor, facts["group"],
+                        _closing_results(ports, what, predecessor, closing_ids), closing_ids)
+
+
+def _closing_results(ports: LandingPorts, what: str, predecessor: str,
+                     closing_ids: Sequence[str] | None) -> Sequence[PolicyResult]:
+    if closing_ids is None or len(closing_ids) != 2 or len(set(closing_ids)) != 2 or not all(closing_ids):
+        _refuse(ports, what, f"the closing ids of {predecessor} are "
+                             f"{', '.join(closing_ids or ()) or 'not established'}, not two distinct ids")
     stored = ports.promotion.stored_results(predecessor, store=ports.promotion_store)
     if stored.state != "results":
         _refuse(ports, what, f"{predecessor} stored results are {stored.state}")
-    if (pairs := _count_pairs(stored.results, facts["group"])) != 1:
-        _refuse(ports, what, f"{predecessor} holds {pairs} passing zone-test and push-verified pairs, not one")
+    return stored.results
 
 
-def _count_pairs(results: Sequence[PolicyResult], group: str) -> int:
-    if len({result.id for result in results}) != len(results):
-        return 0
-    superseded = {result.supersedes for result in results}
-    standing = [result for result in results if result.id not in superseded and result.revision
-                and (result.outcome, result.scope) == ("pass", group)]
-    tests = {(f"zone-test-id={result.id}", result.revision) for result in standing
-             if result.name == "zone-test" and result.evidence and all(result.evidence)}
-    count = 0
-    for push in standing:
-        named = [item for item in push.evidence if item.startswith("zone-test-id=")]
-        count += (push.name == "push-verified" and len(named) == 1 and (named[0], push.revision) in tests
-                  and f"sha={push.revision}" in push.evidence
-                  and any(item.startswith("ref=") and item != "ref=" for item in push.evidence))
-    return count
+def _check_closing_pair(ports: LandingPorts, what: str, predecessor: str, group: str,
+                        results: Sequence[PolicyResult], closing_ids: Sequence[str]) -> None:
+    pair = {}
+    for closing_id in closing_ids:
+        result = _standing_pass(ports, what, predecessor, group, results, closing_id)
+        if result.name not in ("zone-test", "push-verified") or result.name in pair:
+            _refuse(ports, what, f"closing id {closing_id} of {predecessor} is a {result.name} result, not the one "
+                                 "zone-test or push-verified its close needs")
+        pair[result.name] = result
+    push = pair["push-verified"]
+    if push.revision != pair["zone-test"].revision:
+        _refuse(ports, what, f"closing id {push.id} of {predecessor} is not at the zone-test's revision")
+
+
+def _standing_pass(ports: LandingPorts, what: str, predecessor: str, group: str, results: Sequence[PolicyResult],
+                   closing_id: str) -> PolicyResult:
+    found = [result for result in results if result.id == closing_id]
+    if len(found) != 1:
+        _refuse(ports, what, f"closing id {closing_id} of {predecessor} names {len(found)} stored results, not one")
+    result = found[0]
+    superseded = closing_id in {other.supersedes for other in results}
+    if superseded or not result.revision or (result.outcome, result.scope) != ("pass", group):
+        _refuse(ports, what, f"closing id {closing_id} of {predecessor} is not a standing {group} pass at a revision")
+    return result
 
 
 def _refuse(ports: LandingPorts, what: str, reason: str) -> NoReturn:

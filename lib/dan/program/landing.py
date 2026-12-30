@@ -144,6 +144,14 @@ def landing_ports(here, *, runtime=None, getuid=getattr(os, "getuid", None)):
     ports._runtime = runtime
     ports.code_package_folder = code_package_folder
     ports.zone_ports = zone_ports
+    if not hasattr(type(ports), "rejection_history"):
+        try:
+            from dan.adapters.rejection_history_files import RejectionHistoryFiles
+        except ModuleNotFoundError as error:
+            if error.name != "dan.adapters.rejection_history_files":
+                raise
+        else:
+            ports.rejection_history = RejectionHistoryFiles(files)
     return ports
 
 
