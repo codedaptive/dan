@@ -433,7 +433,9 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
     *Interface (shared):* `QuestionRecord.origin: str | None` holds the parsed trailing `Origin:` value.
     `seat_questions(questions, seat, *, seats: Collection[str])` returns the open questions that `seat` owns. `seats`
     is the manifest's session names, and an `origin` counts as the owner only when it is in `seats`. Otherwise the
-    recorded asker owns the question (Coord-shared #22217, ADR 2087).
+    recorded asker owns the question (Coord-shared #22217, ADR 2087). The shared question record, line parser and
+    formatter, and seat filter landed in squash `zmpuyykvxymvmvolqpttpymurltuqylt`. Closed-question parsing retains
+    the origin from the question portion before its closing field.
   - **No stray-line indicator** (Orc #23267). The separate stray-line indicator of the frozen v2 design is not
     carried over: a line with no recorded owner is counted by no seat. The team-wide `codeteam-question` check
     still reports such lines.
