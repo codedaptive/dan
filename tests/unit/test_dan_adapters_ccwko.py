@@ -400,16 +400,27 @@ def test_add_dependency_argv(evidence, code, answer):
         ("--actor", "dan"), *(("--evidence", item) for item in evidence)])
 
 
-@pytest.mark.parametrize("removal,options,switches", [
-    pytest.param({"clean_failed": "busy"}, [("--clean-failed", "busy")], ("--json",), id="failed-cleanup"),
-    pytest.param({"removed": True}, [], ("--json", "--removed"), id="removed"),
-    pytest.param({"kept": ("one", "two")}, [("--kept", "one"), ("--kept", "two")], ("--json",), id="kept"),
+@pytest.mark.parametrize("kind,error,kept,evidence,words,refusal", [
+    pytest.param("removed", "", (), ("e1", "e2"), ("--removed",), None, id="removed"),
+    pytest.param("kept", "", ("local.txt", "scratch.db"), ("e1", "e2"),
+                 ("--kept", "local.txt", "--kept", "scratch.db"), None, id="kept-in-order"),
+    pytest.param("clean-failed", "busy", (), ("e1", "e2"), ("--clean-failed", "busy"), None, id="failed-cleanup"),
+    pytest.param("removed", "", (), ("e1", "missing"), (), "close-evidence-unresolved", id="evidence-guard-first"),
+    pytest.param("kept", "", (), ("e1", "e2"), (), "invalid", id="invalid-kept-before-close"),
+    pytest.param("clean-failed", "", (), ("e1", "e2"), (), "invalid", id="invalid-error-before-close"),
 ])
-def test_close_argv(removal, options, switches):
+def test_close_argv(kind, error, kept, evidence, words, refusal):
     policy, captured = _argv_probe({"ok": True, "record": {"id": "child", "state": "closed"}})
+    parameters = inspect.signature(policy.close).parameters
+    assert "disposition" in parameters
+    assert parameters["disposition"].kind is inspect.Parameter.KEYWORD_ONLY
+    assert parameters["disposition"].default is inspect.Parameter.empty
+    assert not {"removed", "kept", "clean_failed"} & parameters.keys()
+    from dan.model.close_disposition import CloseDisposition
+
     policy.files.ensure_folder(Path("/store"))
-    results = [PolicyResult(result_id, kind, "pass", "r1", "lib", "2026-12-26T09:00:00Z", "dan", ("proof",)).to_json()
-               for result_id, kind in (("e1", "zone-test"), ("e2", "push-verified"))]
+    results = [PolicyResult(result_id, name, "pass", "r1", "lib", "2026-12-26T09:00:00Z", "dan", ("proof",)).to_json()
+               for result_id, name in (("e1", "zone-test"), ("e2", "push-verified"))]
 
     def run(invocation):
         captured.append(invocation.argv)
@@ -417,11 +428,23 @@ def test_close_argv(removal, options, switches):
         return 0, Result(0, json.dumps({"ok": True, "record": record}).encode())
 
     policy.proc.programs["ccwko"] = run
-    policy.close("child", store="/store", at="2026-12-26T09:00:00Z", actor="dan", evidence=("e1", "e2"), **removal)
-    assert len(captured) == 2
-    _assert_argv(captured[:1], "show", "child", [("--store", "/store")])
-    _assert_argv(captured[1:], "close", "child", [("--store", "/store"), ("--at", "2026-12-26T09:00:00Z"),
-                 ("--actor", "dan"), ("--evidence", "e1"), ("--evidence", "e2"), *options], switches)
+    args = dict(store="/store", at="2026-12-26T09:00:00Z", actor="dan", evidence=evidence)
+    if refusal == "invalid":
+        with pytest.raises(ValueError):
+            policy.close("child", disposition=CloseDisposition(kind, error, kept), **args)
+        assert all(argv[1] == "show" for argv in captured)
+    elif refusal:
+        with pytest.raises(PolicyFault) as fault:
+            policy.close("child", disposition=CloseDisposition(kind, error, kept), **args)
+        assert fault.value.outcome == refusal
+        assert captured == [("ccwko", "show", "child", "--store", "/store", "--json")]
+    else:
+        policy.close("child", disposition=CloseDisposition(kind, error, kept), **args)
+        assert captured == [
+            ("ccwko", "show", "child", "--store", "/store", "--json"),
+            ("ccwko", "close", "child", *words, "--store", "/store", "--at", "2026-12-26T09:00:00Z",
+             "--actor", "dan", "--evidence", "e1", "--evidence", "e2", "--json"),
+        ]
 
 
 def test_cleanup_pending_argv():
