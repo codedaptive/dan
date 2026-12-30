@@ -1,5 +1,6 @@
 # codechi:test rit
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -24,6 +25,8 @@ from recovery_start_turn import recovery_start_turn
     pytest.param("resume", "resume", False, True, 0, id="reused-conversation-current-delivery-releases"),
     pytest.param("intervening", "resume", False, True, 2, id="unrelated-turn-before-current-delivery"),
     pytest.param("abort", "start", False, False, None, id="matching-abort-not-rescued"),
+    pytest.param("interrupted-retry", "start", False, False, None,
+                 id="api-error-successful-retry-interrupt-keeps-recovery-unconfirmed"),
     pytest.param("unfinished", "start", False, False, None, id="matching-unfinished-not-rescued"),
     pytest.param("error", "start", False, False, None, id="matching-api-error-held"),
     pytest.param("complete", "seat-resume", False, True, 0, id="command-args-before-meta-expansion-releases"),
@@ -83,6 +86,15 @@ def test_rit_hooks_history_shared_reader_recovery_turn_fences_mail(
         elif case in ("abort", "unfinished", "command-unfinished"):
             outcome = "unfinished" if case == "command-unfinished" else case
             data = recovery_start_turn(prompt, started, outcome) + recovery_start_turn("later unrelated work", started + 2)
+        elif case == "interrupted-retry":
+            rows = [json.loads(line) for line in recovery_start_turn(prompt, started, "error-retry").splitlines()]
+            interrupted = {
+                "type": "user", "timestamp": datetime.fromtimestamp(started + 3, timezone.utc).isoformat(),
+                "message": {"role": "user", "content": "[Request interrupted by user]"},
+            }
+            rows.insert(-1, interrupted)
+            rows[-1]["timestamp"] = datetime.fromtimestamp(started + 4, timezone.utc).isoformat()
+            data = b"".join((json.dumps(row) + "\n").encode() for row in rows)
         else:
             outcome = case if case in ("error", "error-local", "error-retry", "complete-local-error") else "complete"
             data = recovery_start_turn(prompt, started, outcome)
@@ -90,6 +102,9 @@ def test_rit_hooks_history_shared_reader_recovery_turn_fences_mail(
                 data += recovery_start_turn(prompt, started + 2)
         with current.rollout.open("ab") as transcript:
             transcript.write(data)
+        if case == "interrupted-retry":
+            observed = recovery_evidence(rt, current.key, rec)
+            assert observed is not None and observed[0] == "aborted"
     else:
         assert "no_turn" not in rec
         assert rt.store.get(current.mid)["state"] == ("held" if case == "unrelated-hold" else "queued")
