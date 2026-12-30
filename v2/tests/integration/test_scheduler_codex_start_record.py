@@ -68,7 +68,7 @@ def test_runtime_start_persists_codex_turn_source(tmp_path, monkeypatch):
             assert terminal.argv == ("bash", str(team.dir / "launch" / "writer.sh"))
             script = (team.dir / "launch" / "writer.sh").read_text()
             argv = shlex.split(next(line for line in script.splitlines() if line.startswith("exec ")))
-            assert argv[:7] == ["exec", str(binary), "--no-daemon", "-C", str(repo), "-p", str(snapshot)]
+            assert argv[:7] == ["exec", str(binary), "--no-daemon", "-C", str(repo), "-p", f"dan-launch-test-writer-{digest}"]
             exports = dict(shlex.split(line[7:])[0].split("=", 1)
                            for line in script.split("\nexec ", 1)[0].splitlines()
                            if line.startswith("export ") and "=" in line)
