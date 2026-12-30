@@ -144,11 +144,14 @@ def test_wo_cut_and_join(tmp_path, monkeypatch, request, capsys, case):
         assert any(debt.id == "a" and debt.group == "app" for debt in policy.cleanup_pending(store=store))
         (tmp_path / "fail-clean").unlink()
         with monkeypatch.context() as observer:
-            observer.setattr(setup.ports.clock, "now", lambda: 1735689600.0)
+            observer.setenv("CODETEAM_SESSION", "cleanup-performer")
+            observer.setattr(setup.ports.clock, "now", lambda: 1735948800.0)
             closes = record_calls(observer, policy, "close")
             resolved = record_calls(observer, policy, "cleanup_resolved")
-            command("zit", "app")
-            assert not closes and len(resolved) == 1
+            original_command("zit", "app")
+            assert not closes
+            assert resolved == [(("a",), {"store": ports.promotion_store, "at": "2025-01-04T00:00:00Z",
+                                         "actor": "cleanup-performer"})]
         assert not any(debt.id == "a" for debt in policy.cleanup_pending(store=store))
         assert policy.order_state("a", store=store) == "closed"
         assert policy.close_evidence("a", store=store) == closing_evidence
@@ -157,7 +160,7 @@ def test_wo_cut_and_join(tmp_path, monkeypatch, request, capsys, case):
         child = next(child for child in feature["children"] if child["id"] == "a")
         assert child["state"] == "closed" and child["cleanup_pending"] is False
         assert child["cleanup_resolved"]["actor"] == "codeteam-land"
-        assert datetime.fromisoformat(child["cleanup_resolved"]["at"]).timestamp() == 1735689600.0
+        assert datetime.fromisoformat(child["cleanup_resolved"]["at"]).timestamp() == 1735948800.0
 
         command("join", "b")
         git(repo, "push", str(setup.remote), "refs/heads/zone/web:refs/heads/zone/2.x/web")
