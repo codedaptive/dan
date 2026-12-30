@@ -83,7 +83,7 @@ def _advance(turn: _Turn, record: dict, event: dict, claude: str | None) -> bool
     if not turn.codex and not record.get("isSidechain"):
         _read_api_error(turn, record)
     ended = _codex_terminal(turn.turn_id, event) if turn.codex else claude
-    if ended and turn.status == "none":
+    if ended and (turn.status == "none" or ended == "aborted"):
         turn.status = ended
     return ended is not None
 

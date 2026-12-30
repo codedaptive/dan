@@ -22,6 +22,7 @@ CLAUDE_END = b'{"timestamp":"2026-01-01T10:00:01Z","type":"system","subtype":"tu
 CLAUDE_LATER_END = b'{"timestamp":"2026-01-01T10:00:03Z","type":"system","subtype":"stop_hook_summary"}\n'
 CLAUDE_ERROR = b'{"timestamp":"2026-01-01T10:00:01Z","type":"assistant","isApiErrorMessage":true,"message":{"role":"assistant","content":[{"type":"text","text":"API Error"}]}}\n'
 CLAUDE_ABORT = b'{"timestamp":"2026-01-01T10:00:01Z","type":"user","message":{"role":"user","content":"[Request interrupted by user]"}}\n'
+CLAUDE_ABORT_LATER = b'{"timestamp":"2026-01-01T10:00:03Z","type":"user","message":{"role":"user","content":"[Request interrupted by user]"}}\n'
 CLAUDE_SLASH = b'{"timestamp":"2026-01-01T10:00:00Z","type":"user","message":{"role":"user","content":"<command-name>/clear</command-name>"}}\n'
 CLAUDE_SIDECHAIN = b'{"timestamp":"2026-01-01T10:00:00Z","type":"user","isSidechain":true,"message":{"role":"user","content":"side task"}}\n'
 
@@ -40,6 +41,12 @@ CLAUDE_SIDECHAIN = b'{"timestamp":"2026-01-01T10:00:00Z","type":"user","isSidech
         pytest.param(CLAUDE_OLD + CLAUDE_END, SINCE, "none", None, id="claude-prior-excluded"),
         pytest.param(CLAUDE_OLD + CLAUDE_END + CLAUDE_LATER + CLAUDE_LATER_END, SINCE, "completed", LATER, id="claude-first-qualifying-stop-hook"),
         pytest.param(CLAUDE_START + CLAUDE_ERROR, SINCE, "completed", SINCE, id="claude-api-error"),
+        pytest.param(
+            CLAUDE_START + CLAUDE_ERROR
+            + b'{"timestamp":"2026-01-01T10:00:02Z","type":"assistant","message":{"role":"assistant","model":"claude-sonnet-4-5","content":"recovered"}}\n'
+            + CLAUDE_ABORT_LATER,
+            SINCE, "aborted", SINCE, id="claude-error-retry-interrupted",
+        ),
         pytest.param(CLAUDE_START + CLAUDE_ABORT + CLAUDE_LATER + CLAUDE_LATER_END, SINCE, "aborted", SINCE, id="claude-interrupted-before-later-success"),
         pytest.param(CLAUDE_START, SINCE, "none", SINCE, id="claude-unfinished"),
         pytest.param(CLAUDE_SLASH + CLAUDE_LATER + CLAUDE_LATER_END, SINCE, "completed", LATER, id="claude-local-command-excluded"),
@@ -72,7 +79,6 @@ CLAUDE_DELIVERY_LAST = b'{"timestamp":"2026-01-01T10:00:04Z","type":"user","mess
 CLAUDE_OTHER_LATER = b'{"timestamp":"2026-01-01T10:00:02Z","type":"user","message":{"role":"user","content":"work [delivery other]"}}\n'
 CLAUDE_NOTICE_DELIVERY = b'{"timestamp":"2026-01-01T10:00:00Z","type":"user","message":{"role":"user","content":[{"type":"text","text":"[SYSTEM NOTIFICATION - NOT USER INPUT] <task-notification>finished</task-notification>"},{"type":"text","text":"work [delivery target]"}]}}\n'
 CLAUDE_END_LAST = b'{"timestamp":"2026-01-01T10:00:05Z","type":"system","subtype":"turn_duration"}\n'
-CLAUDE_ABORT_LATER = b'{"timestamp":"2026-01-01T10:00:03Z","type":"user","message":{"role":"user","content":"[Request interrupted by user]"}}\n'
 CLAUDE_NON_TRAILING = b'{"timestamp":"2026-01-01T10:00:00Z","type":"user","message":{"role":"user","content":"work [delivery target] more text"}}\n'
 CODEX_DELIVERY = b'{"timestamp":"2026-01-01T10:00:03Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"work [delivery target]"}]}}\n'
 CODEX_DELIVERY_END = b'{"timestamp":"2026-01-01T10:00:04Z","type":"event_msg","payload":{"type":"task_complete"}}\n'
