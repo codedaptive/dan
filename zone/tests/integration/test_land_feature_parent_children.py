@@ -1,6 +1,8 @@
 # codechi:test zit
 import json
+import os
 from datetime import datetime
+from pathlib import Path
 
 import pytest
 
@@ -22,8 +24,38 @@ def test_wo_cut_and_join(tmp_path, monkeypatch, request, case):
         assert not (setup.team.dir / "v55-features.json").exists()
         return
 
+    binary_name = os.environ.get("CCWKO_FEATURE_BINARY")
+    if not binary_name:
+        pytest.skip("CCWKO_FEATURE_BINARY is not set")
+    binary = Path(binary_name)
+    if not binary.is_absolute():
+        pytest.fail("CCWKO_FEATURE_BINARY must be an absolute path")
+    if not binary.is_file():
+        pytest.skip("CCWKO_FEATURE_BINARY does not name an available file")
+
+    from dan.adapters.ccwko import Ccwko
+    from dan.landing.shared.commands import now
+    from dan.paths.ccwko_store import ccwko_store
+
+    local_bin = tmp_path / "home/.local/bin"
+    local_bin.mkdir(parents=True, exist_ok=True)
+    (local_bin / "ccwko").symlink_to(binary.resolve(strict=True))
+    ports, team = setup.ports, setup.team
+    store = Path(ports.promotion_store)
+    assert store.is_relative_to(tmp_path) and store == ccwko_store(team.root)
+    store.mkdir(parents=True, exist_ok=True)
+    policy = ports.feature_policy
+    assert isinstance(policy, Ccwko) and policy is ports.promotion
+    assert Path(policy.binary).resolve(strict=True) == binary.resolve(strict=True)
+
+    def seed_parent(parent):
+        if policy.order(parent, store=store) is None:
+            policy.cut(parent, store=store, group="app", goal="goal", done_when="done",
+                       at=now(ports), actor="test")
+
     if case == "cleanup-failure":
         command("wo-cut", "feature", "--goal", "goal", "--done", "done")
+        seed_parent("feature")
         command("wo-cut", "a", "--parent", "feature", "--group", "app", "--goal", "goal", "--done", "done")
         a = setup.change("app", "a")
         command("wo-cut", "b", "--parent", "feature", "--group", "web", "--goal", "goal", "--done", "done")
@@ -79,6 +111,7 @@ def test_wo_cut_and_join(tmp_path, monkeypatch, request, case):
 
     if case in ("withdrawn-producer", "late-dependency"):
         command("wo-cut", "feature", "--goal", "goal", "--done", "done")
+        seed_parent("feature")
         command("wo-cut", "a", "--parent", "feature", "--group", "app", "--goal", "goal", "--done", "done")
         setup.change("app", "a")
         dependency = ("--depends-on", "a") if case == "withdrawn-producer" else ()
@@ -96,6 +129,7 @@ def test_wo_cut_and_join(tmp_path, monkeypatch, request, case):
             assert children["b"]["unmet_dependencies"] == ["a"]
             assert feature["parent_ready"] is False
             command("wo-cut", "empty", "--goal", "goal", "--done", "done")
+            seed_parent("empty")
             command("wo-cut", "only", "--parent", "empty", "--group", "db", "--goal", "goal", "--done", "done")
             command("wo-withdraw", "only", "--reason", "child withdrawn")
             empty = json.loads(records.read_text())["empty"]
@@ -130,6 +164,7 @@ def test_wo_cut_and_join(tmp_path, monkeypatch, request, case):
             assert git(b, "ls-tree", "HEAD", "app/a.py") == ""
 
         command("wo-cut", "other", "--goal", "goal", "--done", "done")
+        seed_parent("other")
         command("wo-cut", "outsider", "--parent", "other", "--group", "docs", "--goal", "goal", "--done", "done")
         command("wo-cut", "c", "--parent", "feature", "--group", "db", "--goal", "goal", "--done", "done")
         for child, producer, at, actor, token, exit_code in (
@@ -165,6 +200,7 @@ def test_wo_cut_and_join(tmp_path, monkeypatch, request, case):
 
     command("wo-cut", "feature", "--goal", "goal", "--done", "done")
     assert not (tmp_path / "wo" / "app" / "feature").exists()
+    seed_parent("feature")
     command("wo-cut", "a", "--parent", "feature", "--group", "app", "--goal", "goal", "--done", "done")
     a = setup.change("app", "a")
     command("wo-cut", "b", "--parent", "feature", "--group", "web", "--depends-on", "a", "--goal", "goal", "--done", "done")
