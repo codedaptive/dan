@@ -839,7 +839,8 @@ it writes, and it starts no new service. It runs from the tree to be published, 
 
 Every standing seat (orchestrator, designer, coordinators, Kong, Nagatha, the docs seats, Director) starts and resumes
 from the same contract. No new gate and no change to a running session: it applies at the seat's next start, resume or
-compaction.
+compaction. The recovery implementation, including handoff provenance, launch-bound turn evidence and mail holding,
+landed in squash `xwupwuxxqynsznsqzunkwxmuurqsysqy`.
 
 1. **One handoff, keyed by team and seat** (Orc #21914, cold-start-team-key). Handoffs are written and read only at
    `seat/<team>/<seat key>/handoff`. A memory at the old `seat/<product>/<seat key>/handoff` is kept as it is, never
