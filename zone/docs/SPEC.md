@@ -458,6 +458,24 @@ This is the one `heads_remote` reader that SPEC v5.5 §25 step 3 and §5 step 6 
 - Rendered seat roles and their generated values name actions rather than numbered gates or stages, while preserving machine-read output text and placeholder keys. Every seat's role asks updates to name the change, what ran, the result, any blocker and who acts next. The zone coordinator's lead brief includes the Codex reviewer `task_name` format `<kind>__<unit slug>[__<n>]`, with kind `counted`, `join` or `resume` and a lowercased slug whose runs of other characters become `_` (SPEC v5.5 §33 step 3).
 - On a recorded `forward-failed` fault, the machine-wide mail forwarder calls the shared repeated-fault handler with tool `ccdan mail-forward` and no team filter. It sends any repeat notice through the say door to `Orc-<tool owner>`; the shared handler supplies the owner clause. An exception in that attempt is logged as `repeated fault not raised: <error>`.
 
+### Shared feature graph contract
+
+`dan.ports.feature_graph.FeatureGraph` defines parent and zone-child records and direct producer dependencies. The delivered `MemoryFeatureGraph` is a contract stand-in, not a production graph adapter. Its feature view sorts children by ID, includes withdrawn children, and reports direct unmet dependencies; a withdrawn producer never satisfies one. A parent is ready only when it has at least one nonwithdrawn child and all such children are closed with no unmet dependencies. A partial read raises `FeatureStoreFault` rather than returning not-ready.
+
+A child cut names existing sibling producers. Duplicate cuts report `record-exists`, and IDs differing only by case report `id-clash`; an absent parent, invalid dependency and store fault have distinct typed errors. Adding an existing edge is a no-write success, even for a terminal child; a new edge to a terminal child is refused as `transition-not-allowed`, and unknown siblings and cycles are refused. Closing follows zone-push read-back, not publication. A cleanup failure remains separately pending after closure, and cleanup resolution is repeatable.
+
+### Shared lifecycle observations
+
+`dirty_folders(files, git, records, *, publication=None)` returns a `DirtyScan` with residue and open folders separately, plus unreadable-record information. Folder and build-output rows carry request and zone identity and lifecycle state; kept folders are omitted. An optional `PublicationReader.observe(zone, request)` supplies Land's `push-pending`, `published` or `failed` observation and any failure step and reason. `push-pending` means zone tests passed and push read-back is pending; a joined record alone does not establish publication. This interface supplies evidence; the hook applies its own policy.
+
+### Harness routes and availability
+
+`seat_harness` defaults an unspecified seat to `claude_code` and refuses explicit values outside `claude_code`, `codex`, `agy` and `grok`. Model routing permits Claude models on Claude Code, Grok models on Grok Build, and Neon and Helium models on agy; manifest narrowing can remove routes but cannot widen these family routes. OpenAI models retain their Claude Code and Codex routes. `available_harnesses(proc)` probes each configured CLI with `--version`, a 10-second bound and discarded output; only exit-zero probes are available, while process errors and nonzero exits are excluded. Resolution of an unavailable required harness reports `harness-unavailable` naming its CLI rather than substituting a different harness.
+
+### RIT file selection
+
+`dan.testsel.defines_selected_test(text, selector)` recognizes definition names beginning with the literal selector, optionally after `test_`, using Python `def`, Rust `fn`, Swift `func` or JavaScript `function`. It masks supported quoted strings and comments rather than matching bare mentions. RIT root selection applies this matcher to files under test-folder roots, skipping build and hidden folders and unreadable files; a root without a selected definition is not included.
+
 ### Native agy and Grok launch interfaces
 
 - `dan.runtime.native_launch_argv.native_launch_argv(binary, folder, selection, thread_id=None)` builds interactive arguments for agy or Grok using the selected model. Agy inherits the pane's working directory and resumes with `--conversation`; Grok receives the folder with `--cwd` and resumes with `--resume`. A thread argument is added only when supplied. Other harnesses raise `ValueError` with an unavailable reason; neither builder uses a generated profile.
@@ -527,7 +545,7 @@ for that check in HEAD. See `zone/tests/test_codeteam_jin_receipts_passing.py`.
 ### Installer records in `dan.team.install`
 
 - `install_record(path=None, *, files) -> dict` reads the record that `codeteam install` writes (SPEC v5.5 §25). With no `path` it reads
-  `DEFAULT_PATH = "~/.codeteam/install.toml"`, and `~` is expanded each time it is called; `path` may be a `str` or a `Path`.
+  `DEFAULT_PATH = "~/.codeteam/install.toml"`, and `~` is expanded each time it is called; `path` may be a `str` or a `Path`. The constant's definition is `dan.paths.default_path.DEFAULT_PATH`, also imported by `dan.team.install`.
   The loop reads the team's `[v2] install_record` manifest value as that path when supplied, or the host default otherwise.
   The file is TOML: `[harness]` holds harness settings, `[branches]` holds the strings `develop`, `candidate` and
   `main`, `[mirror]` holds the string `remote`, the default mirror remote, and `[codex]` may hold `hooks_sha256`.
