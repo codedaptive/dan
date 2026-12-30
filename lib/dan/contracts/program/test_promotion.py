@@ -15,6 +15,7 @@ from dan.contracts.program.promotion_support import ACTION_CASES, FEATURE_CASES,
 from dan.contracts.program.seed_cut_replay import seed_cut_replay
 from dan.fakes.promotion import FakePolicy
 from dan.fakes.promotion_cases import promotion_cases
+from dan.model.policy_result import PolicyResult
 from dan.paths.local_binary import local_binary
 
 
@@ -205,10 +206,16 @@ def promotion_policy(request, promotion_case, tmp_path):
                  "test_cut_admission": (),
                  "test_add_dependency": ("add-dependency",) +
                  (() if case["expected"][0].get("rule") else ("feature",)),
-                 "test_close": ("close",) + (("feature",) if case["name"] == "close-failure" else ()),
+                 "test_close": ("close", "feature", "result"),
                  "test_cleanup_pending": ("close", "cleanup-pending"),
                  "test_cleanup_resolved": ("close", "cleanup-pending", "cleanup-resolved")}[name]
         seed_action(policy, case, store, *verbs)
+        for step in case["request"]:
+            if step["operation"] != "result":
+                break
+            policy.record_result(step["id"], PolicyResult(
+                step["result_id"], step["name"], step["outcome"], step["revision"], step["scope"],
+                step["at"], step["actor"], tuple(step["evidence"]), step.get("supersedes")), store=store)
 
     def snapshot():
         if request.param == "fake":
