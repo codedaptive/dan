@@ -835,6 +835,134 @@ it writes, and it starts no new service. It runs from the tree to be published, 
    into `ledger/reports/memory-preflight.md`, replaced whole, and sends creator the result (creator #4862). Any result other than the one above holds the publish. A
    missing setting goes to creator, and a wrong verdict goes to the zone that owns the check, as a finding.
 
+### 10.9 Cold-start recovery for standing seats (Bob, 2026-12-29, creator #21873; ADR 2086)
+
+Every standing seat (orchestrator, designer, coordinators, Kong, Nagatha, the docs seats, Director) starts and resumes
+from the same contract. No new gate and no change to a running session: it applies at the seat's next start, resume or
+compaction.
+
+1. **One handoff, keyed by team and seat** (Orc #21914, cold-start-team-key). Handoffs are written and read only at
+   `seat/<team>/<seat key>/handoff`. A memory at the old `seat/<product>/<seat key>/handoff` is kept as it is, never
+   moved, rewritten or deleted, and is never read as this seat's handoff: with two teams of one product it could be
+   either's. A team name can equal a product name (dan-2x's manifest names both `dan-2x`), so the key alone proves nothing (Orc #21969, cold-start-key-collision): `TeamMemory` writes each handoff with an explicit `team` field naming the writing team, and reads a record at the key as this seat's handoff only when that field names this team. A record without it, or naming another team, is unproven: it is kept as it is and the seat recovers by item 3. A seat with no handoff at the team key also recovers by item 3. Existing grants on handoff memories carry to
+   the team key for the same seat and role; no grant or gate is added, and §10.8.3's legacy write exception covers no
+   write to the old key.
+   **The one store.** `TeamMemory` is the one writer and the one reader of a seat's handoff, keyed by the
+   seat name (§10.2 `handoff`, §10.8.3). No role writes or reads a handoff any other way, and the first prompt names
+   `handoff --read`, never a file.
+   **Case aliases** (Orc #22474, handoff-case-collision). On a case-insensitive volume, two seat keys that differ
+   only in case can name the same stored handoff. Before it reads or writes any payload, `TeamMemory` raises a named
+   `TeamMemoryError` when the key's stored entry is an actual alias of a different seat key, meaning the same file
+   reached through another seat's spelling. Keys whose files are distinct are untouched: their names and payloads
+   do not change, and nothing is renamed or normalized.
+2. **Order at start.** Before any queued mail is delivered, the seat is given, in this order: the product's mission
+   (the charter), its own handoff through `handoff --read`, and, where the team's memory backend is MOOT, its MOOT
+   recall (journal and memories for that seat). Queued mail follows; the scheduler holds it until the seat's first
+   turn has taken these in (§13.4 first-prompt rule unchanged otherwise). **When that turn counts as done** (Orc #21904): on the existing turn-end evidence for that first turn (§13.4, the same
+   signal that settles a delivered start); if herdr misses it, on the seat's current transcript for this start, read
+   only for the same team and seat, showing that turn completed. Elapsed time alone, and activity in an older
+   transcript, never count. With no evidence, the mail stays held under §13.4's existing no-turn episode (one fault
+   line, the seat held as for any start whose turn is not seen); no new gate, timer or retry is added.
+   **Which transcript is this start's** (Orc #22220, cold-start-turn-source). Only the seat-bound launch record for
+   this start binds a transcript to it: the record the launcher writes for this team and seat, naming the
+   conversation it started or resumed (for Codex, the recovery turn's conversation id). A transcript found any other
+   way, such as a glob over session ids or the newest file in a folder, is not authority. The fallback counts only a
+   positive completion of the first turn of this start, in the transcript that record names. A missing record, a
+   transcript that names another seat or team, or no completed turn all leave the mail held under the existing
+   no-turn episode.
+   **Launch binding: who does what** (Orc #22253, recovery-launch-binding).
+   - *Writer of the conversation id.* Hooks remain the only writer of `.thread.json` (§17 item 6). Loop never writes it.
+   - *Binding record (loop).* For each start or resume, the launcher appends one record to the seat's binding history
+     in the seat home: `{team, seat, start_id, conversation_id, kind: start|resume, started_at}`. It never rewrites or
+     deletes a record. The `conversation_id` comes from the start's own argv for a resume, or from the `.thread.json`
+     that hooks write for this start. A `start_id` that has no `conversation_id` yet stays unbound. The current
+     binding is the newest record for this team and seat. "Prior" means the records before it.
+   - *Reader contract (shared).* `turn_completed(transcript, *, since) -> completed | aborted | none`. This is one pure
+     reader over a transcript that the binding record names. It reports `completed` only for a turn that started at
+     or after `since` (this start's `started_at`) and ended normally. An aborted or interrupted turn is `aborted`, and
+     it never counts as done. The rollout reader's current abort-as-ended rule (`read_codex_rollout.py:47-48`) gives
+     way to this. A reader that reads any other way is not authority.
+   - *Correlating SessionStart with this start* (Orc #22263). A thread id alone can repeat across resumes. So the
+     launcher creates a fresh `start_id` for each start or resume, and passes it to the session in the environment
+     as `CODETEAM_START_ID`. The SessionStart hook copies that value into `.thread.json` as `start_id`, beside
+     `thread_id`. The launcher binds a conversation to a start only when `.thread.json`'s `start_id` equals its own.
+     A `.thread.json` that has no `start_id`, or has another start's id, leaves this start unbound.
+   - *Resumed first turn.* After a resume, the first turn of this start is the first turn in the bound conversation
+     that started at or after the resume record's `started_at`. Turns before that belong to the prior start.
+   - **Evidence producers and owners** (Orc #22539, recovery-evidence-producers).
+     - *Hooks: the session record, for every harness.* The SessionStart hook is the only writer of the seat's
+       session record. For Codex this is `.thread.json`. For Claude it is `.session.json` in the seat home:
+       `{start_id, session_id, transcript_path, source: startup|resume|clear|compact}`, with `start_id` copied from
+       `CODETEAM_START_ID`. Each SessionStart that supplies a session ID replaces the record. A SessionStart that cannot be recorded writes nothing and leaves the previous record in place (§17.5): no
+       session ID, no `CODETEAM_START_ID`, or an unreadable payload. `clear` is included on purpose (Coord-hooks
+       #22749). `/clear` starts a new conversation, so its record replaces the old one, and any later evidence is
+       read from the new transcript. A record whose `start_id` does not match is
+       ignored, as above.
+     - *Shared: one pure reader.* `turn_evidence(transcript, *, since) -> TurnEvidence(status:
+       completed|aborted|none, turn_started_at, api_error: bool)`. It reports the first turn that started at or after `since`, giving
+       its status and its own start time. `turn_completed` is this reader's `status`. `turn_started_at` is the
+       freshness time in item 3. The reader does no I/O beyond the transcript it is handed.
+       *Events read* (Coord-shared #22593). The format is decided per record by its top-level `type`. Claude
+       records are `user`, `assistant` and `system`. Codex records are `event_msg`, `response_item`,
+       `turn_context` and `compacted`.
+       - *Claude turn start:* the first non-sidechain `user` record with text content. `turn_started_at` is that
+         record's timestamp.
+       - *Claude completed:* a non-sidechain `system` record with subtype `turn_duration` or `stop_hook_summary`. A
+         turn that ends in an API error is also completed, as before, and the reader sets `api_error` true for it
+         (the turn's last `assistant` record is an API error message). `status` keeps its meaning for every caller.
+         Which records count (Coord-shared #23102): only `assistant` records that answer the turn's submitted user
+         message, up to its completion record. Output that a local slash command produces, synthetic assistant text
+         included, is not part of any turn (local commands are not turns), so it neither sets nor clears
+         `api_error`. Only a later model reply in the same turn (a retry that succeeded) clears it. Synthetic assistant
+         text that is not an API error message (Claude's `<synthetic>` model) never clears it, with or without a
+         command context (Coord-shared #23146).
+       - *Claude aborted:* a `user` record that begins `[Request interrupted by user`.
+       - A local slash command is not a turn. Harness-generated notices and local command output inside a `user`
+         record are not submitted user text either, and never open a turn (Coord-shared #22816).
+       - *Codex:* `task_complete` is completed, with or without an error. `turn_aborted` is aborted.
+       - *Recovery success* (creator #23045, Orc #23050, recovery-api-success). Loop counts a recovery turn as
+         recovered only when `status` is `completed` and `api_error` is false. A completed turn with `api_error` true
+         is an explicit recovery failure: Loop records it as `recovery_failed: api_error` and takes it to the same
+         §13.4 no-turn episode as no evidence, never to success. Other callers of `status` are unchanged.
+         *How long it lasts* (Orc #23127, recovery-failure-lifetime). `recovery_failed` is the seat's current
+         state, not a persistent last-failure field. It is cleared when a later recovery of the same seat succeeds
+         and when a new launch (a new `start_id`) begins. The failure stays in the episode and delivery records as
+         history, and clearing it touches no other hold on the seat.
+       - *Where the marker sits* (Orc #23050). For a Claude recovery submitted as the `/seat-resume` command, the
+         `[delivery <id>]` marker counts only as the exact trailing text of that submitted `user` record's
+         `<command-args>`. The `isMeta` record that carries the expanded skill text is never read for the marker and
+         never opens a turn. A transcript holding only those two `user` records has no completion: its status is
+         `none`.
+     - *Loop: compaction recovery.* When loop delivers the post-compaction resume line (`RESUME_LINE`), it appends
+       one record `{team, seat, start_id, kind: compact, delivery_id, delivered_at}` to the seat's binding history.
+       The recovery turn is the one that carries that `delivery_id` (below). Loop asks
+       `turn_evidence(..., delivery_id=...)`; `delivered_at` is for display only.
+     - *Which submission started the recovery turn* (Orc #22737, recovery-delivery-cutoff). Claude's deliver and
+       Codex's queue only say whether the text was accepted, and no local clock bounds the turn reliably. So
+       correlation is by content, never by time. Loop mints a fresh `delivery_id` for each recovery delivery: the
+       start prompt, or `RESUME_LINE`. Loop puts it in the delivered text as a trailing `[delivery <id>]`, and
+       records it in the binding record (`{..., kind, delivery_id}`; `delivered_at` stays only for display). The
+       authority is the transcript. `turn_evidence(transcript, *, delivery_id) -> TurnEvidence` finds the turn whose
+       starting user message (Claude `user` record, Codex user message) carries that `delivery_id`, and reports that
+       turn's status and start time. `since` remains only for callers that have no `delivery_id`. A `delivery_id`
+       that is missing, or that appears on more than one turn, is ambiguous. Ambiguity, like no evidence, goes to the
+       existing §13.4 no-turn episode.
+     - *No indefinite hold.* A recovery turn without positive evidence goes to §13.4's existing no-turn episode
+       (one fault line, the seat held as for any unseen turn). It is never held open with no fault raised.
+   - Anything missing, unbound, `aborted` or `none` keeps the mail held under the existing no-turn episode.
+3. **Incomplete recall.** When the handoff is missing, unreadable or older than the seat's last recorded turn, or MOOT
+   recall fails, the seat falls back to its own prior local transcript, the newest one the seat is authorized to read
+   (its own seat, its own team), and says which source it used. It never reads another seat's transcript.
+   "Prior transcript" means one bound to this team and seat by an earlier seat-bound launch record (item 2), never one
+   found by a global id glob. **Freshness:** a handoff's time, and "the seat's last recorded turn", are both the
+   start time of the last completed turn. They are never the time the transcript was observed or read. Observation
+   time would make a handoff written inside a turn look older than that same turn.
+4. **Reconcile, newest wins.** What the seat recovers is checked against newer instructions and the current state
+   (mail since the handoff, the spec, open records); a newer instruction or state replaces the recovered one, and the
+   seat says which it replaced.
+5. **Holds stay, nothing repeats.** A hold, freeze or pending question in force before the restart stays in force.
+   Work the recovered record shows as sent, landed, answered or filed is not sent, landed, answered or filed again.
+
 ## 11. One seat end to end (step 2)
 
 Creator asked for this plan on 2026-12-17 (dan-2x #275) and accepted it (#278). It is step 2 of §6. It moves no
