@@ -2029,6 +2029,14 @@ Tests: `tests/zone/unit/test_zone_tool_buildq_launch.py` (zone-tool's kickstart 
 `tests/zone/unit/test_queue_commands.py`, `tests/zone/integration/test_queue_fallback.py`, `tests/zone/integration/test_fallback_cancel_stops_run.py`, `tests/zone/validation/test_make_job.py` (the verbs and make targets), `slot-queue.sh`, `slot-record.sh` (codeteam-slot),
 `warm-lock-record.sh` (the warm lock record).
 
+### share/claude-hooks/codex-hook.py: Python child imports
+
+For a valid seated Codex hook dispatch, the entry runs a Python hook in an isolated Python child (`-I`) through the entry script, which adds the installed Dan `lib` to its import path. The child receives the hook's arguments and stdin; its stdout is converted to the Codex answer and its exit is passed back. An `ImportError` that reaches the dispatcher, including one re-raised by a dispatched child, prints `codex-hook: refused, import failed: ...` on stderr and exits 2 instead of silently skipping the hook. This does not change exceptions swallowed inside a hook.
+
+With no session the entry exits 0 without running the hook. A missing or invalid hook name also exits 0; it attempts to log the bad name, but a logging failure is ignored. If importing the environment-name helper fails, the entry uses `CODETEAM_SESSION` to distinguish a valid seated dispatch from the silent no-seat and invalid-name cases.
+
+Tests: `tests/runtime/integration/test_zone_guard_codex_hooks.py` exercises dispatch without `PYTHONPATH` and import failures in a copied installation.
+
 ### share/claude-hooks/agent-effort-guard.py: the bake-off exception (settled S-8, amended by R-30)
 
 The hook handles Claude Code `Agent` and `Task` and Codex `spawn_agent` and `collaborationspawn_agent` calls. Before a `request-lead` start, it asks the shared dirty-folders check for `<team root>/land/wo`. If the scan lists folders, it denies the start with each folder's reason and clean command. It logs each unreadable record once to the shared fault log and sends a NOTE to its zone or orc. If the check cannot run, it allows the start and reports the failure on stderr and in a dirty-folders-check fault line.
