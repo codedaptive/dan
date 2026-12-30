@@ -1,4 +1,5 @@
 # codechi:test zit
+import hashlib
 import json
 
 import pytest
@@ -55,8 +56,8 @@ def test_policy(codex_seats):
     ("missing-profile", "profile-missing"),
     ("missing-config", "config-missing"),
     ("effort-mismatch", "profile-key"),
-    ("outside-same-stem", "refused"),
-    ("filename-bytes-mismatch", "refused"),
+    ("outside-same-stem", "profile-flag"),
+    ("filename-bytes-mismatch", "profile-flag"),
 ])
 def test_check_codex_launch(codex_seats, monkeypatch, tmp_path, case, reason):
     build, home, policy, digest = codex_seats
@@ -85,9 +86,12 @@ def test_check_codex_launch(codex_seats, monkeypatch, tmp_path, case, reason):
         outside = tmp_path / snapshot.name
         outside.write_bytes(snapshot.read_bytes())
         snapshot = outside
+    stem = snapshot.stem
     if case == "filename-bytes-mismatch":
-        snapshot.write_bytes(snapshot.read_bytes() + b"\n")
-    argv = ["/opt/tools/codex", "-p", snapshot.stem, "-m", "gpt-test"]
+        profile = snapshot.read_bytes() + b"\n"
+        snapshot.write_bytes(profile)
+        stem = f"dan-toy-orc-{hashlib.sha256(profile).hexdigest()}"
+    argv = ["/opt/tools/codex", "-p", stem, "-m", "gpt-test"]
     kwargs = dict(snapshot=str(snapshot), policy=str(policy), team_config=str(config), seat="orc",
                   effort="low" if case == "effort-mismatch" else "high")
     if reason is None:
@@ -95,8 +99,8 @@ def test_check_codex_launch(codex_seats, monkeypatch, tmp_path, case, reason):
     else:
         with pytest.raises(CodexLaunchRefused) as caught:
             seats.check_codex_launch("Orc-Toy", argv, {"PROXY_KEY": "export-value"}, **kwargs)
-        assert caught.value.seat == "orc"
-        if reason != "refused":
-            assert caught.value.reason == reason
+        assert (caught.value.seat, caught.value.reason) == ("orc", reason)
+        if case in ("outside-same-stem", "filename-bytes-mismatch"):
+            assert str(snapshot) in caught.value.detail
         if case in ("orc-session-folder", "unrelated-root-child"):
             assert caught.value.detail == f'projects."{project}"'
