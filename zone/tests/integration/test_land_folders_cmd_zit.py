@@ -458,6 +458,25 @@ def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, ca
             git.update_ref(str(team.repo), f"refs/heads/req/app/{order}", tip)
         ports.find_tool = lambda _: ("ccting", [])
         ports.proc.programs["ccting"] = lambda _: (0, Result(0))
+        if case != "readback-withdrawn":
+            zone_tool = ports.zone_tool()
+            zone_tool.review_findings = lambda _: []
+            ports.zone_tool = lambda: zone_tool
+            ports.files.ensure_folder("/tool/zone")
+            ports.files.write_text("/tool/zone/zone.mk", "")
+
+            def removal_git_command(inv):
+                if "rev-parse" in inv.argv and "--show-toplevel" in inv.argv:
+                    return 0, Result(0, str(inv.cwd).encode())
+                return git_command(inv)
+
+            def make_command(inv):
+                args = ("--no-print-directory", "-C", str(inv.cwd), "-f", "/tool/zone/zone.mk", "zone-clean")
+                assert inv.argv in (("make", "-n", *args), ("make", *args))
+                return 0, Result(0)
+
+            ports.proc.programs["git"] = removal_git_command
+            ports.proc.programs["make"] = make_command
 
         def remove(repo, workspace):
             if case in ("readback-interrupted", "readback-result-interrupted"):
