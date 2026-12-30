@@ -72,7 +72,7 @@ def plain_zit_run(
         print(f"zit {zone}: carried from {carried}: nothing in the zone's reach changed")
         return True
     receipts: list[str] = []
-    token = _RECEIPTS.set(receipts)
+    token = _RECEIPTS.set((zone_run_tip(ports, folder) if feature else tip, receipts))
     try:
         passed = zit_passes(ports, team, folder, zone)
     finally:
@@ -88,7 +88,7 @@ _NO_TEST_TARGET = r"No rule to make target [`'‘]test-one['’]"
 # The names make looks for, in its order.
 _MAKEFILES = ("GNUmakefile", "makefile", "Makefile")
 _SKIPPED = frozenset(BUILD_OUTPUT_DIRS)
-_RECEIPTS: ContextVar[list[str]] = ContextVar("zit_receipts")
+_RECEIPTS: ContextVar[tuple[str, list[str]]] = ContextVar("zit_receipts")
 
 
 def zit_passes(ports: LandingPorts, team: Team, folder: Path, zone: str) -> bool:
@@ -109,7 +109,8 @@ def _run_and_report(ports: LandingPorts, team: Team, folder: Path, zone: str, st
     lines, hand its results to zit_slow_tests (a flag, never a hold), print each test record the run wrote
     (_print_records), then a `could not start: no test target` line for each failed record whose make had no test-one.
     Passed steps whose records all say NO TESTS selected nothing (selected_nothing); else whether all passed and no record lacked test-one,
-    handing the passing steps' record paths of a pass to plain_zit_run."""
+    handing the record paths of a pass to plain_zit_run when it captures them: those the passing steps named, else
+    those of this run's clean integration PASS records, exit 0, of the HEAD read before the run."""
     start = ports.clock.now()
     step_results = []
     judge = no_check_judge(ports, team, lambda name: zone, lambda: ports.tree_files(team, folder), step_results.append)
@@ -117,15 +118,20 @@ def _run_and_report(ports: LandingPorts, team: Team, folder: Path, zone: str, st
     for line in lines:
         print(line)
     zit_slow_tests(ports, team, folder, zone, step_results)
-    results, no_target = _print_records(ports, folder, start)
+    records: list[tuple[Path, dict]] = []
+    results, no_target = _print_records(ports, folder, start, records)
     for key in no_target:
         print(f"zit {zone}: could not start: no test target: the Makefile in {folder} has no test-one ({key})")
     if ok and results and all(result == "NO TESTS" for result in results):
         return selected_nothing(ports, team, folder, zone)
     passed = ok and not no_target
-    if passed:
-        _RECEIPTS.get([]).extend(dict.fromkeys(
-            path for result in step_results if result["outcome"] == "PASS" for path in result.get("records", ())))
+    if passed and (pending := _RECEIPTS.get(None)) is not None:
+        head, receipts = pending
+        receipts.extend(dict.fromkeys(
+            [path for result in step_results if result["outcome"] == "PASS" for path in result.get("records", ())]
+            or [str(path) for path, record in records
+                if (record.get("result"), record.get("exit"), record.get("group"), record.get("clean"),
+                    record.get("commit")) == ("PASS", 0, "integration", True, head)]))
     return passed
 
 
@@ -193,17 +199,15 @@ def _holds(d: str, owned: list[str]) -> bool:
     return any(len(p.split("/")) > n and fnmatch.fnmatch(d, "/".join(p.split("/")[:n])) for p in owned)
 
 
-def _print_records(ports: LandingPorts, folder: Path, start: float) -> tuple[list[str | None], list[str]]:
+def _print_records(
+    ports: LandingPorts, folder: Path, start: float, records: list[tuple[Path, dict]],
+) -> tuple[list[str | None], list[str]]:
     """Print each test record in folder written at or after start, by key: `    no tests` for a NO TESTS record, else
     its log's lines from zit_log_lines (plain summaries, then each failing file of a FAIL), or, when the log is missing,
     its counts and then a `failing: <file>` line for each of its failing_files. A record that is not JSON is skipped.
     Return each printed record's result, and the keys of the FAIL records whose log says make found no test-one
-    target."""
-    records = []
+    target. Each record read is appended to records with its path."""
     for path in ports.files.glob(folder, '.test-record-*.json'):
-        # Only this zit's own runs: team_env sets ZONE_TEST_ONE_FLAGS empty, so zone.mk's `?= --cached --single` does not
-        # apply and each step writes its record after start. A team whose [env] sets ZONE_TEST_ONE_FLAGS itself can bring
-        # --cached back; a step answered from an older record then prints no `ran` line here.
         if ports.files.info(path).mtime < start:
             continue
         try:

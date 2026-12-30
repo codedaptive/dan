@@ -1,13 +1,11 @@
 # codechi:test zit
 """Zone integration selection and v5.5 reporting."""
 import json
-import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from dan.adapters.files import LocalFiles
 from dan.landing.folders import validation
 from dan.landing.landing import zone_integration_steps as integration_steps
 from dan.testing.landing_folders import folder_case
@@ -55,36 +53,35 @@ def _record(ports, folder, name, key, log, counts=(), result=None):
 @pytest.mark.parametrize("case,passed,has_receipt", [
     ("fresh", True, True),
     ("wrong-commit", True, False),
+    ("dirty", True, False),
+    ("wrong-group", True, False),
     ("old", True, False),
     ("failed", False, False),
     ("missing", True, False),
 ])
 def test_plain_zit_run_records_native_receipt(ports, monkeypatch, tmp_path, capsys, case, passed, has_receipt):
     checkout = tmp_path / "checkout"
-    subprocess.run(["git", "clone", "--shared", "--quiet", str(Path(__file__).resolve().parents[2]), str(checkout)],
-                   check=True)
-    ports.files = LocalFiles()
-    ports.history_report = lambda args, folder: subprocess.run(
-        ["git", "-C", str(folder), *args], check=True, capture_output=True, text=True)
-    tip = ports.history_report(["rev-parse", "HEAD"], checkout).stdout.strip()
+    ports.files.ensure_folder(checkout)
+    tip = "a" * 40
+    ports.history_report = Mock(return_value=SimpleNamespace(stdout=f"{tip}\n"))
     team = _team(ports, tmp_path, {"land": []})
     team.dir = tmp_path / "team"
-    team.dir.mkdir()
+    ports.files.ensure_folder(team.dir)
     rows = []
     team.log = rows.append
     receipt = checkout / ".test-record-native.json"
 
     def run(*args, **kwargs):
         if case != "missing":
-            (checkout / "native.log").write_text("test result: ok. 1 passed; 0 failed\n")
-            receipt.write_text(json.dumps({
+            ports.files.write(checkout / "native.log", "test result: ok. 1 passed; 0 failed\n")
+            ports.files.write(receipt, json.dumps({
                 "key": "native land group=integration", "log": "native.log", "counts": ["1 passed"],
-                "commit": "0" * 40 if case == "wrong-commit" else tip, "clean": True,
-                "group": "integration", "result": "FAIL" if case == "failed" else "PASS",
-                "exit": 1 if case == "failed" else 0,
+                "commit": "0" * 40 if case == "wrong-commit" else tip, "clean": case != "dirty",
+                "group": "unit" if case == "wrong-group" else "integration",
+                "result": "FAIL" if case == "failed" else "PASS", "exit": 1 if case == "failed" else 0,
             }))
-            if case == "old":
-                ports.files.set_times_ns(receipt, 1_000_000_000, 1_000_000_000)
+            timestamp = 1 if case == "old" else 2000000000
+            ports.files.set_times(receipt, (timestamp, timestamp))
         kwargs["on_result"]({"name": "tests land (crates/land)", "outcome": "PASS" if passed else "FAIL",
                              "tail": []})
         return passed, ["PASS steps" if passed else "FAIL steps"]
