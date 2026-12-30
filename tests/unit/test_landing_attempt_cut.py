@@ -70,7 +70,7 @@ def attempt_case(landing_case):
 @pytest.mark.parametrize("case", ["absent", "unauthorized", "ambiguous", "issue", "authorized-refer", "replay",
     "successor-mismatch", "consumed-different", "unrelated-live", "unrelated-retired", "retired-predecessor",
     "checkout-retry", "missing-successor", "landed-predecessor", "landed-without-rejection",
-    "landed-live-precedence", "landed-retired-precedence"])
+    "landed-live-precedence", "landed-retired-precedence", "chained-root", "chained-contradictory-root"])
 def test_cmd_wo_cut_attempt_of(attempt_case, capsys, case):
     ports, team, entry, path = attempt_case.ports, attempt_case.team, attempt_case.entry, attempt_case.path
     if case in ("absent", "ambiguous", "landed-without-rejection"):
@@ -107,15 +107,19 @@ def test_cmd_wo_cut_attempt_of(attempt_case, capsys, case):
         if case == "unrelated-retired":
             existing = existing.with_suffix(".retired.json")
         ports.files.write_text(existing, '{"wo":"saved-successor","zone":"app","goal":"Unrelated","done":"Other"}')
+    if case in ("chained-root", "chained-contradictory-root"):
+        team.save_wo({**team.wo("previous"), "attempt_of": "original"})
+        entry.root = "original" if case == "chained-root" else "previous"
     predecessor = _OrderIdentity("previous", "app", None, "Saved goal",
                                  "Landed done" if case in ("landed-predecessor", "landed-without-rejection")
-                                 else "Saved done", None, ())
+                                 else "Saved done", "original" if case.startswith("chained-") else None, ())
     ports.feature_policy.order.side_effect = lambda order, *, store: predecessor if order == "previous" else None
     args = Namespace(attempt_of="previous", zone=None if case == "missing-successor" else "app",
                      wo=None if case == "missing-successor" else
                      "different-successor" if case in ("successor-mismatch", "consumed-different") else "saved-successor")
     if case in ("absent", "unauthorized", "ambiguous", "successor-mismatch", "consumed-different",
-                "unrelated-live", "unrelated-retired", "missing-successor", "landed-without-rejection"):
+                "unrelated-live", "unrelated-retired", "missing-successor", "landed-without-rejection",
+                "chained-contradictory-root"):
         with pytest.raises(SystemExit) as refusal:
             cmd_wo_cut(ports, team, args)
         assert refusal.value.code != 0
@@ -126,6 +130,9 @@ def test_cmd_wo_cut_attempt_of(attempt_case, capsys, case):
             assert message in diagnostic
         elif case == "unauthorized":
             assert "authoriz" in diagnostic
+        elif case == "chained-contradictory-root":
+            assert "predecessor-unverified" in diagnostic and "attempt_of" in diagnostic
+            ports.history.add_zone_folder.assert_not_called()
         assert not ports.files.exists(path)
         if existing is not None:
             assert ports.files.read_text(existing) == '{"wo":"saved-successor","zone":"app","goal":"Unrelated","done":"Other"}'
@@ -165,7 +172,9 @@ def test_cmd_wo_cut_attempt_of(attempt_case, capsys, case):
         call = ports.feature_policy.cut.call_args
         assert (call.args[0], call.kwargs["attempt_of"], call.kwargs["group"], call.kwargs["goal"]) == (
             "saved-successor", "previous", "app", "Saved goal")
-        ports.rejection_history.consume.assert_called_once_with("previous", "submission-a", successor="saved-successor", team_root=team.root)
+        ports.rejection_history.consume.assert_called_once_with(
+            "original" if case == "chained-root" else "previous", "submission-a",
+            successor="saved-successor", team_root=team.root)
         if case == "replay":
             entry.consumed_by = "saved-successor"
             ports.feature_policy.order.reset_mock()

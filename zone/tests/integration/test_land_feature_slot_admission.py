@@ -76,13 +76,14 @@ def slot_case(tmp_path, monkeypatch, request):
                "--evidence", "sha=rev1", "--evidence", f"zone-test-id={test_id}")
         change("close", name, "--removed", "--evidence", test_id, "--evidence", push_id)
 
-    def reject(predecessor, successor, dependencies=(), submission="submission"):
+    def reject(predecessor, successor, dependencies=(), submission="submission", root=None):
         setup.team.save_wo({"wo": predecessor, "zone": "app", "goal": "goal", "done": "done"})
         history = setup.ports.rejection_history
-        history.record(predecessor, Rejection(predecessor, submission, submission, ("review",),
-                                             "2026-12-29T12:00:00Z"),
+        root = predecessor if root is None else root
+        history.record(root, Rejection(predecessor, submission, submission, ("review",),
+                                      "2026-12-29T12:00:00Z"),
                        intent=OrderIntent("goal", "part", "parent", dependencies), team_root=setup.team.root)
-        history.record_outcome(predecessor, submission,
+        history.record_outcome(root, submission,
                                CorrectionResult(2 if submission == "second-submission" else 1, successor, "issue", False),
                                team_root=setup.team.root)
 
@@ -154,7 +155,17 @@ def test_wo_cut_attempt_feature_slot(slot_case, case):
         c.local_child("other", "app", "closed")
     predecessor = ("missing-predecessor-unique" if case == "missing" else
                    "tip" if case in ("chained", "tip-open") else "holder")
-    c.reject(predecessor, "successor", dependencies)
+    if case == "chained":
+        c.reject("holder", "tip", dependencies)
+        history = c.setup.ports.rejection_history
+        history.consume("holder", "submission", successor="tip", team_root=c.setup.team.root)
+        entry = history.entry_for_order("holder", team_root=c.setup.team.root, successor="tip")
+        assert (entry.root, entry.consumed_by) == ("holder", "tip")
+        c.reject("tip", "successor", dependencies, submission="second-submission", root="holder")
+        entry = history.entry_for_order("tip", team_root=c.setup.team.root, successor="successor")
+        assert entry.root == "holder"
+    else:
+        c.reject(predecessor, "successor", dependencies)
     if predecessor == "tip":
         c.setup.team.save_wo({"wo": "tip", "zone": "app", "goal": "goal", "done": "done", "attempt_of": "holder"})
     if case == "landed-metadata":
