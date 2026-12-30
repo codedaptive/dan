@@ -40,6 +40,17 @@ def test_codex_project_dirs() -> None:
     pytest.param(b'', b'model_reasoning_effort = "high"\n', None, False, None, id="matching-effort"),
     pytest.param(b'', b'model_reasoning_effort = "low"\n', None, False, "profile-key", id="different-effort"),
     pytest.param(b'', b'', None, True, "profile-flag", id="snapshot-hash-changed"),
+    pytest.param(b'', b'', None, "missing", "profile-flag", id="profile-missing"),
+    pytest.param(b'', b'', None, "wrong-team", "profile-flag", id="profile-wrong-team"),
+    pytest.param(b'', b'', None, "wrong-seat", "profile-flag", id="profile-wrong-seat"),
+    pytest.param(b'', b'', None, "absolute", "profile-flag", id="profile-absolute-path"),
+    pytest.param(b'', b'', None, "relative", "profile-flag", id="profile-relative-path"),
+    pytest.param(b'', b'', None, "extension", "profile-flag", id="profile-toml-extension"),
+    pytest.param(b'', b'', None, "duplicate", "profile-flag", id="profile-duplicate"),
+    pytest.param(b'', b'', None, "alternate", "profile-flag", id="profile-alternate"),
+    pytest.param(b'', b'', None, "alternate-attached", "profile-flag", id="profile-alternate-attached"),
+    pytest.param(b'', b'', None, "attached", "profile-flag", id="profile-attached"),
+    pytest.param(b'', b'', None, "override", "override-flag", id="profile-override"),
     pytest.param(b'', b'', None, "missing-trust", "codex-trust-stale", id="team-trust-hash-missing"),
     pytest.param(b'', b'', None, "wrong-trust", "codex-trust-stale", id="team-trust-hash-mismatch"),
 ])
@@ -62,8 +73,22 @@ def test_check_codex_launch(config_change, profile_change, policy_change, stale,
         old = next(line for line in policy.splitlines(keepends=True) if line.startswith(key))
         policy = policy.replace(old, policy_change)
     checked = profile + b'\n' if stale is True else profile
-    snapshot = f'/TEAM/toy/dan-toy-seat-{hashlib.sha256(checked).hexdigest()}.toml'
-    argv = ["codex", "-C", "/TEAM/toy", "-p", snapshot, "-m", "gpt-6.3-astra"]
+    digest = hashlib.sha256(checked).hexdigest()
+    stem = f'dan-toy-seat-{digest}'
+    profile_args = {
+        "missing": [],
+        "wrong-team": ["-p", f"dan-other-seat-{digest}"],
+        "wrong-seat": ["-p", f"dan-toy-other-{digest}"],
+        "absolute": ["-p", f"/TEAM/toy/{stem}.toml"],
+        "relative": ["-p", f"profiles/{stem}.toml"],
+        "extension": ["-p", f"{stem}.toml"],
+        "duplicate": ["-p", stem, "-p", stem],
+        "alternate": ["--profile", stem],
+        "alternate-attached": [f"--profile={stem}"],
+        "attached": [f"-p{stem}"],
+        "override": ["-p", stem, "-c", 'model_provider="other"'],
+    }.get(stale, ["-p", stem])
+    argv = ["codex", "-C", "/TEAM/toy", *profile_args, "-m", "gpt-6.3-astra"]
     trusted_hash = {"missing-trust": None, "wrong-trust": "0" * 64}.get(
         stale, "0cbcae5314557c56e57b28e180f747b18ed858897d7489bcfc7e7ab3c58c6ac6")
     with nullcontext() if reason is None else pytest.raises(CodexLaunchRefused) as caught:
@@ -81,3 +106,6 @@ def test_check_codex_launch(config_change, profile_change, policy_change, stale,
             assert caught.value.detail == 'projects."/TEAM/toy/unrelated"'
         if reason == "codex-trust-stale":
             assert "approval" in str(caught.value).lower()
+        if stale == "missing":
+            assert "-p" in caught.value.detail and stem in caught.value.detail
+            assert "absolute" not in caught.value.detail and ".toml" not in caught.value.detail
