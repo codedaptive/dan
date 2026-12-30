@@ -502,6 +502,17 @@ For test-result carry after a move, a Ting traversal cut short by depth is incom
 - The loop has agy and Grok seat drivers. They resolve the selected model and a recorded executable before pane creation, refusing unavailable or unknown harnesses rather than starting Claude instead. The team binds the runtime native binary and argv providers above for the loop's use. After the first turn, further delivery is held until model evidence passes: Grok's reported usage must name Grok models; agy must report the selected model, with a matching selection echo accepted when no answering model is reported. Missing or mismatched evidence records a fault and stops the assignment.
 - `codeteam2 helper <seat> <agent> <prompt>` dispatches a Codex seat's Claude-model helper through a separate `claude -p` process, using the agent's instructions and model from its Codex agent TOML or, when absent and configured, its Claude role file. An OpenAI helper is directed to `spawn_agent`; unsupported models and unavailable helpers are refused rather than substituted. Codex crew inventory does not require native TOMLs for Claude-only roles. Runtime appends helper instructions to each Codex orchestrator, assistant and lane role using its seat key, not its display name; the manifest and `CODEX_HOME` are inherited, not passed as command arguments. Non-Codex roles get no such addition.
 
+### Delivery ownership in rendered roles
+
+Runtime squash `rlyzrrvqukuqqzmvrtkkolspnssrttxm` renders the shared delivery-ownership guidance from
+`roles/delivery-ownership.md` once for the orchestrator, Director, Designer and Backporter, with only the matching
+seat's duty; unrelated roles do not receive it. The shared guidance retains ownership until delivery, cancellation or
+an accepted transfer, and asks the seat to establish the next action and resumption trigger before yielding. The
+Director oversees delivery, the orchestrator assigns implementation, the Designer resolves design ambiguity, and the
+Backporter follows assigned candidate delivery through verified artifacts. The Backporter's guidance preserves existing
+holds and release limits: a candidate assignment does not authorize stable publication, automatic redispatch or a
+new watcher.
+
 ### Codex policy and installed configuration
 
 - `dan.manifest.read_codex_policy.read_codex_policy(files, home)` reads `<home>/.codeteam/codex-launch-policy.toml` and returns the selected `CodexPolicy` with its pinned provider table. A missing file returns `None`; an unreadable file, invalid TOML, invalid shape or mismatched provider raises `CodexLaunchRefused` with a fixed reason and path rather than policy contents. The reader does not resolve the environment variables named by the policy. The provider table requires nonblank `name`, `base_url` and `wire_api` strings and an `env_http_headers` table. `env_key` is optional but must be a nonblank string if present; `requires_openai_auth` is optional and must be the boolean `false` if present. There must be an `env_key` or at least one header, whose names and environment-variable values are nonblank strings. Other provider keys are refused.
