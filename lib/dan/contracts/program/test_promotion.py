@@ -1,5 +1,4 @@
 import copy
-from functools import partial
 import json
 import os
 from pathlib import Path
@@ -15,7 +14,7 @@ from dan.contracts.program.correction_cases import CORRECTION_CASES
 from dan.contracts.program.promotion_support import (
     ACTION_CASES, CLOSE_EVIDENCE_CASES, FEATURE_CASES, ORDER_STATE_CASES, STORED_RESULTS_CASE, _feature_fixture,
 )
-from dan.contracts.program.seed_cut_replay import assert_pinned_cut_wire, seed_cut_replay
+from dan.contracts.program.seed_cut_replay import seed_cut_replay
 from dan.fakes.promotion import FakePolicy
 from dan.fakes.promotion_cases import promotion_cases
 from dan.model.policy_result import PolicyResult
@@ -251,8 +250,7 @@ def promotion_policy(request, promotion_case, tmp_path):
     if isinstance(case, dict) and case.get("cut_replay"):
         if request.param == "fake":
             return policy, None
-        seed_cut_replay(binary, policy, case, store, _command, _require, seed_feature)
-        return policy, partial(assert_pinned_cut_wire, policy.proc)
+        return policy, seed_cut_replay(binary, policy, case, store, _command, _require, seed_feature)
     if not isinstance(case, tuple) and case["request"][0]["operation"] == "correction":
         if request.param == "fake":
             return policy, None
