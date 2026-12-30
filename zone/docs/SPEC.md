@@ -2051,7 +2051,7 @@ folders are created and write errors are ignored. On the installed Claude Code (
 field accepts only `sonnet`, `opus`, `haiku` and `fable`. On the same install (hand-checked 2026-11-12) its `effort`
 field takes `low`, `medium`, `high`, `xhigh` and `max`, and `medium`, `high` and `xhigh` each reached the hook as given.
 
-Tests: integration `zone/tests/integration/test_agent_effort_guard_hook.py` (52 parametrized cases and four standalone tests, 56 items total) and `zone/tests/integration/test_agent_effort_guard_lead_start_gate.py` (36 cases), which run the hook as a subprocess;
+Tests: integration `zone/tests/integration/test_agent_effort_guard_hook.py` (54 parametrized cases and four standalone tests, 58 items total) and `zone/tests/integration/test_agent_effort_guard_lead_start_gate.py` (36 cases), which run the hook as a subprocess;
 the restart refusal: `tests/runtime/test_zone_restart_refuse.py` (9 cases that run the hook's `main` in process).
 
 ### share/claude-hooks/zone-guard.py: the hotfix notice file
