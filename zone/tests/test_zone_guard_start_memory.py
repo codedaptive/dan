@@ -126,20 +126,21 @@ def test_mode_start_memory(case):
         assert "\n\nOpen questions for Bob:" in text and "\n\nTeam decisions:" in text
 
 
-@pytest.mark.parametrize("seat,zone,backend,source,question_access", [
-    ("orc", None, "files", "compact", True),
-    ("kong", None, "moot", "compact", True),
-    ("widget", "packages/widget", "files", "compact", True),
-    ("widget", "packages/widget", "moot", "compact", True),
-    ("widget", "packages/widget", "files", "compact", False),
-    ("widget", "", "files", "compact", True),
-    ("widget", "", "moot", "compact", True),
-    ("widget", ".", "files", "compact", True),
-    ("widget", ".", "moot", "compact", True),
-    ("widget", "packages/widget", "files", "startup", True),
+@pytest.mark.parametrize("seat,zone,backend,source,question_access,handoff_present", [
+    ("orc", None, "files", "compact", True, True),
+    ("kong", None, "moot", "compact", True, True),
+    ("widget", "packages/widget", "files", "compact", True, True),
+    ("widget", "packages/widget", "moot", "compact", True, True),
+    ("widget", "packages/widget", "files", "compact", False, True),
+    ("widget", "", "files", "compact", True, True),
+    ("widget", "", "moot", "compact", True, True),
+    ("widget", ".", "files", "compact", True, True),
+    ("widget", ".", "moot", "compact", True, True),
+    ("widget", "packages/widget", "files", "compact", True, False),
+    ("widget", "packages/widget", "files", "startup", True, True),
 ], ids=["staff-files", "staff-moot", "active-files", "active-moot", "active-questions-denied",
-        "inactive-files", "inactive-moot", "whole-repo-files", "whole-repo-moot", "startup-control"])
-def test_mode_start_cold_start_recovery(seat, zone, backend, source, question_access):
+        "inactive-files", "inactive-moot", "whole-repo-files", "whole-repo-moot", "missing-handoff", "startup-control"])
+def test_mode_start_cold_start_recovery(seat, zone, backend, source, question_access, handoff_present):
     env = {
         "HOME": "/home/test", "CODETEAM_HOME": "/tools", "CODETEAM_RUNTIME": "herdr",
         "CODETEAM_BIN": "/opt/dan/v2/bin/codeteam2", "CODETEAM_MANIFEST": "/config/example.toml",
@@ -154,7 +155,8 @@ def test_mode_start_cold_start_recovery(seat, zone, backend, source, question_ac
     files.write_text("/config/example.toml", 'product = "named-team"\ncharter = "/config/charter.md"\n'
                      f'[memory]\nbackend = "{backend}"\nrepo_url = "http://memory.invalid"\n')
     files.write_text("/config/charter.md", "CHARTER-FIXTURE-TEXT")
-    inputs["ports"].team_memory.write_handoff(Handoff(seat, "2026-12-15T12:00:00Z", "private handoff text"))
+    if handoff_present:
+        inputs["ports"].team_memory.write_handoff(Handoff(seat, "2026-12-15T12:00:00Z", "private handoff text"))
     inputs["ports"].team_memory.ask(QuestionRecord("q1", "2026-12-01", seat, "first"))
     inputs["ports"].team_memory.decide(Decision("scope", "2026-12-03", seat, "decided"))
     result = mode_start(Session(**inputs), {"source": source, "session_id": "current-session"})
@@ -201,13 +203,31 @@ def test_mode_start_cold_start_recovery(seat, zone, backend, source, question_ac
     assert re.search(r"\b(?:same|current|your own) team\b", fallback)
     assert re.search(r"\b(?:your|own) (?:own )?seat\b", fallback)
     assert re.search(r"\b(?:never|do not|don't)\b[^.!?]*\b(?:another|other) seat(?:'s)? transcript\b", fallback)
-    assert "earlier seat-bound launch record" in fallback
+    assert re.search(r"\bif your handoff is missing\b[^.!?]*\buse the newest authorized prior local transcript\b"
+                     r"[^.!?]*\byour own seat\b[^.!?]*\bsame team\b[^.!?]*\bearlier seat-bound launch record\b"
+                     r"[^.!?]*\bfor recall only\b", fallback)
+    assert text.lower().index(command.lower()) < text.lower().index("if your handoff is missing")
     assert re.search(r"\bhandoff\b[^.!?]*\b(?:unproven|not proven|cannot be proven|can't be proven|cannot establish|not established)\b|"
                      r"\b(?:unproven|not proven|cannot prove|can't prove|cannot establish)\b[^.!?]*\bhandoff\b", fallback)
     assert re.search(r"\b(?:missing|no) (?:current |same )?team\b|\bteam (?:is |was )?(?:missing|absent)\b", fallback)
     assert re.search(r"\b(?:another|other|different) team\b", fallback)
     reconciliation = paragraphs[moot_at + 2]
-    for token in ("mail", "instruction", "spec", "open", "record", "newer", "newest", "report", "hold", "freez", "question", "complet", "repeat"):
-        assert token in reconciliation
+    checks = (
+        r"\breconcile\b[^.!?]*\bnewer mail and instructions\b[^.!?]*\bcurrent spec\b[^.!?]*\bopen records\b[^.!?]*\bnewest wins\b",
+        r"\breport\b[^.!?]*\bwhat changed\b",
+        r"\bholds\s*,\s*freezes\s+and\s+pending questions\s+stay in force\b",
+        r"\bdo not repeat\b[^.!?]*\bsend\b[^.!?]*\banswer\b[^.!?]*\bfiling\b[^.!?]*\blanding\b[^.!?]*\balready complete\b",
+    )
+    for check in checks:
+        assert re.search(check, reconciliation)
+    for index, good, bad in (
+        (0, "the newest wins", "newer mail never replaces the recovered instruction"),
+        (2, "holds, freezes and pending questions stay in force", "holds are lifted; freezes and pending questions stay in force"),
+        (3, "do not repeat a send, answer, filing or landing that is already complete", "repeat the prior sends"),
+    ):
+        contradictory = reconciliation.replace(good, bad)
+        assert contradictory != reconciliation
+        for i, check in enumerate(checks):
+            assert bool(re.search(check, contradictory)) == (i != index)
     assert not re.search(r"\bhook\b", reconciliation)
     assert re.search(r"\bprior transcript\b[^.!?]*\b(?:not|never)\b[^.!?]*\bproof\b[^.!?]*\b(?:this|current) recovery turn\b[^.!?]*\bcomplet", reconciliation)

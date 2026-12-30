@@ -29,7 +29,7 @@ class _SessionFiles(FakeFiles):
 
 
 @pytest.mark.parametrize('case', [
-    'lane-startup', 'staff-resume', 'lane-compact', 'staff-override-claude',
+    'lane-startup', 'staff-resume', 'lane-compact', 'lane-clear', 'staff-override-claude',
     'missing-start-id', 'empty-start-id', 'missing-session-id', 'empty-session-id',
     'wrong-session-id', 'missing-transcript', 'empty-transcript', 'wrong-transcript',
     'unsupported-source', 'unknown-seat', 'missing-manifest', 'broken-manifest',
@@ -37,10 +37,10 @@ class _SessionFiles(FakeFiles):
     'codex-override', 'codex-no-session', 'non-session-start', 'atomic-write-fault',
 ])
 def test_claude_session_start(case):
-    lane = case in ('lane-startup', 'lane-compact')
+    lane = case in ('lane-startup', 'lane-compact', 'lane-clear')
     seat = 'alpha' if lane else 'beta'
-    source = 'compact' if case in ('lane-compact', 'atomic-write-fault') else (
-        'resume' if case == 'staff-resume' else 'startup')
+    source = 'clear' if case == 'lane-clear' else ('compact' if case in ('lane-compact', 'atomic-write-fault') else (
+        'resume' if case == 'staff-resume' else 'startup'))
     files = _SessionFiles(unreadable=case == 'unreadable-manifest', fail_write=case == 'atomic-write-fault')
     env = {'CODETEAM_SESSION': 'Alpha' if lane else seat, 'CODETEAM_MANIFEST': '/config/team.toml',
            'CODETEAM_START_ID': 'launch-current', 'CODETEAM_RUNTIME': 'herdr',
@@ -94,7 +94,8 @@ def test_claude_session_start(case):
         home = Path('/seats') / name
         files.ensure_folder(home)
         if name != seat or case not in ('lane-startup', 'codex-no-session'):
-            files.write(home / '.session.json', json.dumps(previous))
+            record = previous | {'start_id': 'launch-current'} if case == 'lane-clear' and name == seat else previous
+            files.write(home / '.session.json', json.dumps(record))
         files.write(home / '.thread.json', json.dumps(thread))
     inputs = hook_inputs(env, json.dumps(payload), files=files, seats=[
         {'key': 'alpha', 'display': 'Alpha', 'home': '/seats/alpha'},
@@ -103,7 +104,7 @@ def test_claude_session_start(case):
     ctx = Session(**inputs)
     main(ctx, 'start')
     target = Path('/seats') / seat / '.session.json'
-    if case in ('lane-startup', 'staff-resume', 'lane-compact', 'staff-override-claude'):
+    if case in ('lane-startup', 'staff-resume', 'lane-compact', 'lane-clear', 'staff-override-claude'):
         assert files.exists(target)
         assert json.loads(files.read_text(target)) == {
             'start_id': 'launch-current', 'session_id': 'session-current',

@@ -15,7 +15,7 @@ def claude_session(ctx, payload) -> None:
         "source": payload.get("source"),
     }
     if (payload.get("hook_event_name") != "SessionStart"
-            or record["source"] not in ("startup", "resume", "compact")
+            or record["source"] not in ("startup", "resume", "compact", "clear")
             or not all(isinstance(value, str) and value for value in record.values())):
         return
     try:
