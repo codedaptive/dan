@@ -96,7 +96,7 @@ def test_feature_store_readiness_and_json_shape_match_real_ccwko(ccwko_feature, 
     assert code == 0
     assert answer["ok"] is True
     assert answer["parent"] == land["parent"] == "parent"
-    assert answer["children"] == expected_children
+    assert answer["children"] == [{"attempt_of": None, **child} for child in expected_children]
     assert [{key: child[key] for key in ("id", "group", "state", "dependencies", "unmet_dependencies",
                                          "cleanup_pending")} for child in land["children"]] == expected_children
     assert answer["parent_ready"] is land["parent_ready"] is ready
