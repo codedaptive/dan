@@ -193,6 +193,7 @@ def test_render_assistant_roles(runtime_session, seat_role_team, shared_files, m
     shared_files.ensure_folder(runtime_session.ROLES_DIR / "assistants")
     shared_files.write_text(runtime_session.ROLES_DIR / "orchestrator.md", (root / "orchestrator.md").read_text())
     shared_files.write_text(runtime_session.ROLES_DIR / "assistant.md", (root / "assistant.md").read_text())
+    shared_files.write_text(runtime_session.ROLES_DIR / "delivery-ownership.md", (root / "delivery-ownership.md").read_text())
     for template in (root / "assistants").glob("*.md"):
         shared_files.write_text(runtime_session.ROLES_DIR / "assistants" / template.name, template.read_text())
     seat_role_team.m["land"].update(enabled=landing, approval=approval)

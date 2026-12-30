@@ -175,6 +175,8 @@ class Roles(Resources):
         self.ports.files.ensure_folder(outd)
 
         common = self.common_values(t)
+        shared, *duties = self.ports.files.read_text(self.ROLES_DIR / "delivery-ownership.md").split("\n- **")
+        ownership = {d.partition("**")[0].lower(): f"\n{shared.rstrip()}\n\n- **{d.rstrip()}\n" for d in duties}
         rows = "\n".join(
             f"| `{n}` | {r['role']} | `{r['path']}` | {r['job'] or '-'} | `{t.lane_channel(n)}` |"
             for n, r in lanes.items()
@@ -222,11 +224,13 @@ class Roles(Resources):
                 "the feature and its lanes.\n",
                 "",
             )
-        write_role(self.ports.files, outd, "orc", orc + codex_helper_text(t.m, "orc"))
+        write_role(self.ports.files, outd, "orc", orc + ownership["orc"] + codex_helper_text(t.m, "orc"))
         for n, a in t.assistants.items():
             tpl = assistant_template(self.ports, self.ROLES_DIR, t, n, a)
             tier = t.tier_of(n)
             extra = designer_landing(self, t) if landing(t) and a.get("role") == "designer" else ""
+            identity = re.sub(r"-(v55-scripted|v55|land)$", "", tpl.stem)
+            duty = ownership[identity] if identity in ("director", "designer", "backporter") else ""
             write_role(
                 self.ports.files,
                 outd,
@@ -248,6 +252,7 @@ class Roles(Resources):
                     },
                 )
                 + extra
+                + duty
                 + codex_helper_text(t.m, n),
             )
         for n, r in lanes.items():

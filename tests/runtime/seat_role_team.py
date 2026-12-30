@@ -30,7 +30,7 @@ def seat_role_team(tmp_path):
 def seat_role_render(runtime_session, seat_role_team, shared_files):
     root = Path(__file__).resolve().parents[2] / "roles"
     shared_files.ensure_folder(runtime_session.ROLES_DIR)
-    for name in ("orchestrator.md", "docs.md"):
+    for name in ("orchestrator.md", "docs.md", "delivery-ownership.md"):
         shared_files.write_text(runtime_session.ROLES_DIR / name, (root / name).read_text())
 
     def render(name):

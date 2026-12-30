@@ -19,7 +19,7 @@ REPORT_TOKENS = (
 @pytest.mark.parametrize("with_director", [True, False], ids=["with-director", "no-director"])
 def test_render_director_seat(runtime_session, seat_role_team, shared_files, tmp_path, with_director):
     root = Path(__file__).resolve().parents[3] / "roles"
-    for name in ("orchestrator.md", "docs.md", "assistants/designer.md", "assistants/director.md"):
+    for name in ("orchestrator.md", "docs.md", "assistants/designer.md", "assistants/director.md", "delivery-ownership.md"):
         target = runtime_session.ROLES_DIR / name
         shared_files.ensure_folder(target.parent)
         shared_files.write_text(target, (root / name).read_text())
@@ -74,7 +74,7 @@ def test_render_director_seat(runtime_session, seat_role_team, shared_files, tmp
 )
 def test_director_milestone_commands(runtime_session, seat_role_team, shared_files, tmp_path, product, assistant):
     root = Path(__file__).resolve().parents[3] / "roles"
-    for name in ("orchestrator.md", "docs.md", "assistants/designer.md", "assistants/director.md"):
+    for name in ("orchestrator.md", "docs.md", "assistants/designer.md", "assistants/director.md", "delivery-ownership.md"):
         target = runtime_session.ROLES_DIR / name
         shared_files.ensure_folder(target.parent)
         shared_files.write_text(target, (root / name).read_text())
@@ -102,7 +102,7 @@ def test_director_milestone_commands(runtime_session, seat_role_team, shared_fil
 @pytest.mark.parametrize("assistant", [{"agent": "director"}], ids=["missing-director-template"])
 def test_director_template_required(runtime_session, seat_role_team, shared_files, tmp_path, assistant):
     root = Path(__file__).resolve().parents[3] / "roles"
-    for name in ("orchestrator.md", "docs.md", "assistant.md", "assistants/designer.md"):
+    for name in ("orchestrator.md", "docs.md", "assistant.md", "assistants/designer.md", "delivery-ownership.md"):
         target = runtime_session.ROLES_DIR / name
         shared_files.ensure_folder(target.parent)
         shared_files.write_text(target, (root / name).read_text())
@@ -121,7 +121,7 @@ def test_director_template_required(runtime_session, seat_role_team, shared_file
 ])
 def test_render_question_commands(runtime_session, seat_role_team, shared_files, tmp_path, seat, with_designer, actions):
     root = Path(__file__).resolve().parents[3] / "roles"
-    for name in ("orchestrator.md", "docs.md", "assistants/designer.md", "assistants/director.md"):
+    for name in ("orchestrator.md", "docs.md", "assistants/designer.md", "assistants/director.md", "delivery-ownership.md"):
         target = runtime_session.ROLES_DIR / name
         shared_files.ensure_folder(target.parent)
         shared_files.write_text(target, (root / name).read_text())

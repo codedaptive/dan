@@ -92,7 +92,7 @@ def test_orchestrator_role_follows_jin(runtime_session, seat_role_team, shared_f
     seat_role_team.mirror_remote = "none"
     root = Path(__file__).resolve().parents[3] / "roles"
     shared_files.ensure_folder(runtime_session.ROLES_DIR)
-    for name in ("orchestrator.md", "docs.md"):
+    for name in ("orchestrator.md", "docs.md", "delivery-ownership.md"):
         shared_files.write_text(runtime_session.ROLES_DIR / name, (root / name).read_text())
     seat_role_team.assistants = {"Docs": {"agent": "docs"}}
     runtime_session.render_roles(seat_role_team, {"lanes": {}})
