@@ -429,7 +429,9 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
       `Orc-Dan2x`), with no surrounding text. A value that is not a seat of this team is not an owner: the line
       falls back to the recorded asker.
   - **Seat count.** A seat's status bar and its start and post-compaction context show the number of its own
-    unresolved questions, through one shared pure filter over the records. A seat that owns none shows 0.
+    unresolved questions, through one shared pure filter over the records. A seat that owns none shows 0. The start
+    and post-compaction context count landed in squash `vlsmzqyvstztznnnknpnwmlxmtrqwsro`; it is shown only when
+    the seat can read questions and is recognized in the manifest.
     *Interface (shared):* `QuestionRecord.origin: str | None` holds the parsed trailing `Origin:` value.
     `seat_questions(questions, seat, *, seats: Collection[str])` returns the open questions that `seat` owns. `seats`
     is the manifest's session names, and an `origin` counts as the owner only when it is in `seats`. Otherwise the
