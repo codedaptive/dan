@@ -1,5 +1,6 @@
 # codechi:test rit
 import json
+from pathlib import Path
 
 import pytest
 
@@ -192,7 +193,7 @@ def test_close_evidence(promotion_policy, promotion_case, tmp_path):
 def test_order(promotion_policy, promotion_case, tmp_path):
     from dan.model.order_identity import OrderIdentity
 
-    policy, _ = promotion_policy
+    policy, wire = promotion_policy
     store = tmp_path / "store"
     if "invalid_cut" in promotion_case:
         cut = promotion_case["invalid_cut"]
@@ -211,14 +212,22 @@ def test_order(promotion_policy, promotion_case, tmp_path):
         with pytest.raises(PolicyFault) as error:
             policy.cut(cut["id"], **args)
         assert error.value.outcome == "record-exists"
+        if wire is not None:
+            assert wire.result.returncode == 3
     expected = promotion_case["expected"][1]["record"]
     actual = policy.order(read["id"], store=store)
     if expected is None:
         assert actual is None
-    else:
-        assert actual == OrderIdentity(order=expected["id"], group=expected["group"], parent=expected["parent"],
-                                       goal=expected["goal"], done_when=expected["done_when"],
-                                       attempt_of=expected["attempt_of"], dependencies=tuple(expected["dependencies"]))
+        return
+    if wire is not None and "pinned" in promotion_case:
+        pinned = promotion_case["pinned"]
+        revision = Path(wire.argv[0]).with_name("revision")
+        if revision.is_file() and revision.read_text().startswith(pinned["revision"]):
+            for raw in (record, json.loads(wire.result.stdout)["record"]):
+                assert {name: raw[name] for name in pinned["record"]} == pinned["record"]
+    assert actual == OrderIdentity(order=expected["id"], group=expected["group"], parent=expected["parent"],
+                                   goal=expected["goal"], done_when=expected["done_when"],
+                                   attempt_of=expected["attempt_of"], dependencies=tuple(expected["dependencies"]))
 
 @pytest.mark.parametrize("promotion_case", ["cut-new", "cut-duplicate", "cut-case-clash", "cut-successor"], indirect=True)
 def test_cut(promotion_policy, promotion_case, tmp_path):

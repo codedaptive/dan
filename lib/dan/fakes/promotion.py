@@ -103,9 +103,12 @@ class FakePolicy:
             raise PolicyFault(expected["rule"], expected.get("reason_contains", ""))
         return expected
 
-    def cut(self, child: str, *, store: FilePath, group: str, goal: str, done_when: str, at: str, actor: str,
+    def cut(self, child: str, *, store: FilePath, group: str | None, goal: str, done_when: str, at: str, actor: str,
             parent: str | None = None, depends_on: Sequence[str] = (),
             evidence: Sequence[str] = (), attempt_of: str | None = None) -> dict:
+        OrderIdentity.require_group(group, parent)
+        if group is None and _history_key(store, child) in self._orders:
+            raise PolicyFault("record-exists")
         record = self._replay("cut", id=child, parent=parent, group=group, goal=goal, done_when=done_when,
                               depends_on=depends_on, at=at, actor=actor, evidence=evidence,
                               attempt_of=attempt_of)["record"]
