@@ -54,7 +54,8 @@ def attempt_case(landing_case):
         PolicyResult("push-id", "push-verified", "pass", "verified-revision", "app", "2026-12-29T12:00:00Z",
                      "coordinator", ("ref=refs/heads/app", "sha=verified-revision", "zone-test-id=test-id")),
     )
-    ports.promotion = SimpleNamespace(correction=Mock(), stored_results=Mock(return_value=SimpleNamespace(results=results)))
+    ports.promotion = SimpleNamespace(correction=Mock(),
+                                      stored_results=Mock(return_value=SimpleNamespace(state="results", results=results)))
     intent = SimpleNamespace(goal="Saved goal", part="feature-part", parent=None, dependencies=())
     outcome = SimpleNamespace(number=7, successor="saved-successor", disposition="issue", replay=False)
     rejection = SimpleNamespace(order="previous", submission_id="submission-a", revision="rejected-revision",
