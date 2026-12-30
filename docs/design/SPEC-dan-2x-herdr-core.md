@@ -897,9 +897,9 @@ landed in squash `xwupwuxxqynsznsqzunkwxmuurqsysqy`, except for the `/clear` ses
        `CODETEAM_START_ID`. Each SessionStart that supplies a session ID replaces the record. A SessionStart that cannot be recorded writes nothing and leaves the previous record in place (§17.5): no
        session ID, no `CODETEAM_START_ID`, or an unreadable payload. `clear` is included on purpose (Coord-hooks
        #22749). `/clear` starts a new conversation, so its record replaces the old one, and any later evidence is
-       read from the new transcript. **Not yet built:** the landed Claude session hook accepts only `startup`,
-       `resume` and `compact`; a `clear` event leaves the previous `.session.json` untouched, and the recovery
-       session reader does not accept `clear`. A record whose `start_id` does not match is ignored, as above.
+       read from the new transcript. The Claude session hook writes a `clear` record as of squash
+       `llvyumoxvtntuztolounskkkrmxyszmq`. **Not yet built:** the recovery session reader does not accept `clear`.
+       A record whose `start_id` does not match is ignored, as above.
      - *Shared: one pure reader.* `turn_evidence(transcript, *, since) -> TurnEvidence(status:
        completed|aborted|none, turn_started_at, api_error: bool)`. It reports the first turn that started at or after `since`, giving
        its status and its own start time. `turn_completed` is this reader's `status`. `turn_started_at` is the
