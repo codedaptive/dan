@@ -1,6 +1,7 @@
 from collections.abc import Mapping, Sequence
 from typing import Protocol
 
+from dan.model.close_disposition import CloseDisposition
 from dan.model.feature import Feature
 from dan.model.files import FilePath
 from dan.model.order_identity import OrderIdentity
@@ -24,9 +25,8 @@ class FeaturePolicy(Protocol):
     def add_dependency(self, child: str, producer: str, *, store: FilePath, at: str, actor: str,
                        evidence: Sequence[str] = ()) -> Mapping: ...
 
-    def close(self, child: str, *, store: FilePath, at: str, actor: str, evidence: Sequence[str] = (),
-              clean_failed: str | None = None, removed: bool = False,
-              kept: Sequence[str] = ()) -> Mapping: ...
+    def close(self, child: str, *, store: FilePath, at: str, actor: str, disposition: CloseDisposition,
+              evidence: Sequence[str] = ()) -> Mapping: ...
 
     def cleanup_pending(self, *, store: FilePath) -> tuple[PendingCleanup, ...]: ...
 

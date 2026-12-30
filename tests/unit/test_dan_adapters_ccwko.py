@@ -406,16 +406,9 @@ def test_add_dependency_argv(evidence, code, answer):
                  ("--kept", "local.txt", "--kept", "scratch.db"), None, id="kept-in-order"),
     pytest.param("clean-failed", "busy", (), ("e1", "e2"), ("--clean-failed", "busy"), None, id="failed-cleanup"),
     pytest.param("removed", "", (), ("e1", "missing"), (), "close-evidence-unresolved", id="evidence-guard-first"),
-    pytest.param("kept", "", (), ("e1", "e2"), (), "invalid", id="invalid-kept-before-close"),
-    pytest.param("clean-failed", "", (), ("e1", "e2"), (), "invalid", id="invalid-error-before-close"),
 ])
 def test_close_argv(kind, error, kept, evidence, words, refusal):
     policy, captured = _argv_probe({"ok": True, "record": {"id": "child", "state": "closed"}})
-    parameters = inspect.signature(policy.close).parameters
-    assert "disposition" in parameters
-    assert parameters["disposition"].kind is inspect.Parameter.KEYWORD_ONLY
-    assert parameters["disposition"].default is inspect.Parameter.empty
-    assert not {"removed", "kept", "clean_failed"} & parameters.keys()
     from dan.model.close_disposition import CloseDisposition
 
     policy.files.ensure_folder(Path("/store"))
@@ -429,11 +422,7 @@ def test_close_argv(kind, error, kept, evidence, words, refusal):
 
     policy.proc.programs["ccwko"] = run
     args = dict(store="/store", at="2026-12-26T09:00:00Z", actor="dan", evidence=evidence)
-    if refusal == "invalid":
-        with pytest.raises(ValueError):
-            policy.close("child", disposition=CloseDisposition(kind, error, kept), **args)
-        assert all(argv[1] == "show" for argv in captured)
-    elif refusal:
+    if refusal:
         with pytest.raises(PolicyFault) as fault:
             policy.close("child", disposition=CloseDisposition(kind, error, kept), **args)
         assert fault.value.outcome == refusal

@@ -302,8 +302,8 @@ def test_close(promotion_policy, promotion_case, tmp_path):
     case = promotion_case
     store = tmp_path / "store"
     step = next(step for step in case["request"] if step["operation"] == "close")
-    disposition = CloseDisposition(step.get("removal", "clean-failed"), step.get("clean_failed", ""),
-                                   tuple(step.get("kept", ())))
+    disposition = CloseDisposition("kept" if "kept" in step else step.get("removal", "clean-failed"),
+                                   step.get("clean_failed", ""), tuple(step.get("kept", ())))
     args = dict(store=store, disposition=disposition, at=step["at"], actor=step["actor"],
                 evidence=tuple(step["evidence"]))
     if case["close_refusal"]:
@@ -318,9 +318,9 @@ def test_close(promotion_policy, promotion_case, tmp_path):
     else:
         record = policy.close(step["id"], **args)
         assert record["state"] == "closed"
-        if case["name"] == "close-kept":
-            assert record["history"][-1]["event"]["step"]["close"]["removal"] == {
-                "kept": ["local.txt", "scratch.db"]}
+        removals = {"close-removed": "removed", "close-kept": {"kept": ["local.txt", "scratch.db"]}}
+        if case["name"] in removals:
+            assert record["history"][-1]["event"]["step"]["close"]["removal"] == removals[case["name"]]
         if case["name"] == "close-failure":
             feature = policy.feature(f"parent-{case['name']}", store=store)
             assert feature.children[0].cleanup_pending is True

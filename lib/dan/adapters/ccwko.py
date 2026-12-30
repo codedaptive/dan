@@ -4,6 +4,7 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import TypeVar
 
+from dan.model.close_disposition import CloseDisposition
 from dan.model.close_refusal import close_refusal
 from dan.model.correction_input import CorrectionInput
 from dan.model.correction_result import CorrectionResult
@@ -138,16 +139,18 @@ class Ccwko:
                        evidence: Sequence[str] = ()) -> dict:
         return self._change(["add-dependency", child, "--depends-on", producer], store, at, actor, evidence)
 
-    def close(self, child: str, *, store: FilePath, at: str, actor: str, evidence: Sequence[str] = (),
-              clean_failed: str | None = None, removed: bool = False, kept: Sequence[str] = ()) -> dict:
+    def close(self, child: str, *, store: FilePath, at: str, actor: str, disposition: CloseDisposition,
+              evidence: Sequence[str] = ()) -> dict:
         if refusal := close_refusal(evidence, self.stored_results(child, store=store)):
             raise PolicyFault(refusal)
-        words = ["close", child, *_repeated("--kept", kept)]
-        if removed:
-            words.append("--removed")
-        if clean_failed is not None:
-            words.extend(["--clean-failed", clean_failed])
-        return self._change(words, store, at, actor, evidence)
+        match disposition.kind:
+            case "removed":
+                words = ["--removed"]
+            case "kept":
+                words = _repeated("--kept", disposition.kept)
+            case "clean-failed":
+                words = ["--clean-failed", disposition.error]
+        return self._change(["close", child, *words], store, at, actor, evidence)
 
     def cleanup_pending(self, *, store: FilePath) -> tuple[PendingCleanup, ...]:
         return self._ask(["cleanup-pending", "--store", str(store), "--json"], PendingCleanup.from_answer)
