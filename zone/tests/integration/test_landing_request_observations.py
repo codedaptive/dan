@@ -11,13 +11,14 @@ from dan.landing.folders.zone_push_command import cmd_zone_push
 from dan.landing.landing.verdict import cmd_land_verdict
 from dan.landing.positions.guard import record_positions
 from dan.landing.records.evidence import add_evidence
+from dan.landing.publication.journal import save_unfinished_members
 from dan.landing.publication.reader import publication_reader
 from dan.testing.landing_folders import exit_code, fault_lines, joined
 from test_land_zone_push import zone_push_case
 from test_landing_backout_record import _batch, _git
 
 
-@pytest.mark.parametrize("outcome", ["landed", "published", "failed", "origin-lag"])
+@pytest.mark.parametrize("outcome", ["landed", "published", "failed", "origin-lag", "legacy-bookkeeping", "landed-marker"])
 def test_landing_request_observation(tmp_path, monkeypatch, outcome):
     monkeypatch.setenv("HOME", str(tmp_path))
     ports, team, repo, folder, waiting, _ = _batch(tmp_path, monkeypatch, 0, jin=False)
@@ -50,10 +51,21 @@ def test_landing_request_observation(tmp_path, monkeypatch, outcome):
     assert ports.history.land(repo, integration, team.integration, squash, "land zone A").landed
     landed = _git(repo, "rev-parse", "refs/heads/integration")
     record_positions(ports, team, {"refs/heads/main": base, "refs/heads/integration": landed}, "land-change")
-    waiting.write_text(json.dumps({"base": base, "position": landed, "change_id": change,
-                                   "commit": squash, "zone": "A", "changed": ["A"], "time": "then"}))
-    team.save_wo({"wo": "work", "zone": "A", "workspace": "rwt-work", "joined": "then"})
-    record_path = team.wo_file("work").with_suffix(".retired.json")
+    pending = {"base": base, "position": landed, "change_id": change,
+               "commit": squash, "zone": "A", "changed": ["A"], "time": "then"}
+    if outcome == "legacy-bookkeeping":
+        waiting.unlink()
+        save_unfinished_members(ports, team, pending, [pending], {})
+        assert json.loads(waiting.read_text()) == {**pending, "review_commit": squash}
+    else:
+        waiting.write_text(json.dumps(pending))
+    request = {"wo": "work", "zone": "A", "workspace": "rwt-work", "joined": "then"}
+    if outcome == "landed-marker":
+        request.update(landed_commit=landed, landed_base=base, landed_at="then")
+    team.save_wo(request)
+    record_path = team.wo_file("work").with_suffix(
+        ".landed.json" if outcome == "landed-marker" else ".retired.json"
+    )
     team.wo_file("work").rename(record_path)
 
     assert landed != base
@@ -100,7 +112,12 @@ def test_landing_request_observation(tmp_path, monkeypatch, outcome):
     positions = json.loads((team.dir / "v55-positions.json").read_text())["refs"]
     approval = team.dir / "approvals" / f"{squash}.json"
     assert not waiting.exists()
-    if outcome in ("published", "origin-lag"):
+    if outcome in ("published", "origin-lag", "legacy-bookkeeping", "landed-marker"):
+        if outcome == "landed-marker":
+            assert record_path.exists()
+            assert not team.wo_file("work").exists()
+            assert not team.wo_file("work").with_suffix(".retired.json").exists()
+            assert {key: record[key] for key in request} == request
         if outcome == "origin-lag":
             assert publish.call_count == 1
         target = _git(repo, "rev-parse", "refs/heads/main")

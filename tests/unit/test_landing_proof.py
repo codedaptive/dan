@@ -30,6 +30,8 @@ def case():
     ports.git_history.commit(str(team.repo), "base", allow_empty=True)
     team.lab = False
     team.m = {"land": {"jin": 2}, "env": {"TMPDIR": "/tmp", "GROUP": "old", "CODETEAM_TEST_GROUP": "old"}}
+    team.local_only = True
+    team.m["local_only"] = True
     ports.jin = FakeJin(ports.clock, {"suite": Check(("src",), lambda inputs: inputs.get("src") == "ok")})
     ports.jin.files["src"] = "ok"
     return ports, team
