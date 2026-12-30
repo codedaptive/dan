@@ -477,6 +477,12 @@ Land currently binds its own locked, per-team local feature-store stand-in, not 
 
 `dirty_folders(files, git, records, *, publication=None)` returns a `DirtyScan` with residue and open folders separately, plus unreadable-record information. Folder and build-output rows carry request and zone identity and lifecycle state; kept folders are omitted. A retired request without a join is classified `retired-before-join`. For rows already classified as joined, an optional `PublicationReader.observe(zone, request)` supplies Land's `push-pending`, `published` or `failed` observation and any failure step and reason. Open and unreadable records do not consult Land and cannot be relabelled by those observations. `push-pending` means zone tests passed and push read-back is pending; a joined record alone does not establish publication. This interface supplies evidence; the hook applies its own policy.
 
+### Land open-order reads
+
+Land's `OpenOrders` port groups reads of work-order records, their lifecycle states and outcomes, docs stamps, reland records and landing sets. `LocalLanding` selects `LocalOpenOrders`, which reads the team's landing files through `ports.files`; the in-memory test stand-in uses the same local queries over fake files. A shared contract suite exercises both implementations. Landing consumers use the port for these reads; the separate publication reader below retains its `files` and `team_root` interface.
+
+The local implementation distinguishes live, landed and retired work-order files. Its readable live-record scan sorts by filename and skips unreadable or malformed records and closed files; the live-first scan places live records before landed and retired records. Direct live and retired reads raise on missing or unreadable or malformed files. The docs-stamp lookup selects the first eligible name in sorted order, excluding the given name and stamps already landed or retired. Missing live sets return an empty mapping; a missing retired set returns `None`.
+
 ### Land publication reader interface
 
 The Land implementation of the shared lifecycle observation interface is described here; the lead-start hook consumes it as described under the agent-effort guard below.
