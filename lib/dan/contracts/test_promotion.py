@@ -160,7 +160,8 @@ def test_stored_results(promotion_policy, promotion_case, tmp_path, order, state
 @pytest.mark.parametrize("promotion_case", [
     "order-state-open-root", "order-state-open-parent", "order-state-joined-root", "order-state-joined-parent",
     "order-state-zone_tested-root", "order-state-zone_tested-parent", "order-state-pushed-root", "order-state-pushed-parent",
-    "order-state-closed-root", "order-state-closed-parent", "order-state-withdrawn-root", "order-state-withdrawn-parent",
+    "order-state-closed-root", "order-state-closed-parent", "order-state-closed-clean-failed-parent",
+    "order-state-withdrawn-root", "order-state-withdrawn-parent",
     "order-state-absent-root", "order-state-absent-parent", "order-state-missing-root", "order-state-unknown-root",
 ], indirect=True)
 def test_order_state(promotion_policy, promotion_case, tmp_path):

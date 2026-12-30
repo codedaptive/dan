@@ -11,7 +11,7 @@ _ORDER_STATES = (
 )
 
 
-def _order_state_case(state, parent):
+def _order_state_case(state, parent, *, clean_failed=False):
     child = "state-child"
     _, raw_state, public_state, _ = next(row for row in _ORDER_STATES if row[0] == state)
     record = None if state == "absent" else ({} if state == "missing" else {"state": raw_state})
@@ -20,11 +20,12 @@ def _order_state_case(state, parent):
                 "evidence": ["proof"]} for ident, kind, second in
                (("zone", "zone-test", "10"), ("push", "push-verified", "20"))] if state == "closed" else []
     close = {"operation": "close", "id": child, "at": "2026-12-26T09:04:00Z", "actor": "dan",
-             "evidence": ["zone", "push"], **({"clean_failed": "busy"} if parent else {"removal": "removed"})}
+             "evidence": ["zone", "push"], **({"clean_failed": "busy"} if clean_failed else {"removal": "removed"})}
     requests = [*results, *([close] if results else []), {"operation": "order", "id": child}]
     expected = ([{"exit_code": 0}] * len(results) + ([{"record": {"state": "closed"}}] if results else [])
                 + [{"record": record}])
-    return {"name": f"order-state-{state}-{'parent' if parent else 'root'}", "order_state_case": True,
+    return {"name": f"order-state-{state}{'-clean-failed' if clean_failed else ''}-{'parent' if parent else 'root'}",
+            "order_state_case": True,
             "state": state, "raw_state": raw_state, "public_state": public_state, "parent": parent,
             "policy": {}, "results": [], "request": requests, "expected": expected}
 
@@ -59,6 +60,7 @@ def _seed_fixture(name, children, *, state_order=False):
 
 
 ORDER_STATE_CASES = [_order_state_case(state, parent) for state, _, _, parents in _ORDER_STATES for parent in parents]
+ORDER_STATE_CASES.append(_order_state_case("closed", True, clean_failed=True))
 
 
 def _close_evidence_case(state):
