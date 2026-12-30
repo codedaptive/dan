@@ -14,6 +14,7 @@ import pytest
     pytest.param("removed", "", ("local.txt",), False, id="removed-rejects-kept"),
     pytest.param("clean-failed", "busy", ("local.txt",), False, id="clean-failed-rejects-kept"),
     pytest.param("other", "", (), False, id="unknown-kind"),
+    pytest.param("kept", "", ["local.txt"], False, id="kept-refuses-list"),
 ])
 def test_close_disposition(kind, error, kept, valid):
     from dan.model.close_disposition import CloseDisposition

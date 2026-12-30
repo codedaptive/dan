@@ -3,6 +3,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 
 from dan.fakes.promotion_cases import promotion_cases
+from dan.model.close_disposition import CloseDisposition
 from dan.model.close_refusal import close_refusal
 from dan.model.correction_input import CorrectionInput
 from dan.model.correction_result import CorrectionResult
@@ -130,12 +131,13 @@ class FakePolicy:
         return self._replay("add-dependency", id=child, depends_on=producer, at=at, actor=actor,
                             evidence=evidence)["record"]
 
-    def close(self, child: str, *, store: FilePath, at: str, actor: str, evidence: Sequence[str] = (),
-              clean_failed: str | None = None, removed: bool = False, kept: Sequence[str] = ()) -> dict:
+    def close(self, child: str, *, store: FilePath, at: str, actor: str, disposition: CloseDisposition,
+              evidence: Sequence[str] = ()) -> dict:
         if refusal := close_refusal(evidence, self.stored_results(child, store=store)):
             raise PolicyFault(refusal)
         return self._replay("close", id=child, at=at, actor=actor, evidence=evidence,
-                            clean_failed=clean_failed, removed=removed, kept=kept)["record"]
+                            clean_failed=disposition.error or None, removed=disposition.kind == "removed",
+                            kept=disposition.kept)["record"]
 
     def cleanup_pending(self, *, store: FilePath) -> tuple[PendingCleanup, ...]:
         return PendingCleanup.from_answer(self._replay("cleanup-pending")["answer"])
