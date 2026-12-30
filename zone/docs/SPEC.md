@@ -465,9 +465,13 @@ This is the one `heads_remote` reader that SPEC v5.5 §25 step 3 and §5 step 6 
 
 A child cut names existing sibling producers. Duplicate cuts report `record-exists`, and IDs differing only by case report `id-clash`; an absent parent, invalid dependency and store fault have distinct typed errors. Adding an existing edge is a no-write success, even for a terminal child; a new edge to a terminal child is refused as `transition-not-allowed`, and unknown siblings and cycles are refused. Closing follows zone-push read-back, not publication. A cleanup failure remains separately pending after closure, and cleanup resolution is repeatable.
 
+Land currently binds its own locked, per-team local feature-store stand-in, not a ccwkolib production adapter. It records a child under an existing parent and can add missing sibling producers to an open child. It records results for joined children against the child's joined tip and digests of producer zones' owned files. A ready feature's approved squashes are grouped for landing in producer-first order; a nonwithdrawn child must be in the group or already published, otherwise the feature waits as a whole. Existing named sets can still finish under their earlier rules. These are the delivered Land behaviors; the feature-parent target and pending port are described in SPEC v5.5 §17.
+
 ### Shared lifecycle observations
 
 `dirty_folders(files, git, records, *, publication=None)` returns a `DirtyScan` with residue and open folders separately, plus unreadable-record information. Folder and build-output rows carry request and zone identity and lifecycle state; kept folders are omitted. For rows already classified as joined, an optional `PublicationReader.observe(zone, request)` supplies Land's `push-pending`, `published` or `failed` observation and any failure step and reason. Open and unreadable records do not consult Land and cannot be relabelled by those observations. `push-pending` means zone tests passed and push read-back is pending; a joined record alone does not establish publication. This interface supplies evidence; the hook applies its own policy.
+
+Land's `publication_reader(files, team_root)` creates that reader over `<team_root>/land/wo`. Its `observe(zone, request)` checks live, retired and landed request records in that order and returns `(state, step, reason)` for a matching joined record with a recognized observation, or `None` otherwise. An unreadable, symlinked, open or mismatched current record does not fall through to older history. Land records publication on the request only after publication read-back, recording whether the read-back was remote or local; successful publication clears its earlier failure evidence.
 
 ### Harness routes and availability
 
@@ -475,7 +479,9 @@ A child cut names existing sibling producers. Duplicate cuts report `record-exis
 
 ### RIT file selection
 
-`dan.testsel.defines_selected_test(text, selector)` recognizes definition names beginning with the literal selector, optionally after `test_`, using Python `def`, Rust `fn`, Swift `func` or JavaScript `function`. It masks supported quoted strings and comments rather than matching bare mentions. RIT root selection applies this matcher to files under test-folder roots, skipping build and hidden folders and unreadable files; a root without a selected definition is not included.
+`dan.testsel.defines_selected_test(text, selector)` recognizes definition names beginning with the literal selector, optionally after `test_`, using Python `def`, Rust `fn`, Swift `func` or JavaScript `function`. It masks supported quoted strings and comments rather than matching bare mentions. RIT root selection applies this matcher to files under test-folder roots, skipping build and hidden folders and unreadable files; a root without a selected definition is not included. Land also uses the matcher for RIT selected-nothing decisions: a selector appearing only in imports or strings does not make a file a selected RIT.
+
+For test-result carry after a move, a Ting traversal cut short by depth is incomplete and refuses carry with its original reason. An unrecognized completeness reason also refuses carry and retains its kind and detail; unknown reach does not establish that a result can be reused.
 
 ### Native agy and Grok launch interfaces
 
@@ -2641,7 +2647,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     when a reached zone holds an integration test but no step was built for it. Narrowing is still by zone: a lane that is not reached runs nothing.
   - **A reached zone that selects nothing** follows G4's whole rule (SPEC v5.5 §6 step 2; G4's
     `selected_nothing_cause`; ADR 0264 amendment 1). It has selected nothing when G7 builds no step for it, or when
-    every step it ran exits 0 with `NO TESTS` as its only verdict (`g7_no_tests`). Then it fails G7 when it holds a
+    every step it ran exits 0 with `NO TESTS` as its only verdict (`g7_empty_selection`). Then it fails G7 when it holds a
     test file of the kind G7 asked of it, and passes when it holds none. That kind is its integration tests, or only
     its RITs when `[land] rit_selector` narrows a zone that owns no changed file to them. This holds for a team whose
     gates have not switched to Jin 2.0. On a `jin = 2` team, G7 is one `ccjin prove` with no steps, and its exit 0
