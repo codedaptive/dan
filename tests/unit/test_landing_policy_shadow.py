@@ -11,6 +11,7 @@ from dan.landing.approval.storage import save_withdrawal
 from dan.landing.landing.merge import land_under_zit_lock
 from dan.landing.moves.review import keep_moved_approval
 from dan.landing.publication.gate import publish
+from dan.landing.records.policy_shadow import policy_shadow
 from dan.model.errors import JjError, PublishRefused
 from dan.model.history import ZoneMove
 from dan.model.process import Result
@@ -74,6 +75,23 @@ def _history(ports, team, tree):
     made = wuji.squash(team.repo, "a")
     ports.history = Workflow(git, git, wuji, ports.files, ports.clock, ports.proc, lambda: "", lambda: (1, ""), team.root, {})
     return git, wuji, made
+
+
+@pytest.mark.parametrize("order", [pytest.param("alpha", id="ordered-configured-store")])
+def test_policy_shadow(case, order):
+    ports, team = case
+    configured_store = team.root / "ccwko" / "store"
+    ports.promotion_store = configured_store
+    _shadow(ports, team, "land", "integration", "tip", "a", [], True, [(order, True)])
+    ports.promotion.evaluate = Mock(wraps=ports.promotion.evaluate)
+
+    policy_shadow(ports, team, "land", "integration", "tip", "a", "land", [order])(True)
+
+    ports.promotion.evaluate.assert_called_once()
+    kwargs = ports.promotion.evaluate.call_args.kwargs
+    assert kwargs.get("order") == order
+    assert kwargs.get("store") is configured_store, f"store was {kwargs.get('store')!r}"
+    _check_shadow(ports, team, "land", "land", "tip", "a", True, True, True)
 
 
 @pytest.mark.parametrize("today,eligible,bad_results,agreed,order_answers", [
