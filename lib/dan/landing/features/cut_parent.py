@@ -4,6 +4,7 @@ from dan.landing.features.refuse_existing import refuse_existing
 from dan.landing.features.refuse_feature import refuse_feature
 from dan.landing.features.store import FeatureStore
 from dan.landing.shared.commands import die
+from dan.model.order_identity import OrderIdentity
 from dan.model.policy_fault import PolicyFault
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -41,8 +42,6 @@ def _register(ports: LandingPorts, wo: str, goal: str | None, done: str | None) 
     except PolicyFault as fault:
         if fault.outcome != "record-exists":
             raise
-        from dan.model.order_identity import OrderIdentity
-
         recorded = ports.feature_policy.order(wo, store=ports.promotion_store)
         refusal = f"wo-cut {wo}: record-exists: parent {wo}"
         if recorded is None:

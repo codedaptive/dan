@@ -1,13 +1,11 @@
-import importlib.util
 import json
-import sys
-from dataclasses import dataclass, fields
 from pathlib import Path
-from types import ModuleType, SimpleNamespace
+from types import SimpleNamespace
 
 import pytest
 
 from dan.landing.features.cut_parent import cut_parent
+from dan.model.order_identity import OrderIdentity
 from dan.model.policy_fault import PolicyFault
 
 
@@ -29,28 +27,7 @@ from dan.model.policy_fault import PolicyFault
                      id="group-and-goal-mismatch"),
     ],
 )
-def test_cut_parent(landing_case, monkeypatch, capsys, case, changes, goal, done, policy_goal, policy_done):
-    if importlib.util.find_spec("dan.model.order_identity") is None:
-        @dataclass(frozen=True)
-        class OrderIdentity:
-            order: str
-            group: str | None
-            parent: str | None
-            goal: str
-            done_when: str
-            attempt_of: str | None
-            dependencies: tuple[str, ...]
-
-            def differences(self, other):
-                return tuple(field.name for field in fields(self)
-                             if getattr(self, field.name) != getattr(other, field.name))
-
-        module = ModuleType("dan.model.order_identity")
-        module.OrderIdentity = OrderIdentity
-        monkeypatch.setitem(sys.modules, module.__name__, module)
-    else:
-        from dan.model.order_identity import OrderIdentity
-
+def test_cut_parent(landing_case, capsys, case, changes, goal, done, policy_goal, policy_done):
     ports, team = landing_case
     ports.promotion_store = Path("/authoritative/store")
     identity_fields = {"order": "feature", "group": None, "parent": None, "goal": policy_goal,
