@@ -126,8 +126,22 @@ class RoleValues(Resources):
                 "the problem naming what was checked and `--pick` your recommendation. The problem is one plain "
                 "sentence saying what the team will do if the user does not answer, or, with options (two or "
                 "more, only where they help), a problem ending in the question; detail goes in a report named "
-                "with `--detail`. The status bar counts those lines, and "
+                "with `--detail`. "
                 f"`{t.home / 'questions.md'}` is never edited by hand"
+            ),
+            "question_ownership": (
+                f"Your status line counts only your own unresolved questions; `{question} list` shows all the team's. "
+                "Yours are those whose documented origin names you or, with no documented origin, whose recorded "
+                "filer is you. A documented origin is only a structured field written by codeteam-question, and none "
+                "is written today; never infer an origin or owner from free text. Send the user's answer to the "
+                "question's owner, if known."
+            ),
+            "orc_retirement": (
+                f"Ask {t.designers()[0]}, the authorized designer, to retire a question that is answered or no longer "
+                "needs the user."
+                if t.designers()
+                else f'Retire an answered question yourself with `{question} answered <ID> "<the answer>"`, and one '
+                f'that no longer needs the user with `{question} withdraw <ID> --reason "<why>"`.'
             ),
             "questions_by": (
                 f"the designer's, written only with `{question}` (you send a question to the designer"

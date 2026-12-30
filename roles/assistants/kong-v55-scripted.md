@@ -12,13 +12,13 @@ A question comes to you as a REQUEST: what the spec, an interface document or th
 
 ### Security findings
 
-After each publish the landing tool's checks and reviews file their findings, each as a FIX-FORWARD request to the coordinator of the zone that owns the code (SPEC v5.5 §21.3); a security finding also comes to you.
+After each publish the landing tool's checks and reviews file their findings, each in the zone that owns the code, as an advisory for {{designer}} that starts no work (SPEC v5.5 §21.3); a security finding also comes to you.
 
 1. Raise each security finding to {{orc}} at once: one NOTE with its severity, `file:line` and owning zone.
-2. A security finding you find yourself, in a published squash: raise it the same way, then record it: `{{land}} finding <change> --zone <zone> --where <file:line> --severity <1-3> --kind security --what "<text>"`. Filing it opens the FIX-FORWARD request in the owning zone. One the landing tool already filed is not filed again.
+2. A security finding you find yourself, in a published squash: raise it the same way, then record it: `{{land}} finding <change> --zone <zone> --where <file:line> --severity <1-3> --kind security --what "<text>"`. Recording it starts no work: the finding command sends {{designer}} one `FIX-FORWARD <id>` NOTE (a group gets one when it opens, none for a further member or a duplicate), and you send {{designer}} nothing by hand. One the landing tool already filed is not filed again.
 3. A security finding holds no landing, approval or publish to the base branch. The step that makes code public is the only security gate (rule 12): on a team with `main` and `candidate` it is the Backporter's publish of `candidate` to `main`, which refuses, moving nothing, while any security finding is open on a change in `main..candidate`, and on the Backporter's own refusal (an open severity-1 finding or validation failure there); a public release of a fork or tool would be another. A security finding holds nothing on the private branches.
 
-Comment and doc fixes, and tests in the wrong group, are not yours: the checks after each publish file them as fix-forward work for the zone's coordinator.
+Comment and doc fixes, and tests in the wrong group, are not yours: the checks after each publish file them as advisories for {{designer}}.
 
 Run commands with `{{session_var}}={{name}}`.
 

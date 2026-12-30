@@ -13,6 +13,7 @@ from dan.runtime.policy import (
 )
 from dan.runtime.landing_validation_sentence import landing_validation_sentence
 from dan.runtime.orc_validation_paragraph import orc_validation_paragraph
+from dan.runtime.role_text import REVIEWER_FILES_ADVISORY, TOOL_FILES_ADVISORY
 from dan.runtime.save_push_words import save_push_words
 
 if TYPE_CHECKING:
@@ -35,11 +36,10 @@ def land_template(ports: RuntimePorts, t, folder: Path, stem: str) -> Path | Non
 
 _APPROVAL_V55 = {
     "send-back": "approved by {reviewer} in approval review and landed by {lander}; findings go back to the zone's coordinator.",
-    "fix-forward": ("approved by {reviewer} in approval review and landed by {lander}; {reviewer} sends no findings back: after the publish each "
-                    "code finding goes to the zone's coordinator as a FIX-FORWARD request."),
+    "fix-forward": ("approved by {reviewer} in approval review and landed by {lander}; {reviewer} sends no findings back: "
+                    + REVIEWER_FILES_ADVISORY + "."),
     "scripted": ("approved by the landing tool in approval review and landed by {lander}; no finding goes back before it lands: "
-                 "after the publish the landing tool's checks and reviews file each finding as a FIX-FORWARD request "
-                 "to the zone's coordinator."),
+                 + TOOL_FILES_ADVISORY + "."),
 }
 
 
@@ -61,9 +61,12 @@ def landing_promotion_v55(session: Session, t) -> str:
     step. Its squash goes to the reviewer, or, when the landing tool approves (approval_mode "scripted", SPEC v5.5 §21), to
     no seat."""
     L = land_cmd(session, t)
-    scripted = approval_mode(t) == "scripted"
+    mode = review_mode(t)
+    scripted = mode == "scripted"
     reviewer = seat_name(t.m, "reviewer")
     lander = seat_name(t.m, "lander")
+    findings = (f"{reviewer} sends no findings back: {REVIEWER_FILES_ADVISORY}" if mode == "fix-forward"
+                else "his findings come back to you")
     whose = f"your own work, the designer's and {lander}'s" if t.designers() else f"your own work and {lander}'s"
     yours = ("The designer cuts and joins its own request folders; the orc zone's" if t.designers() else
              "The orc zone's")
@@ -89,10 +92,9 @@ def landing_promotion_v55(session: Session, t) -> str:
             f"4. `{L} squash orc [-m <message>]` (exit 2: conflicted)"
             + ("; the landing tool approves it itself once it would merge onto integration cleanly (SPEC v5.5 "
                "§21.2), and when it does not, it tells you the conflicted files or the unproven checks.\n"
-               "5. No seat reviews it before it lands: after the publish the landing tool's checks and reviews file "
-               "each finding as a FIX-FORWARD request (SPEC v5.5 §21.3).\n" if scripted else
+               f"5. No seat reviews it before it lands: {TOOL_FILES_ADVISORY} (SPEC v5.5 §21.3).\n" if scripted else
                f", then message {reviewer} \"ready for approval\" with the squash's change ID.\n"
-               f"5. {reviewer} reviews it and approves it (`{L} approve <change> <commit>`); his findings come back to you.\n")
+               f"5. {reviewer} reviews it and approves it (`{L} approve <change> <commit>`); {findings}.\n")
             + f"6. {lander} lands it with the next batch: `{L} land-change` (or `--all`) lands every approved, waiting "
             f"squash together, then `{L} land-verdict pass` or `{L} land-verdict fail --failure \"<file:line what>\"` "
             "gives the batch one verdict. Before landing a single squash she checks whether another is about to be "

@@ -11,12 +11,11 @@ effort="$(printf '%s' "$input" | jq -r '.effort.level // empty' 2>/dev/null)"
 if [ -n "$effort" ]; then
     line="${line:+$line  }Effort: ${effort}"
 fi
-if [ -n "$q" ] && [ -f "$q" ]; then
-    count="$(grep -c -E '^- [A-Za-z0-9._-]+ \| ' "$q")"
-    other=$(( $(grep -c '^- ' "$q") - count ))
-    if [ "$count" -gt 0 ] || [ "$other" -gt 0 ]; then
-        line="${line:+$line  }Questions: ${count}"
-        [ "$other" -gt 0 ] && line="$line (+${other} not in question form)"
-    fi
+if [ -n "${CODETEAM_SESSION:-}" ] && [ -n "$q" ] && [ -f "$q" ]; then
+    count="$(awk -F'|' '
+        NF >= 3 && /^- [A-Za-z0-9._-]+ \| [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] / && substr($2, 12) == " " ENVIRON["CODETEAM_SESSION"] " " { count++ }
+        END { print count + 0 }
+    ' "$q")"
+    line="${line:+$line  }My questions: ${count}"
 fi
 printf '%s\n' "$line"

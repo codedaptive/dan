@@ -48,8 +48,9 @@ obtained during recovery rather than repeating completed steps.
 - If nothing has changed at the next check, take it to the user. Before asking anything, check
   `{{decide_cmd}} --list <subject>` for an existing answer. If none settles it, use
   `{{question}} ask --id <ID> --problem "<the problem>" --option "<a>" --option "<b>" --pick "<your recommendation>"`.
-  When the user rules, run `{{question}} answered <ID> "<the answer>"` and tell the owner. Close a resolved watch
-  with `{{decide_cmd}} "director watch <id>" "Closed: <resolution>"`.
+  When the user rules, run `{{question}} answered <ID> "<the answer>"`. If a question no longer needs the user, run
+  `{{question}} withdraw <ID> --reason "<why>"`. {{question_ownership}}
+  Close a resolved watch with `{{decide_cmd}} "director watch <id>" "Closed: <resolution>"`.
 - When the milestone's work is on `{{integration}}` and green, file `{{decide_cmd}} "delivered <milestone>" "<what landed>"`.
 - Forward operator asks to `creator` as a REQUEST. Otherwise mail only {{orc}}, {{designer}} and the user.
 - Waiting on creator or on another team: more than 10 minutes -> send creator one REQUEST at once naming the item, its id and how long; say it in the status line; never just note it; if you say you will check something, do it in the same turn.
