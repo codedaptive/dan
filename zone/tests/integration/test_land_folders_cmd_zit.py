@@ -330,6 +330,7 @@ def test_set_refresh_and_restore_hold_one_lock(monkeypatch, result, jin, capsys,
     pytest.param("saved-close-unreadable-authority", 3, True, id="saved-close-unreadable-authority"),
     pytest.param("lifecycle-interrupted", None, True, id="lifecycle-interrupted"),
     pytest.param("multi-lifecycle-interrupted", None, True, id="multi-lifecycle-interrupted"),
+    pytest.param("same-tip-unprepared-sibling", 3, True, id="same-tip-unprepared-sibling"),
     pytest.param("removal-interrupted", 3, True, id="removal-interrupted"),
 ])
 def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, capsys, tmp_path):
@@ -383,14 +384,14 @@ def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, ca
 
     ports.proc.programs["git"] = git_command
     if case in ("saved-close-retry", "saved-close-unreadable-authority", "lifecycle-interrupted",
-                "multi-lifecycle-interrupted", "removal-interrupted"):
+                "multi-lifecycle-interrupted", "same-tip-unprepared-sibling", "removal-interrupted"):
         team.m["land"]["jin"] = 2
         team.m["env"] = {"TMPDIR": str(tmp_path)}
         prove = Mock(return_value={"exit": 0, "tests": [{"result_id": "zit-receipt", "answered": True}]})
         ports.jin = SimpleNamespace(prove=prove)
         ports.promotion_store = team.root / "ccwko/store"
         ports.actor = "land"
-        orders = ("one", "two") if case == "multi-lifecycle-interrupted" else ("one",)
+        orders = ("one", "two") if case in ("multi-lifecycle-interrupted", "same-tip-unprepared-sibling") else ("one",)
         stored = {order: [] for order in orders}
         record = Mock(side_effect=lambda order, result, **kwargs: stored[order].append(result))
         ports.promotion = SimpleNamespace(
@@ -403,7 +404,7 @@ def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, ca
         lifecycle = {order: [] for order in orders}
 
         def join_report(order, *, store, revision, set):
-            if case == "multi-lifecycle-interrupted" and not any(lifecycle.values()):
+            if case in ("multi-lifecycle-interrupted", "same-tip-unprepared-sibling") and not any(lifecycle.values()):
                 for wo in orders:
                     proof = team.wo(wo)["verified_close"]
                     assert (proof["revision"], proof["ref"], proof["sha"]) == (tip, "refs/heads/zone/2.x/app", tip)
@@ -417,7 +418,7 @@ def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, ca
 
         def report_push(order, *, store, pushed, remote):
             lifecycle[order].append(SimpleNamespace(kind="push-verified", pushed=pushed, remote=remote))
-            if case in ("lifecycle-interrupted", "multi-lifecycle-interrupted") and order == "one":
+            if case in ("lifecycle-interrupted", "multi-lifecycle-interrupted", "same-tip-unprepared-sibling") and order == "one":
                 raise RuntimeError("report interrupted after recording")
 
         report_verified = Mock(side_effect=report_push)
@@ -447,7 +448,7 @@ def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, ca
         if case == "removal-interrupted":
             with pytest.raises(KeyboardInterrupt):
                 zit.cmd_zit(ports, team, args)
-        elif case in ("lifecycle-interrupted", "multi-lifecycle-interrupted"):
+        elif case in ("lifecycle-interrupted", "multi-lifecycle-interrupted", "same-tip-unprepared-sibling"):
             with pytest.raises(RuntimeError, match="report interrupted"):
                 zit.cmd_zit(ports, team, args)
         else:
@@ -458,16 +459,22 @@ def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, ca
         saved = {order: team.wo(order)["verified_close"] for order in orders}
         assert saved["one"]["kind"] == {"saved-close-retry": "removed", "saved-close-unreadable-authority": "removed",
                                         "lifecycle-interrupted": "reporting", "multi-lifecycle-interrupted": "reporting",
-                                        "removal-interrupted": "removing"}[case]
+                                        "same-tip-unprepared-sibling": "reporting", "removal-interrupted": "removing"}[case]
         for order in orders:
             assert (saved[order]["revision"], saved[order]["ref"], saved[order]["sha"]) == (
                 tip, "refs/heads/zone/2.x/app", tip)
             assert [result.name for result in stored[order]] == ["zone-test", "push-verified"]
             assert saved[order]["ids"] == [result.id for result in stored[order]]
-            assert ports.files.exists(trees[order]) == (case in ("lifecycle-interrupted", "multi-lifecycle-interrupted"))
+            assert ports.files.exists(trees[order]) == (case in (
+                "lifecycle-interrupted", "multi-lifecycle-interrupted", "same-tip-unprepared-sibling"))
         assert (prove.call_count, push.call_count, ports.history.remove_folder.call_count) == (
-            1, 1, 0 if case in ("lifecycle-interrupted", "multi-lifecycle-interrupted") else 1)
+            1, 1, 0 if case in ("lifecycle-interrupted", "multi-lifecycle-interrupted", "same-tip-unprepared-sibling") else 1)
+        if case == "same-tip-unprepared-sibling":
+            unprepared = team.wo("two")
+            del unprepared["verified_close"]
+            team.save_wo(unprepared)
         close.reset_mock(side_effect=True)
+        record_count = record.call_count
         report_counts = (report_join.call_count, report_test.call_count, report_verified.call_count)
         if case == "saved-close-unreadable-authority":
             ports.feature_policy.order_state = Mock(side_effect=PolicyFault("unreadable-json"))
@@ -476,9 +483,23 @@ def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, ca
             zit.cmd_zit(ports, team, args)
         except SystemExit as exc:
             actual = exc.code
-            if case == "removal-interrupted":
+            if case in ("removal-interrupted", "same-tip-unprepared-sibling"):
                 assert exc.rule == "proof-unavailable"
         assert actual == exit_code
+        if case == "same-tip-unprepared-sibling":
+            assert (prove.call_count, push.call_count, ports.history.remove_folder.call_count) == (1, 1, 1)
+            assert ports.history.remove_folder.call_args.args[1] == "one"
+            assert record.call_count == record_count
+            close.assert_called_once()
+            assert close.call_args.args == ("one",)
+            assert close.call_args.kwargs["evidence"] == tuple(saved["one"]["ids"])
+            assert not ports.files.exists(team.wo_file("one"))
+            assert not ports.files.exists(trees["one"])
+            assert team.wo("two") == unprepared
+            assert ports.files.exists(trees["two"])
+            output = capsys.readouterr()
+            assert "two" in output.out + output.err
+            return
         assert (prove.call_count, push.call_count, ports.history.remove_folder.call_count) == (1, 1, len(orders))
         assert {call.args[1] for call in ports.history.remove_folder.call_args_list} == set(orders)
         assert all(len(stored[order]) == 2 for order in orders)
