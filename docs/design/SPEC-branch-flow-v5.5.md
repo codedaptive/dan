@@ -2728,6 +2728,9 @@ Bob, 2026-12-22 (creator #42055): Claude Code stays the default path, so running
 7. **A fallback is a harness switch.** When a seat's harness cannot go on, for example on a quota stall, the fallback
    moves the seat to another harness. It keeps the seat's model wherever step 2 allows that model there. Where no
    allowed harness is left, step 3 holds: the assignment stops and is reported, and no other model takes its place.
+   Runtime's rendered Codex orchestrator, assistant and lane roles tell the seat to start Claude-model helpers with
+   `codeteam2 helper <seat-key> <agent> <prompt>` and OpenAI-model helpers with native `spawn_agent`. The command uses
+   the seat key, not its display name; the manifest and `CODEX_HOME` are inherited, not command arguments.
 8. **A cross-vendor helper is a peer seat.** A helper on another vendor's model is never run inside the calling
    seat's harness as a subagent. It runs as a seat of its own, in its own harness, and the two talk through Dan's
    mail like any two seats.
@@ -3266,6 +3269,14 @@ Bob's multi-harness work order (creator #42044), §31 steps 6 to 10. Checked aga
       - The person installing approves the plugin's hooks once, in one Codex session the installer opens for that,
         because Codex records hook trust only from its own prompt. Setup copies the trust tables from that session
         into the team's `config.toml` and records the hash of the installed plugin's hooks file (step 1).
+        The `codex-trust-copy` command also validates and marks the Codex seats' launch folders trusted, and, for a
+        verified non-prunable linked worktree, the manifest repository's exact root. It validates existing project
+        tables before copying hook trust or writing the hash: project keys are normalized absolute paths, entries
+        have no keys besides `trust_level`, and entries not being granted must already be trusted and within the
+        team root or be the exact approved repository root. The pilot home and seat folders must remain inside the
+        team root on resolution; the pilot config may not be a symlink or the global Codex config. A validation
+        refusal writes neither hook trust nor the hash, but a later project-config write can fail after those writes.
+        The project-trust step is skipped if there are no Codex seat folders.
       - A Dan release that changes the plugin's hooks asks again at the upgrade. The upgrade installs the new plugin,
         runs the approval, copies the new trust and records the new hash before any of the team's seats starts on
         it.
