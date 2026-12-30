@@ -108,6 +108,7 @@ def _prompt_text(record: TranscriptRecord) -> str:
 def _synthetic(text: str) -> bool:
     text = text.lstrip()
     return (text.startswith(LOCAL_COMMAND)
+            or text.rstrip() == SYSTEM_NOTICE
             or text.removeprefix(SYSTEM_NOTICE).lstrip().startswith("<task-notification>"))
 
 
