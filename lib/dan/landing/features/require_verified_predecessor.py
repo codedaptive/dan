@@ -11,12 +11,12 @@ from dan.ports.landing import LandingPorts
 
 
 def require_verified_predecessor(ports: LandingPorts, what: str, predecessor: str, facts: dict,
-                                 state: str | None, *, closing_ids: Sequence[str] | None = None) -> None:
+                                 state: str | None) -> None:
     """Refuse (predecessor-unverified) unless the policy store's order predecessor is exactly facts (group, parent,
     goal, done_when, dependencies and attempt_of, all from trusted records), state, its order_state, is closed, and
-    closing_ids, the evidence ids its close recorded, are two distinct stored results: a zone-test and a push-verified,
-    both standing passes of the group at one revision. No other stored result stands in for them. A withdrawn
-    predecessor is refused predecessor-not-closed."""
+    the evidence ids the policy store's close_evidence reads from its close are two distinct stored results: a zone-test
+    and a push-verified, both standing passes of the group at one revision. No other stored result stands in for them.
+    A withdrawn predecessor is refused predecessor-not-closed, and a PolicyFault from close_evidence by its outcome."""
     if "attempt_of" not in facts:
         _refuse(ports, what, f"the attempt_of link of {predecessor} is not established")
     found = ports.feature_policy.order(predecessor, store=ports.promotion_store)
@@ -31,8 +31,20 @@ def require_verified_predecessor(ports: LandingPorts, what: str, predecessor: st
                               "Designer, who retires it or authorizes a new request", "predecessor-not-closed")
     if state != "closed":
         _refuse(ports, what, f"order_state of {predecessor} is {state or 'unavailable'}, not closed")
+    closing_ids = _close_evidence(ports, what, predecessor)
     _check_closing_pair(ports, what, predecessor, facts["group"],
                         _closing_results(ports, what, predecessor, closing_ids), closing_ids)
+
+
+def _close_evidence(ports: LandingPorts, what: str, predecessor: str) -> tuple[str, ...]:
+    read = getattr(ports.feature_policy, "close_evidence", None)
+    if read is None:
+        _refuse(ports, what, f"the close evidence of {predecessor} cannot be read back")
+    try:
+        return read(predecessor, store=ports.promotion_store)
+    except PolicyFault as fault:
+        refuse_feature(ports, f"{what}: {fault.outcome}: close evidence of {predecessor} {fault.detail}".rstrip(),
+                       fault.outcome)
 
 
 def _closing_results(ports: LandingPorts, what: str, predecessor: str,
