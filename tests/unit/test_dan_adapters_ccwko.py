@@ -471,12 +471,13 @@ def test_report_join_argv(set_name, rule):
                                    3 if rule else 0)
     if rule:
         with pytest.raises(PolicyFault) as fault:
-            policy.report_join("child", store="/store", revision="rev-1", set=set_name)
+            policy.report_join("child", store="/store", at="2026-12-26T09:00:00Z", actor="dan", revision="rev-1", set=set_name)
         assert fault.value.outcome == rule
     else:
-        assert policy.report_join("child", store="/store", revision="rev-1", set=set_name) == record
+        assert policy.report_join("child", store="/store", at="2026-12-26T09:00:00Z", actor="dan", revision="rev-1", set=set_name) == record
     assert captured == [("ccwko", "join", "child", "--revision", "rev-1",
-                         *(("--set", set_name) if set_name is not None else ()), "--store", "/store", "--json")]
+                         *(("--set", set_name) if set_name is not None else ()), "--store", "/store",
+                         "--at", "2026-12-26T09:00:00Z", "--actor", "dan", "--json")]
 
 
 @pytest.mark.parametrize("rule", [
@@ -489,12 +490,12 @@ def test_report_zone_test_argv(rule):
                                    3 if rule else 0)
     if rule:
         with pytest.raises(PolicyFault) as fault:
-            policy.report_zone_test("child", store="/store", revision="rev-1")
+            policy.report_zone_test("child", store="/store", at="2026-12-26T09:00:00Z", actor="dan", revision="rev-1")
         assert fault.value.outcome == rule
     else:
-        assert policy.report_zone_test("child", store="/store", revision="rev-1") == record
+        assert policy.report_zone_test("child", store="/store", at="2026-12-26T09:00:00Z", actor="dan", revision="rev-1") == record
     assert captured == [("ccwko", "zone-test-pass", "child", "--revision", "rev-1", "--outcome", "passed",
-                         "--store", "/store", "--json")]
+                         "--store", "/store", "--at", "2026-12-26T09:00:00Z", "--actor", "dan", "--json")]
 
 
 @pytest.mark.parametrize("rule", [
@@ -507,12 +508,14 @@ def test_report_push_verified_argv(rule):
                                    3 if rule else 0)
     if rule:
         with pytest.raises(PolicyFault) as fault:
-            policy.report_push_verified("child", store="/store", pushed="rev-1", remote="origin")
+            policy.report_push_verified("child", store="/store", at="2026-12-26T09:00:00Z", actor="dan",
+                                        pushed="rev-1", remote="origin")
         assert fault.value.outcome == rule
     else:
-        assert policy.report_push_verified("child", store="/store", pushed="rev-1", remote="origin") == record
+        assert policy.report_push_verified("child", store="/store", at="2026-12-26T09:00:00Z", actor="dan",
+                                        pushed="rev-1", remote="origin") == record
     assert captured == [("ccwko", "push-verified", "child", "--pushed", "rev-1", "--remote", "origin",
-                         "--store", "/store", "--json")]
+                         "--store", "/store", "--at", "2026-12-26T09:00:00Z", "--actor", "dan", "--json")]
 
 
 @pytest.mark.parametrize("code,answer,expected,fault", [

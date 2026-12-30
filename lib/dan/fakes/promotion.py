@@ -134,20 +134,25 @@ class FakePolicy:
             raise PolicyFault("absent")
         return tuple(self._facts.get(key, ()))
 
-    def report_join(self, order: str, *, store: FilePath, revision: str, set: str | None = None) -> dict:
+    def report_join(self, order: str, *, store: FilePath, at: str, actor: str, revision: str,
+                    set: str | None = None) -> dict:
         return self._report(order, store, LifecycleFact(kind="join", revision=revision, set=set),
-                            revision=revision, set=set)
+                            at=at, actor=actor, revision=revision, set=set)
 
-    def report_zone_test(self, order: str, *, store: FilePath, revision: str) -> dict:
+    def report_zone_test(self, order: str, *, store: FilePath, at: str, actor: str, revision: str) -> dict:
         return self._report(order, store, LifecycleFact(kind="zone-test-pass", revision=revision, outcome="passed"),
-                            revision=revision)
+                            at=at, actor=actor, revision=revision)
 
-    def report_push_verified(self, order: str, *, store: FilePath, pushed: str, remote: str) -> dict:
+    def report_push_verified(self, order: str, *, store: FilePath, at: str, actor: str, pushed: str,
+                             remote: str) -> dict:
         return self._report(order, store, LifecycleFact(kind="push-verified", pushed=pushed, remote=remote),
-                            pushed=pushed, remote=remote)
+                            at=at, actor=actor, pushed=pushed, remote=remote)
 
-    def _report(self, order: str, store: FilePath, fact: LifecycleFact, **arguments: object) -> dict:
-        record = self._replay(fact.kind, id=order, **arguments)["record"]
+    def _report(self, order: str, store: FilePath, fact: LifecycleFact, *, at: str, actor: str,
+                **arguments: object) -> dict:
+        if not at or not actor:
+            raise PolicyFault("evidence-missing", "the report has no time or no actor")
+        record = self._replay(fact.kind, id=order, at=at, actor=actor, **arguments)["record"]
         self._facts.setdefault(_history_key(store, order), []).append(fact)
         return record
 

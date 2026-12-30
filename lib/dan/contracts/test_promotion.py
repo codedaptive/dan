@@ -4,7 +4,6 @@ import json
 import pytest
 
 from dan.contracts.cut_replay_cases import CUT_REPLAY_CASES
-from dan.contracts.program.promotion_support import FACT_ABSENT_CASE, REPORT_CASE, _prepare_report, _report_case
 from dan.model.policy_fault import PolicyFault
 from dan.model.policy_result import PolicyResult
 
@@ -373,8 +372,81 @@ def test_cleanup_resolved(promotion_policy, promotion_case, tmp_path):
     assert policy.cleanup_resolved(resolved["id"], **args) == record
 
 
+REPORT_CASE = {
+    "name": "reports-through-close", "report_case": True, "policy": {}, "results": [],
+    "request": [
+        {"operation": "cut", "id": "report-child", "group": "lib", "goal": "fixture", "done_when": "done",
+         "at": "2026-12-26T09:00:00Z", "actor": "dan"},
+        {"operation": "join", "id": "report-child", "revision": "r1", "set": "set-1",
+         "at": "2026-12-26T09:01:00Z", "actor": "dan"},
+        {"operation": "zone-test-pass", "id": "report-child", "revision": "r1",
+         "at": "2026-12-26T09:02:00Z", "actor": "dan"},
+        {"operation": "push-verified", "id": "report-child", "pushed": "r1", "remote": "r1",
+         "at": "2026-12-26T09:03:00Z", "actor": "dan"},
+        *[{"operation": "result", "id": "report-child", "result_id": ident, "name": kind, "outcome": "pass",
+           "revision": "r1", "scope": "lib", "at": f"2026-12-26T09:03:{second}Z", "actor": "dan",
+           "evidence": ["proof"]} for ident, kind, second in
+          (("zone", "zone-test", "10"), ("push", "push-verified", "20"))],
+        {"operation": "close", "id": "report-child", "at": "2026-12-26T09:04:00Z", "actor": "dan",
+         "evidence": ["zone", "push"], "removal": "removed"},
+    ],
+    "expected": [
+        {"record": {"id": "report-child", "state": "cut"}},
+        {"record": {"id": "report-child", "state": "joined"}},
+        {"record": {"id": "report-child", "state": "zone_tested"}},
+        {"record": {"id": "report-child", "state": "pushed"}}, {}, {},
+        {"record": {"id": "report-child", "state": "closed"}},
+    ],
+}
+
+
+FACT_ABSENT_CASE = {"name": "lifecycle-absent", "report_case": True, "absent": True, "policy": {}, "results": [],
+                    "request": [{"operation": "order", "id": "absent-child"}],
+                    "expected": [{"record": None}]}
+
+
+def _report_case(kind, *, set_name=None, refused=False, missing=None):
+    import copy
+
+    case = copy.deepcopy(REPORT_CASE)
+    label = {"at": "empty-time", "actor": "empty-actor"}.get(missing)
+    case.update(name=f"{kind}-{label or ('refused' if refused else set_name or 'success')}",
+                report_target=kind, refused=refused, missing=missing)
+    if missing:
+        target = next(step for step in case["request"] if step["operation"] == kind)
+        target[missing] = ""
+    if set_name is None:
+        case["request"][1].pop("set")
+    else:
+        case["request"][1]["set"] = set_name
+    if refused:
+        target = next(step for step in case["request"] if step["operation"] == kind).copy()
+        target["revision" if kind != "push-verified" else "pushed"] = "r2"
+        if kind == "push-verified":
+            target["remote"] = "r2"
+        case["request"].append(target)
+        case["expected"].append({"rule": "already-joined" if kind == "join" else "transition-not-allowed"})
+    return case
+
+
+def _prepare_report(policy, case, store):
+    cut = case["request"][0]
+    policy.cut(cut["id"], store=store, group=cut["group"], goal=cut["goal"], done_when=cut["done_when"],
+               at=cut["at"], actor=cut["actor"])
+    target = {"join": 1, "zone-test-pass": 2, "push-verified": 3}[case["report_target"]]
+    end = (2 if case["report_target"] == "join" else 1) if case["refused"] else target
+    for step in case["request"][1:end]:
+        if step["operation"] == "join":
+            policy.report_join(step["id"], store=store, at=step["at"], actor=step["actor"],
+                               revision=step["revision"], set=step.get("set"))
+        else:
+            policy.report_zone_test(step["id"], store=store, at=step["at"], actor=step["actor"],
+                                    revision=step["revision"])
+
+
 @pytest.mark.parametrize("promotion_case", [
     _report_case("join"), _report_case("join", set_name="set-1"), _report_case("join", refused=True),
+    _report_case("join", missing="at"), _report_case("join", missing="actor"),
 ], indirect=True, ids=lambda case: case["name"])
 def test_report_join(promotion_policy, promotion_case, tmp_path):
     policy, check_wire = promotion_policy
@@ -382,11 +454,11 @@ def test_report_join(promotion_policy, promotion_case, tmp_path):
     _prepare_report(policy, promotion_case, store)
     step = promotion_case["request"][-1 if promotion_case["refused"] else 1]
     before = len(policy.proc.calls) if check_wire else 0
-    args = dict(store=store, revision=step["revision"], set=step.get("set"))
-    if promotion_case["refused"]:
+    args = dict(store=store, at=step["at"], actor=step["actor"], revision=step["revision"], set=step.get("set"))
+    if promotion_case["refused"] or promotion_case["missing"]:
         with pytest.raises(PolicyFault) as fault:
             policy.report_join(step["id"], **args)
-        assert fault.value.outcome == "already-joined"
+        assert fault.value.outcome == ("evidence-missing" if promotion_case["missing"] else "already-joined")
     else:
         record = policy.report_join(step["id"], **args)
         assert (record["id"], record["state"]) == ("report-child", "joined")
@@ -394,13 +466,14 @@ def test_report_join(promotion_policy, promotion_case, tmp_path):
         assert len(policy.proc.calls) == before + 1
         assert policy.proc.argv == [policy.binary, "join", step["id"], "--revision", step["revision"],
                                     *(["--set", step["set"]] if step.get("set") else []),
-                                    "--store", str(store), "--json"]
-        if not promotion_case["refused"]:
+                                    "--store", str(store), "--at", step["at"], "--actor", step["actor"], "--json"]
+        if not promotion_case["refused"] and not promotion_case["missing"]:
             assert record == json.loads(policy.proc.result.stdout)["record"]
 
 
 @pytest.mark.parametrize("promotion_case", [
     _report_case("zone-test-pass"), _report_case("zone-test-pass", refused=True),
+    _report_case("zone-test-pass", missing="at"), _report_case("zone-test-pass", missing="actor"),
 ], indirect=True, ids=lambda case: case["name"])
 def test_report_zone_test(promotion_policy, promotion_case, tmp_path):
     policy, check_wire = promotion_policy
@@ -408,23 +481,26 @@ def test_report_zone_test(promotion_policy, promotion_case, tmp_path):
     _prepare_report(policy, promotion_case, store)
     step = promotion_case["request"][-1 if promotion_case["refused"] else 2]
     before = len(policy.proc.calls) if check_wire else 0
-    if promotion_case["refused"]:
+    args = dict(store=store, at=step["at"], actor=step["actor"], revision=step["revision"])
+    if promotion_case["refused"] or promotion_case["missing"]:
         with pytest.raises(PolicyFault) as fault:
-            policy.report_zone_test(step["id"], store=store, revision=step["revision"])
-        assert fault.value.outcome == "transition-not-allowed"
+            policy.report_zone_test(step["id"], **args)
+        assert fault.value.outcome == ("evidence-missing" if promotion_case["missing"] else "transition-not-allowed")
     else:
-        record = policy.report_zone_test(step["id"], store=store, revision=step["revision"])
+        record = policy.report_zone_test(step["id"], **args)
         assert (record["id"], record["state"]) == ("report-child", "zone_tested")
     if check_wire:
         assert len(policy.proc.calls) == before + 1
         assert policy.proc.argv == [policy.binary, "zone-test-pass", step["id"], "--revision", step["revision"],
-                                    "--outcome", "passed", "--store", str(store), "--json"]
-        if not promotion_case["refused"]:
+                                    "--outcome", "passed", "--store", str(store), "--at", step["at"],
+                                    "--actor", step["actor"], "--json"]
+        if not promotion_case["refused"] and not promotion_case["missing"]:
             assert record == json.loads(policy.proc.result.stdout)["record"]
 
 
 @pytest.mark.parametrize("promotion_case", [
     _report_case("push-verified"), _report_case("push-verified", refused=True),
+    _report_case("push-verified", missing="at"), _report_case("push-verified", missing="actor"),
 ], indirect=True, ids=lambda case: case["name"])
 def test_report_push_verified(promotion_policy, promotion_case, tmp_path):
     policy, check_wire = promotion_policy
@@ -432,18 +508,20 @@ def test_report_push_verified(promotion_policy, promotion_case, tmp_path):
     _prepare_report(policy, promotion_case, store)
     step = promotion_case["request"][-1 if promotion_case["refused"] else 3]
     before = len(policy.proc.calls) if check_wire else 0
-    if promotion_case["refused"]:
+    args = dict(store=store, at=step["at"], actor=step["actor"], pushed=step["pushed"], remote=step["remote"])
+    if promotion_case["refused"] or promotion_case["missing"]:
         with pytest.raises(PolicyFault) as fault:
-            policy.report_push_verified(step["id"], store=store, pushed=step["pushed"], remote=step["remote"])
-        assert fault.value.outcome == "transition-not-allowed"
+            policy.report_push_verified(step["id"], **args)
+        assert fault.value.outcome == ("evidence-missing" if promotion_case["missing"] else "transition-not-allowed")
     else:
-        record = policy.report_push_verified(step["id"], store=store, pushed=step["pushed"], remote=step["remote"])
+        record = policy.report_push_verified(step["id"], **args)
         assert (record["id"], record["state"]) == ("report-child", "pushed")
     if check_wire:
         assert len(policy.proc.calls) == before + 1
         assert policy.proc.argv == [policy.binary, "push-verified", step["id"], "--pushed", step["pushed"],
-                                    "--remote", step["remote"], "--store", str(store), "--json"]
-        if not promotion_case["refused"]:
+                                    "--remote", step["remote"], "--store", str(store), "--at", step["at"],
+                                    "--actor", step["actor"], "--json"]
+        if not promotion_case["refused"] and not promotion_case["missing"]:
             assert record == json.loads(policy.proc.result.stdout)["record"]
 
 
@@ -465,9 +543,12 @@ def test_lifecycle_facts(promotion_policy, promotion_case, tmp_path):
     cut = promotion_case["request"][0]
     assert policy.cut(cut["id"], store=store, group=cut["group"], goal=cut["goal"],
                       done_when=cut["done_when"], at=cut["at"], actor=cut["actor"])["id"] == "report-child"
-    policy.report_join("report-child", store=store, revision="r1", set="set-1")
-    policy.report_zone_test("report-child", store=store, revision="r1")
-    policy.report_push_verified("report-child", store=store, pushed="r1", remote="r1")
+    join, zone, push = promotion_case["request"][1:4]
+    policy.report_join(join["id"], store=store, at=join["at"], actor=join["actor"],
+                       revision=join["revision"], set=join["set"])
+    policy.report_zone_test(zone["id"], store=store, at=zone["at"], actor=zone["actor"], revision=zone["revision"])
+    policy.report_push_verified(push["id"], store=store, at=push["at"], actor=push["actor"],
+                                pushed=push["pushed"], remote=push["remote"])
     if check_wire:
         check_wire()
     for step in promotion_case["request"][4:6]:

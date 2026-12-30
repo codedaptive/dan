@@ -86,9 +86,9 @@ def test_feature_policy_order_signature():
 
 
 @pytest.mark.parametrize("name,names,optional", [
-    pytest.param("report_join", ("self", "order", "store", "revision", "set"), "set", id="report-join"),
-    pytest.param("report_zone_test", ("self", "order", "store", "revision"), None, id="report-zone-test"),
-    pytest.param("report_push_verified", ("self", "order", "store", "pushed", "remote"), None,
+    pytest.param("report_join", ("self", "order", "store", "at", "actor", "revision", "set"), "set", id="report-join"),
+    pytest.param("report_zone_test", ("self", "order", "store", "at", "actor", "revision"), None, id="report-zone-test"),
+    pytest.param("report_push_verified", ("self", "order", "store", "at", "actor", "pushed", "remote"), None,
                  id="report-push-verified"),
     pytest.param("lifecycle_facts", ("self", "order", "store"), None, id="lifecycle-facts"),
 ])

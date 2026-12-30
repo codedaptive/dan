@@ -128,17 +128,18 @@ class Ccwko:
         return LifecycleFact.from_history(self._ask(["show", order, "--store", str(store), "--json"], _record,
                                                     absent=(4, "not-found")))
 
-    def report_join(self, order: str, *, store: FilePath, revision: str, set: str | None = None) -> dict:
+    def report_join(self, order: str, *, store: FilePath, at: str, actor: str, revision: str,
+                    set: str | None = None) -> dict:
         joined = [] if set is None else ["--set", set]
-        return self._ask(["join", order, "--revision", revision, *joined, "--store", str(store), "--json"], _record)
+        return self._change(["join", order, "--revision", revision, *joined], store, at, actor, ())
 
-    def report_zone_test(self, order: str, *, store: FilePath, revision: str) -> dict:
-        return self._ask(["zone-test-pass", order, "--revision", revision, "--outcome", "passed",
-                          "--store", str(store), "--json"], _record)
+    def report_zone_test(self, order: str, *, store: FilePath, at: str, actor: str, revision: str) -> dict:
+        return self._change(["zone-test-pass", order, "--revision", revision, "--outcome", "passed"],
+                            store, at, actor, ())
 
-    def report_push_verified(self, order: str, *, store: FilePath, pushed: str, remote: str) -> dict:
-        return self._ask(["push-verified", order, "--pushed", pushed, "--remote", remote,
-                          "--store", str(store), "--json"], _record)
+    def report_push_verified(self, order: str, *, store: FilePath, at: str, actor: str, pushed: str,
+                             remote: str) -> dict:
+        return self._change(["push-verified", order, "--pushed", pushed, "--remote", remote], store, at, actor, ())
 
     def stored_results(self, order: str, *, store: FilePath) -> StoredResults:
         try:

@@ -167,9 +167,10 @@ def seed_feature(policy, case, store, *, requires_feature=True):
         if state == "withdrawn" and not isinstance(policy, FakePolicy):
             execute("withdraw", child, "--reason", "fixture", at="2026-12-26T09:01:00Z")
         if state in ("pushed", "closed"):
-            policy.report_join(child, store=store, revision="r1")
-            policy.report_zone_test(child, store=store, revision="r1")
-            policy.report_push_verified(child, store=store, pushed="r1", remote="r1")
+            policy.report_join(child, store=store, at="2026-12-26T09:01:00Z", actor="dan", revision="r1")
+            policy.report_zone_test(child, store=store, at="2026-12-26T09:02:00Z", actor="dan", revision="r1")
+            policy.report_push_verified(child, store=store, at="2026-12-26T09:03:00Z", actor="dan",
+                                        pushed="r1", remote="r1")
             if state == "closed":
                 from dan.model.close_disposition import CloseDisposition
 
@@ -215,9 +216,10 @@ def seed_order_state(policy, case, store):
         if isinstance(policy, FakePolicy):
             policy.cut("state-child", store=store, group="lib", goal="fixture", done_when="done",
                        at="2026-12-26T09:00:00Z", actor="dan", evidence=("seed-evidence",))
-        policy.report_join("state-child", store=store, revision="r1")
-        policy.report_zone_test("state-child", store=store, revision="r1")
-        policy.report_push_verified("state-child", store=store, pushed="r1", remote="r1")
+        policy.report_join("state-child", store=store, at="2026-12-26T09:01:00Z", actor="dan", revision="r1")
+        policy.report_zone_test("state-child", store=store, at="2026-12-26T09:02:00Z", actor="dan", revision="r1")
+        policy.report_push_verified("state-child", store=store, at="2026-12-26T09:03:00Z", actor="dan",
+                                    pushed="r1", remote="r1")
         for step in case["request"][:2]:
             assert policy.record_result("state-child", PolicyResult(step["result_id"], step["name"], step["outcome"],
                                         step["revision"], step["scope"], step["at"], step["actor"],
@@ -355,11 +357,14 @@ def promotion_policy(request, promotion_case, tmp_path):
 
     def lifecycle(step, expected):
         if step["operation"] == "join":
-            policy.report_join(step["id"], store=store, revision=step["revision"], set=step.get("set"))
+            policy.report_join(step["id"], store=store, at=step["at"], actor=step["actor"],
+                               revision=step["revision"], set=step.get("set"))
         elif step["operation"] == "zone-test-pass":
-            policy.report_zone_test(step["id"], store=store, revision=step["revision"])
+            policy.report_zone_test(step["id"], store=store, at=step["at"], actor=step["actor"],
+                                    revision=step["revision"])
         elif step["operation"] == "push-verified":
-            policy.report_push_verified(step["id"], store=store, pushed=step["pushed"], remote=step["remote"])
+            policy.report_push_verified(step["id"], store=store, at=step["at"], actor=step["actor"],
+                                        pushed=step["pushed"], remote=step["remote"])
         elif step["operation"] != "result":
             words = [step["operation"]]
             if "id" in step:
