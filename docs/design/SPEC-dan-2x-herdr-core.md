@@ -414,6 +414,36 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
 
 - **Questions stay in the file under both adapters.** The status bar counts them on every refresh and must always
   show that number (Bob, 2026-11-09). The count must not depend on a network call or on moot being up.
+- **Each seat sees only its own questions** (creator #21979, Orc #21987, under Bob's per-role requirement). The file
+  stays one shared record; only what each seat is shown changes.
+  - **Owner.** A question's owner is the seat recorded as asker on its line (`- <id> | <date> <seat> | ...`). When the
+    line carries an explicit `| Origin: <seat>` field, the asker is the proxy filer and the origin seat is the owner.
+    Nothing else decides it: no owner is guessed from the question's prose. (No tool writes `Origin:` today; until one
+    does, the owner is the recorded asker.)
+    - *Origin syntax* (ADR 2087). The field is the line's last ` | `-separated segment, exactly `Origin: <seat>`.
+      A line is split on ` | `; only a final segment that starts `Origin: ` is the origin field. `Origin:` text
+      anywhere else, inside the problem, an option, a pick or `Detail:` path, is prose and never sets the owner.
+      `--detail` writes its own `Detail: <path>` segment, so free-form detail can never be the final segment once
+      an origin is written after it.
+    - *Seat spelling.* `<seat>` is a seat's session name exactly as the manifest gives it (case-sensitive, e.g.
+      `Orc-Dan2x`), with no surrounding text. A value that is not a seat of this team is not an owner: the line
+      falls back to the recorded asker.
+  - **Seat count.** A seat's status bar and its start and post-compaction context show the number of its own
+    unresolved questions, through one shared pure filter over the records. A seat that owns none shows 0.
+    *Interface (shared):* `QuestionRecord.origin: str | None` holds the parsed trailing `Origin:` value.
+    `seat_questions(questions, seat, *, seats: Collection[str])` returns the open questions that `seat` owns. `seats`
+    is the manifest's session names, and an `origin` counts as the owner only when it is in `seats`. Otherwise the
+    recorded asker owns the question (Coord-shared #22217, ADR 2087).
+  - **No stray-line indicator** (Orc #23267). The separate stray-line indicator of the frozen v2 design is not
+    carried over: a line with no recorded owner is counted by no seat. The team-wide `codeteam-question` check
+    still reports such lines.
+  - **Unknown seat.** A caller whose seat cannot be identified, or that is not a seat of this team, is shown no count:
+    never the team total.
+  - **Team overview** stays as it is, separate from the seat count: the whole open list, for the roles that already
+    read it. Its access is unchanged.
+  - **Leadership roles** (orchestrator, designer, Director) are told in their role text how to list the open
+    questions, route one to its owner, and retire an answered one with `codeteam-question answered` or `withdraw`,
+    within the authority they already have. No answer, hold or authority changes.
 - **A closed question names who closed it.** Its line in `questions-closed.md` ends `| <date> answered by <who>:
   <answer>` or `| <date> withdrawn by <who>: <reason>`, where `<who>` is the caller's `CODETEAM_SESSION`, as for
   every verb. A caller with no `CODETEAM_SESSION` has no seat and is refused before anything is written (§10.8.3),
