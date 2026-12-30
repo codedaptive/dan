@@ -703,3 +703,332 @@ def test_record_verified_turn_start(recovery_evidence_setup, launch, previous, t
     assert bool(s.reads) is not foreign
     assert bool(s.calls) is not foreign
     assert all(data == b"bound transcript" for data, _ in s.calls)
+
+
+@pytest.mark.parametrize("change,accepted", [
+    pytest.param({}, True, id="same-start-clear"),
+    pytest.param({"team": "other"}, False, id="foreign-team"),
+    pytest.param({"seat": "other"}, False, id="foreign-seat"),
+    pytest.param({"start_id": "old"}, False, id="stale-start"),
+    pytest.param({"start_id": None}, False, id="missing-start"),
+    pytest.param({"session_id": None}, False, id="missing-session"),
+    pytest.param({"session_id": "conversation-a"}, False, id="already-bound"),
+    pytest.param({"transcript_path": "relative.jsonl"}, False, id="relative-transcript"),
+    pytest.param({"source": "resume"}, False, id="not-clear"),
+])
+def test_tick_clear_session_authority(recovery_evidence_setup, tmp_path, change, accepted):
+    from dan.fakes.clock import FakeClock
+    from dan.fakes.terminals import FakeTerminals
+    from dan.team.team_launch_history import LaunchHistory
+    from loop_support import seat_run
+
+    s = recovery_evidence_setup
+    team = s.rt.team
+    terminals = FakeTerminals()
+    address = terminals.run("seat", str(tmp_path), [], labels={"dan.team": team.product}).address
+    terminals.report(address, "idle")
+    rt = make_runtime(team, log=s.logs.append, store=loop.FakeStore(), terminals=terminals, clock=FakeClock(1001))
+    rt.turn_evidence = s.rt.turn_evidence
+    history = LaunchHistory(rt.files, s.home)
+    history.append(s.row)
+    transcript = s.home / "clear.jsonl"
+    rt.files.write_text(transcript, "new conversation")
+    record = {"team": "m", "seat": "a", "start_id": "start-a", "session_id": "clear-a",
+              "source": "clear", "transcript_path": str(transcript)} | change
+    rt.files.write_text(s.home / ".session.json", json.dumps(record))
+    team.state = {"a": seat_run(address) | s.rec | {"address": address, "harness": "claude", "status": "idle",
+                                                    "recovery_pending": False, "awaiting_turn": False}}
+    rt.tick()
+    current = history.latest_binding("m", "a", "start-a")
+    rows = [json.loads(line) for line in rt.files.read_text(history.path).splitlines()]
+    assert rows[0] == history.current("m", "a", "start-a") == s.row
+    if accepted:
+        assert len(rows) == 2
+        assert current == rows[-1]
+        assert current["kind"] == "clear" and current["conversation_id"] == "clear-a"
+        assert current["transcript_path"] == str(transcript)
+        assert datetime.fromisoformat(current["observed_at"]).utcoffset().total_seconds() == 0
+        terminals.report(address, "working")
+        rt.tick()
+        terminals.report(address, "idle")
+        rt.tick()
+        assert (b"new conversation", None, datetime.fromtimestamp(1000, timezone.utc)) in s.calls
+    else:
+        assert rows == [s.row]
+        assert current == s.row
+
+
+def test_tick_clear_preserves_delivery_binding_and_releases_no_turn(tmp_path):
+    import re
+
+    from dan.fakes.clock import FakeClock
+    from dan.fakes.terminals import FakeTerminals
+    from dan.scheduler.recovery_evidence import recovery_evidence
+    from dan.team.team_launch_history import LaunchHistory
+    from loop_support import seat_run
+
+    team = FakeTeam(tmp_path, ["a"])
+    clock = FakeClock(10_000)
+    terminals = FakeTerminals()
+    address = terminals.run("seat", str(tmp_path), [], labels={"dan.team": team.product}).address
+    terminals.report(address, "idle")
+    sends, logs, reads = [], [], []
+    rt = make_runtime(team, log=logs.append, store=loop.FakeStore(), terminals=terminals, clock=clock,
+                      transport=SimpleNamespace(deliver=lambda agent, text: sends.append((agent, text)) or True))
+    home = team.ports.seats.launch_target(team.team_json(), "a").session_dir
+    rt.files.ensure_folder(home)
+    startup, clear_a, clear_b = (home / name for name in ("startup.jsonl", "clear-a.jsonl", "clear-b.jsonl"))
+    rt.files.write_text(startup, "completed start-token")
+    rt.files.write_text(clear_a, "completed start-token")
+    rt.files.write_text(clear_b, "")
+    history = LaunchHistory(rt.files, home)
+    launch = {"team": "m", "seat": "a", "start_id": "start-a", "conversation_id": "startup",
+              "kind": "start", "started_at": "1970-01-01T00:16:40+00:00", "delivery_id": "start-token"}
+    history.append(launch)
+    rec = seat_run(address) | {"started_at": 1000, "starting_at": 1000, "start_id": "start-a",
+                               "harness": "claude", "status": "idle", "sid": "startup", "delivery_id": "start-token",
+                               "recovery_pending": True, "awaiting_turn": True, "first_turn_seen": False, "seq": 7}
+    team.state = {"a": rec}
+
+    def evidence(data, *, delivery_id=None, since=None):
+        reads.append((data, delivery_id, since))
+        completed = delivery_id is not None and f"completed {delivery_id}".encode() in data
+        return SimpleNamespace(status="completed" if completed else "none",
+                               turn_started_at=datetime.fromtimestamp(1100, timezone.utc) if completed else None,
+                               api_error=False)
+
+    rt.turn_evidence = evidence
+    rt.files.write_text(home / ".session.json", json.dumps({
+        "team": "m", "seat": "a", "start_id": "start-a", "session_id": "startup",
+        "source": "startup", "transcript_path": str(startup)}))
+    assert recovery_evidence(rt, "a", rec) == ("completed", 1100)
+    reads.clear()
+    rt.files.write_text(startup, "pending")
+    rt.files.write_text(home / ".session.json", json.dumps({
+        "team": "m", "seat": "a", "start_id": "start-a", "session_id": "clear-a",
+        "source": "clear", "transcript_path": str(clear_a)}))
+    rt.tick()
+    binding_a = history.latest_binding("m", "a", "start-a")
+    assert history.current("m", "a", "start-a") == launch
+    assert binding_a["kind"] == "clear" and binding_a["conversation_id"] == "clear-a"
+    assert binding_a["transcript_path"] == str(clear_a)
+    assert datetime.fromisoformat(binding_a["observed_at"]).utcoffset().total_seconds() == 0
+    assert rt.files.read_text(history.path).splitlines()[0] == json.dumps(launch)
+    assert team.state["a"].get("no_turn")
+    assert "recovery" not in team.state["a"]["no_turn"]
+    assert not any(data == b"completed start-token" and token == "start-token" for data, token, _ in reads)
+    assert len([line for line in logs if line.startswith("fault:")]) == 1
+    rt.tick()
+    assert len([line for line in logs if line.startswith("fault:")]) == 1
+    assert sends == []
+
+    terminals.report(address, "working")
+    rt.tick()
+    assert "no_turn" not in team.state["a"]
+    assert sends == []
+    terminals.report(address, "idle")
+    rt.tick()
+    mid = rt.store.add("general", "sender", "NOTE", "a", "a", "ordinary mail after clear")
+    rt.deliver(team.session("a"), [mid], team.state)
+    assert rt.store.get(mid)["state"] == "delivered"
+    assert len(sends) == 1 and "ordinary mail after clear" in sends[0][1]
+    match = re.search(r"\[delivery ([^\]\s]+)\]", sends[0][1])
+    assert match is not None
+    delivery_id = match.group(1)
+    assert LaunchHistory.settle(rt.files, logs.append, "a", team.state["a"])
+    rows = [json.loads(line) for line in rt.files.read_text(history.path).splitlines()]
+    delivery_rows = [i for i, row in enumerate(rows) if row.get("delivery_id") == delivery_id]
+    assert len(delivery_rows) == 1
+    assert rows.index(binding_a) <= delivery_rows[0]
+    assert rows[delivery_rows[0]]["conversation_id"] == "clear-a"
+    assert rows[delivery_rows[0]]["transcript_path"] == str(clear_a)
+    assert history.latest_binding("m", "a", "start-a")["conversation_id"] == "clear-a"
+    terminals.report(address, "working")
+    rt.tick()
+
+    rt.files.write_text(clear_a, "pending")
+    rt.files.write_text(clear_b, f"completed {delivery_id}")
+    rt.files.write_text(home / ".session.json", json.dumps({
+        "team": "m", "seat": "a", "start_id": "start-a", "session_id": "clear-b",
+        "source": "clear", "transcript_path": str(clear_b)}))
+    terminals.report(address, "idle")
+    rt.tick()
+    assert history.latest_binding("m", "a", "start-a")["conversation_id"] == "clear-b"
+    assert team.state["a"].get("no_turn")
+    assert rt.store.get(mid)["state"] == "delivered"
+    assert len(sends) == 1
+    assert len([line for line in logs if line.startswith("fault:")]) == 2
+    rt.tick()
+    assert len(sends) == 1
+    assert len([line for line in logs if line.startswith("fault:")]) == 2
+    assert not any(data == f"completed {delivery_id}".encode() and token == delivery_id
+                   for data, token, _ in reads)
+
+    terminals.report(address, "working")
+    rt.tick()
+    terminals.report(address, "idle")
+    rt.tick()
+    later = rt.store.add("general", "sender", "NOTE", "a", "a", "ordinary mail after second clear")
+    rt.deliver(team.session("a"), [later], team.state)
+    assert rt.store.get(later)["state"] == "delivered"
+    assert len(sends) == 2 and "ordinary mail after second clear" in sends[1][1]
+    later_match = re.search(r"\[delivery ([^\]\s]+)\]", sends[1][1])
+    assert later_match is not None
+    later_id = later_match.group(1)
+    assert later_id != delivery_id
+    assert LaunchHistory.settle(rt.files, logs.append, "a", team.state["a"])
+    later_rows = [json.loads(line) for line in rt.files.read_text(history.path).splitlines()
+                  if json.loads(line).get("delivery_id") == later_id]
+    assert len(later_rows) == 1
+    assert later_rows[0]["conversation_id"] == "clear-b"
+    assert later_rows[0]["transcript_path"] == str(clear_b)
+
+
+def test_tick_clear_restart_after_history_before_state(recovery_evidence_setup, tmp_path):
+    from dan.fakes.clock import FakeClock
+    from dan.fakes.terminals import FakeTerminals
+    from dan.team.team_launch_history import LaunchHistory
+    from loop_support import seat_run
+
+    s = recovery_evidence_setup
+    team = s.rt.team
+    terminals = FakeTerminals()
+    address = terminals.run("seat", str(tmp_path), [], labels={"dan.team": team.product}).address
+    terminals.report(address, "idle")
+    logs, sends = [], []
+    transport = SimpleNamespace(deliver=lambda agent, text: sends.append((agent, text)) or True)
+    rt = make_runtime(team, log=logs.append, store=loop.FakeStore(), terminals=terminals,
+                      clock=FakeClock(1001), transport=transport)
+    rt.turn_evidence = s.rt.turn_evidence
+    history = LaunchHistory(rt.files, s.home)
+    history.append(s.row)
+    clear = s.home / "clear.jsonl"
+    rt.files.write_text(clear, "pending")
+    history.append({"team": "m", "seat": "a", "start_id": "start-a", "kind": "clear",
+                    "conversation_id": "clear-a", "transcript_path": str(clear),
+                    "observed_at": "1970-01-01T00:16:41+00:00"})
+    rows = rt.files.read_text(history.path)
+    rt.files.write_text(s.home / ".session.json", json.dumps({
+        "team": "m", "seat": "a", "start_id": "start-a", "session_id": "clear-a",
+        "source": "clear", "transcript_path": str(clear)}))
+    team.state = {"a": seat_run(address) | s.rec | {"address": address, "harness": "claude", "status": "idle"}}
+    rt.tick()
+    assert team.state["a"].get("no_turn")
+    assert "recovery" not in team.state["a"]["no_turn"]
+    assert len([line for line in logs if line.startswith("fault:")]) == 1
+    assert rt.files.read_text(history.path) == rows
+    assert sends == []
+    rt.tick()
+    assert len([line for line in logs if line.startswith("fault:")]) == 1
+    terminals.report(address, "working")
+    rt.tick()
+    assert "no_turn" not in team.state["a"]
+    restarted = make_runtime(team, log=logs.append, store=rt.store, terminals=terminals,
+                             clock=FakeClock(1002), transport=transport)
+    restarted.turn_evidence = s.rt.turn_evidence
+    restarted.tick()
+    assert "no_turn" not in team.state["a"]
+    assert rt.files.read_text(history.path) == rows
+    assert len([line for line in logs if line.startswith("fault:")]) == 1
+    assert sends == []
+
+
+def test_tick_clear_after_observed_startup_proves_original(recovery_evidence_setup, tmp_path):
+    from dan.fakes.clock import FakeClock
+    from dan.fakes.terminals import FakeTerminals
+    from dan.team.team_launch_history import LaunchHistory
+    from loop_support import seat_run
+
+    s = recovery_evidence_setup
+    team = s.rt.team
+    terminals = FakeTerminals()
+    address = terminals.run("seat", str(tmp_path), [], labels={"dan.team": team.product}).address
+    terminals.report(address, "working")
+    logs, reads = [], []
+    rt = make_runtime(team, log=logs.append, store=loop.FakeStore(), terminals=terminals, clock=FakeClock(1001))
+    history = LaunchHistory(rt.files, s.home)
+    history.append(s.row)
+    rt.files.write_text(s.transcript, "pending")
+
+    def evidence(data, *, delivery_id=None, since=None):
+        reads.append((data, delivery_id))
+        completed = data == b"completed original" and delivery_id == "start-token"
+        return SimpleNamespace(status="completed" if completed else "none",
+                               turn_started_at=datetime.fromtimestamp(1100, timezone.utc) if completed else None,
+                               api_error=False)
+
+    rt.turn_evidence = evidence
+    team.state = {"a": seat_run(address) | s.rec | {"address": address, "harness": "claude", "status": "working"}}
+    rt.files.write_text(s.home / ".session.json", json.dumps({
+        "team": "m", "seat": "a", "start_id": "start-a", "session_id": "conversation-a",
+        "source": "startup", "transcript_path": str(s.transcript)}))
+    rt.tick()
+    assert team.state["a"]["recovery_pending"]
+    clear = s.home / "clear.jsonl"
+    rt.files.write_text(s.transcript, "completed original")
+    rt.files.write_text(clear, "completed clear")
+    rt.files.write_text(s.home / ".session.json", json.dumps({
+        "team": "m", "seat": "a", "start_id": "start-a", "session_id": "clear-a",
+        "source": "clear", "transcript_path": str(clear)}))
+    terminals.report(address, "idle")
+    rt.tick()
+    assert history.latest_binding("m", "a", "start-a")["conversation_id"] == "clear-a"
+    assert not team.state["a"].get("recovery_pending")
+    assert "no_turn" not in team.state["a"]
+    assert (b"completed original", "start-token") in reads
+    assert (b"completed clear", "start-token") not in reads
+    assert not [line for line in logs if line.startswith("fault:")]
+
+
+@pytest.mark.parametrize("failure", ["append", "contradictory-path", "missing-session-record"])
+def test_deliver_clear_binding_failure_holds_without_spam(recovery_evidence_setup, tmp_path, failure):
+    from dan.fakes.clock import FakeClock
+    from dan.fakes.terminals import FakeTerminals
+    from dan.team.team_launch_history import LaunchHistory
+    from loop_support import seat_run
+
+    s = recovery_evidence_setup
+    team = s.rt.team
+    terminals = FakeTerminals()
+    address = terminals.run("seat", str(tmp_path), [], labels={"dan.team": team.product}).address
+    terminals.report(address, "idle")
+    sends, logs = [], []
+    rt = make_runtime(team, log=logs.append, store=loop.FakeStore(), terminals=terminals, clock=FakeClock(1001),
+                      transport=SimpleNamespace(deliver=lambda agent, text: sends.append((agent, text)) or True))
+    history = LaunchHistory(rt.files, s.home)
+    history.append(s.row)
+    clear = s.home / "clear.jsonl"
+    rt.files.write_text(clear, "pending")
+    if failure != "append":
+        history.append({"team": "m", "seat": "a", "start_id": "start-a", "kind": "clear",
+                        "conversation_id": "clear-a", "transcript_path": str(clear),
+                        "observed_at": "1970-01-01T00:16:41+00:00"})
+        if failure == "contradictory-path":
+            clear = s.home / "different.jsonl"
+            rt.files.write_text(clear, "pending")
+    else:
+        class FailingHistoryFiles:
+            def __init__(self, files):
+                self.files = files
+
+            def __getattr__(self, name):
+                return getattr(self.files, name)
+
+            def append(self, path, data, **kwargs):
+                if path == history.path:
+                    raise OSError("history unavailable")
+                return self.files.append(path, data, **kwargs)
+
+        rt.files = FailingHistoryFiles(rt.files)
+    if failure != "missing-session-record":
+        rt.files.write_text(s.home / ".session.json", json.dumps({
+            "team": "m", "seat": "a", "start_id": "start-a", "session_id": "clear-a",
+            "source": "clear", "transcript_path": str(clear)}))
+    team.state = {"a": seat_run(address) | s.rec | {"address": address, "harness": "claude", "status": "idle",
+                                                    "recovery_pending": False, "awaiting_turn": False}}
+    mid = rt.store.add("general", "sender", "NOTE", "a", "a", "must wait")
+    rt.deliver(team.session("a"), [mid], team.state)
+    rt.deliver(team.session("a"), [mid], team.state)
+    assert sends == []
+    assert rt.store.get(mid)["state"] in ("queued", "held")
+    assert len([line for line in logs if line.startswith("fault:")]) == 1

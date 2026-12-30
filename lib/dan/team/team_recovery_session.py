@@ -33,7 +33,7 @@ def _claude(files: Files, home: Path, identity: tuple[str, str, str], source: st
     record = json.loads(files.read_text(home / ".session.json"))
     team, seat, start_id = identity
     if not (isinstance(record, dict) and record.get("start_id") == start_id
-            and record.get("source") in ("startup", "resume", "compact") and source in (None, record["source"])
+            and record.get("source") in ("startup", "resume", "compact", "clear") and source in (None, record["source"])
             and record.get("team", team) == team and record.get("seat", seat) == seat):
         return None
     return record.get("session_id"), record.get("transcript_path")

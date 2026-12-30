@@ -16,9 +16,10 @@ from .last_turn_end import last_turn_end
 from .late_exit_dialog import late_exit_dialog
 from .pending_request import pending_request
 from .plan import plan
+from .recovery_clear import observe_clear
 from .recovery_evidence import record_verified_turn_start
 from .recovery_no_turn import _recovery_kinds, clear_recovery_no_turn
-from .recovery_turn import compaction_recovery, recovery_turn
+from .recovery_turn import compaction_recovery, recovery_turn, retire_delivery
 from .refresh_in_progress import refresh_in_progress, tracked_recovery
 from .restart_marked import restart_marked
 from .runtime_deliver import _thread_id
@@ -42,9 +43,11 @@ def _clear_binding(rt, s, rec: dict) -> None:
 
 
 def _record_ordinary_turn(rt, key: str, rec: dict) -> None:
-    """Record an ended turn's start from its transcript, unless a recovery turn is still unproven."""
+    """Record an ended turn's start from its transcript and forget the mail it proves, unless a recovery turn is still
+    unproven."""
     if not (rec.get("recovery_pending") or rec.get("recovery_compaction") or tracked_recovery(rt, rec)):
         record_verified_turn_start(rt, key, rec)
+        retire_delivery(rt, key, rec)
 
 
 def tick(self):
@@ -106,6 +109,7 @@ def tick(self):
             if episode:
                 rec.pop("no_turn", None)
                 self.log(f"{k}: no-turn episode over: {why}")
+        observe_clear(self, k, rec, s)
         if rec.get("recovery_pending"):
             recovery_turn(self, k, rec, s, now)
         self.seen.add(k)

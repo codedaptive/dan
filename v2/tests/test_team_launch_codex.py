@@ -176,37 +176,48 @@ def test_thread_record(tmp_path, team_inputs, change, recovery, expected):
             assert result is None
 
 
-@pytest.mark.parametrize("harness,change,expected", [
-    ("claude", {}, True),
-    ("claude", {"source": "resume"}, True),
-    ("claude", {"source": "compact"}, True),
-    ("claude", {"team": "product-alpha", "seat": "orc"}, True),
-    ("claude", {"team": "product-beta"}, False),
-    ("claude", {"seat": "writer"}, False),
-    ("claude", {"start_id": None}, False),
-    ("claude", {"start_id": "start-old"}, False),
-    ("claude", {"source": "other"}, False),
-    ("claude", {"source": None}, False),
-    ("claude", {"session_id": None}, False),
-    ("claude", "malformed", False),
-    ("claude", "missing", False),
-    ("codex", {}, True),
-    ("codex", {"team": "product-alpha"}, True),
-    ("codex", {"team": "product-beta"}, False),
-    ("codex", {"seat": "orc"}, True),
-    ("codex", {"seat": "writer"}, False),
-    ("codex", {"start_id": None}, False),
-    ("codex", {"start_id": "start-old"}, False),
-    ("codex", {"thread_id": None}, False),
-    ("codex", {"thread_id": "   "}, False),
-    ("codex", "malformed", False),
-    ("codex", "missing", False),
+@pytest.mark.parametrize("harness,change,expected,source", [
+    ("claude", {}, True, None),
+    ("claude", {"source": "resume"}, True, None),
+    ("claude", {"source": "compact"}, True, None),
+    ("claude", {"team": "product-alpha", "seat": "orc"}, True, None),
+    ("claude", {"team": "product-beta"}, False, None),
+    ("claude", {"seat": "writer"}, False, None),
+    ("claude", {"start_id": None}, False, None),
+    ("claude", {"start_id": "start-old"}, False, None),
+    ("claude", {"source": "other"}, False, None),
+    ("claude", {"source": None}, False, None),
+    ("claude", {"session_id": None}, False, None),
+    ("claude", "malformed", False, None),
+    ("claude", "missing", False, None),
+    ("codex", {}, True, None),
+    ("codex", {"team": "product-alpha"}, True, None),
+    ("codex", {"team": "product-beta"}, False, None),
+    ("codex", {"seat": "orc"}, True, None),
+    ("codex", {"seat": "writer"}, False, None),
+    ("codex", {"start_id": None}, False, None),
+    ("codex", {"start_id": "start-old"}, False, None),
+    ("codex", {"thread_id": None}, False, None),
+    ("codex", {"thread_id": "   "}, False, None),
+    ("codex", "malformed", False, None),
+    ("codex", "missing", False, None),
+    ("claude", {"source": "clear", "team": "product-alpha", "seat": "orc"}, True, "clear"),
+    ("claude", {"source": "clear"}, False, "startup"),
+    ("claude", {}, False, "clear"),
+    ("claude", {"source": "clear", "team": "product-beta"}, False, "clear"),
+    ("claude", {"source": "clear", "seat": "writer"}, False, "clear"),
+    ("claude", {"source": "clear", "start_id": "start-old"}, False, "clear"),
+    ("claude", {"source": "clear", "transcript_path": "relative.jsonl"}, False, "clear"),
+    ("codex", {}, True, "clear"),
 ], ids=["claude-startup", "claude-resume", "claude-compact", "claude-matching-identities",
         "claude-foreign-team", "claude-foreign-seat", "claude-missing-start", "claude-old-start",
         "claude-wrong-source", "claude-missing-source", "claude-missing-id", "claude-malformed", "claude-missing",
         "codex-hook-shape", "codex-matching-team", "codex-foreign-team", "codex-matching-seat", "codex-foreign-seat",
-        "codex-missing-start", "codex-old-start", "codex-missing-id", "codex-blank-id", "codex-malformed", "codex-missing"])
-def test_recovery_session(tmp_path, harness, change, expected):
+        "codex-missing-start", "codex-old-start", "codex-missing-id", "codex-blank-id", "codex-malformed", "codex-missing",
+        "claude-clear-matching", "claude-clear-request-startup", "claude-startup-request-clear",
+        "claude-clear-foreign-team", "claude-clear-foreign-seat", "claude-clear-foreign-start",
+        "claude-clear-relative-transcript", "codex-clear-source-ignored"])
+def test_recovery_session(tmp_path, harness, change, expected, source):
     from dan.fakes.clock import FakeClock
     from dan.fakes.files import FakeFiles
     from dan.team.team_recovery_session import recovery_session
@@ -233,7 +244,8 @@ def test_recovery_session(tmp_path, harness, change, expected):
         files.write_text(path, '{"start_id":')
     files.read_text = Mock(wraps=files.read_text)
     files.read_bytes = Mock(wraps=files.read_bytes)
-    result = recovery_session(files, tmp_path, harness=harness, team="product-alpha", seat="orc", start_id="start-1")
+    result = recovery_session(files, tmp_path, harness=harness, team="product-alpha", seat="orc", start_id="start-1",
+                              source=source)
     assert result == (("conversation-1", transcript) if expected else None)
     for read in (files.read_text, files.read_bytes):
         assert all(str(call.args[0]) != transcript for call in read.call_args_list)
@@ -246,7 +258,18 @@ def test_recovery_session(tmp_path, harness, change, expected):
     ("compact", {}, False),
     ("compact", {"delivered_at": "2026-01-01T00:02:00Z"}, False),
     ("compact", {"delivery_id": "recovery-456"}, True),
-], ids=["duplicate", "conflicting", "new-start", "duplicate-compact", "immutable-compact", "second-token-same-time"])
+    ("clear", {}, False),
+    ("clear", {"observed_at": "2026-01-01T00:03:00+00:00"}, False),
+    ("clear", {"conversation_id": "conversation-second", "transcript_path": "/second.jsonl",
+               "observed_at": "2026-01-01T00:03:00+00:00"}, True),
+    ("clear-replay", {"observed_at": "2026-01-01T00:04:00+00:00"}, False),
+    ("clear", {"conversation_id": "conversation-first"}, False),
+    ("clear", {"transcript_path": "relative.jsonl"}, None),
+    ("clear", {"observed_at": "not-a-time"}, None),
+    ("clear", {"observed_at": "2026-01-01T00:03:00+01:00"}, None),
+], ids=["duplicate", "conflicting", "new-start", "duplicate-compact", "immutable-compact", "second-token-same-time",
+        "clear-duplicate", "clear-reobserved", "clear-new-conversation", "clear-superseded-replay",
+        "clear-original-conversation", "clear-relative-path", "clear-invalid-observation", "clear-non-utc-observation"])
 def test_launch_history_append(tmp_path, kind, change, added):
     from dan.fakes.clock import FakeClock
     from dan.fakes.files import FakeFiles
@@ -260,16 +283,80 @@ def test_launch_history_append(tmp_path, kind, change, added):
     if kind == "compact":
         record = {"team": "product-alpha", "seat": "orc", "start_id": "start-1",
                   "kind": "compact", "delivery_id": "recovery-123", "delivered_at": "2026-01-01T00:01:00Z"}
+    elif kind in ("clear", "clear-replay"):
+        history.append(record)
+        launch = record
+        record = {"team": "product-alpha", "seat": "orc", "start_id": "start-1", "kind": "clear",
+                  "conversation_id": "conversation-clear", "transcript_path": "/first.jsonl",
+                  "observed_at": "2026-01-01T00:02:00+00:00"}
+        if kind == "clear-replay":
+            history.append(record)
+            newest = record | {"conversation_id": "conversation-second", "transcript_path": "/second.jsonl",
+                               "observed_at": "2026-01-01T00:03:00+00:00"}
+            history.append(newest)
     history.append(record)
     path = tmp_path / ".recovery-launches.jsonl"
     prefix = files.read_bytes(path)
+    if added is None:
+        with pytest.raises(ValueError):
+            history.append(record | change)
+        assert files.read_bytes(path) == prefix
+        return
     history.append({**record, **change})
     result = files.read_bytes(path)
     assert result.startswith(prefix)
     if added:
-        assert [json.loads(line) for line in result.splitlines()] == [record, record | change]
+        assert [json.loads(line) for line in result[len(prefix):].splitlines()] == [record | change]
     else:
         assert result == prefix
+    if kind == "clear-replay":
+        assert history.current("product-alpha", "orc", "start-1") == launch
+        assert history.latest_binding("product-alpha", "orc", "start-1") == newest
+
+
+@pytest.mark.parametrize("case,team,seat,start_id,current,binding", [
+    ("no-clear", "product-alpha", "orc", "start-1", "launch", "launch"),
+    ("clear", "product-alpha", "orc", "start-1", "launch", "clear"),
+    ("original", "product-alpha", "orc", "start-1", "launch", "launch"),
+    ("foreign-team", "product-alpha", "orc", "start-1", "launch", "launch"),
+    ("foreign-seat", "product-alpha", "orc", "start-1", "launch", "launch"),
+    ("clear", "product-beta", "orc", "start-1", "beta", "beta"),
+    ("clear", "product-alpha", "writer", "start-1", "writer", "writer"),
+    ("old-start", "product-alpha", "orc", "start-1", None, None),
+    ("old-start", "product-alpha", "orc", "start-2", "newer", "newer"),
+], ids=["no-clear", "clear", "clear-original-conversation", "foreign-team-clear", "foreign-seat-clear",
+        "foreign-team-query", "foreign-seat-query", "old-start", "new-start"])
+def test_launch_history_latest_binding(tmp_path, case, team, seat, start_id, current, binding):
+    from dan.fakes.clock import FakeClock
+    from dan.fakes.files import FakeFiles
+    from dan.team.team_launch_history import LaunchHistory
+
+    files = FakeFiles(clock=FakeClock())
+    files.ensure_folder(tmp_path)
+    history = LaunchHistory(files, tmp_path)
+    launch = {"team": "product-alpha", "seat": "orc", "start_id": "start-1", "kind": "resume",
+              "conversation_id": "conversation-first", "started_at": "2026-01-01T00:00:00Z"}
+    beta = launch | {"team": "product-beta", "conversation_id": "beta-conversation"}
+    writer = launch | {"seat": "writer", "conversation_id": "writer-conversation"}
+    newer = launch | {"start_id": "start-2", "conversation_id": "newer-conversation",
+                      "started_at": "2026-01-01T00:04:00Z"}
+    clear = {"team": "product-alpha", "seat": "orc", "start_id": "start-1", "kind": "clear",
+             "conversation_id": "conversation-clear", "transcript_path": "/clear.jsonl",
+             "observed_at": "2026-01-01T00:02:00Z"}
+    for row in (launch, beta, writer):
+        history.append(row)
+    if case == "old-start":
+        history.append(newer)
+    if case != "no-clear":
+        clear |= {"original": {"conversation_id": "conversation-first"},
+                  "foreign-team": {"team": "product-beta"}, "foreign-seat": {"seat": "writer"}}.get(case, {})
+        before = files.read_bytes(tmp_path / ".recovery-launches.jsonl")
+        history.append(clear)
+        if case in ("original", "old-start"):
+            assert files.read_bytes(tmp_path / ".recovery-launches.jsonl") == before
+    rows = {"launch": launch, "beta": beta, "writer": writer, "newer": newer, "clear": clear, None: None}
+    assert history.current(team, seat, start_id) == rows[current]
+    assert history.latest_binding(team, seat, start_id) == rows[binding]
 
 
 @pytest.mark.parametrize("with_compact", [False, True], ids=["launches-only", "with-compact"])

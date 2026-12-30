@@ -1,9 +1,10 @@
 """Runtime's recovery turns: a seat's mail waits until the turn after a start or a compaction is proven complete."""
+from dan.model.mail import RUNTIME
 from dan.model.scheduler import START_GRACE_S
 from dan.policy.at_input import AT_INPUT
 
 from .last_mids import last_mids
-from .recovery_evidence import record_turn_start, recovery_evidence
+from .recovery_evidence import _readable, _sent_transcript, delivered_turn, record_turn_start, recovery_evidence
 from .recovery_no_turn import _recovery_kinds, clear_recovery_no_turn, recovery_no_turn
 from .refresh_in_progress import tracked_recovery
 
@@ -49,6 +50,49 @@ def compaction_recovery(rt, key: str, rec: dict, status: str, now: float) -> Non
         why = {"aborted": "was aborted", "api_error": "ended on an API error"}.get(outcome, "is not proven complete")
         recovery_no_turn(rt, key, rec, "compaction",
                          f"the turn of recovery line #{mid} after compaction {why}; its mail waits", now)
+
+
+def interrupted_delivery(rt, key: str, rec: dict) -> str | None:
+    """The kind of delivery still waiting for its turn that its own transcript does not prove complete."""
+    if rec.get("recovery_pending"):
+        return None if _completed(recovery_evidence(rt, key, rec)) else "startup"
+    if (line := _unproven_line(rt, rec)) and (not line[1] or line[1]["start_id"] == rec["start_id"]):
+        return None if line[1] and _completed(recovery_evidence(rt, key, rec, line[1])) else "compaction"
+    return _interrupted_mail(rt, key, rec)
+
+
+def _interrupted_mail(rt, key: str, rec: dict) -> str | None:
+    proven = retire_delivery(rt, key, rec)
+    waiting = any(sent["start_id"] == rec["start_id"] for sent in rec.get("pending_delivery", ()))
+    unseen = rec.get("awaiting_turn") and any(
+        mid not in proven and (m := rt.store.get(mid)) and m["kind"] != RUNTIME for mid in last_mids(rec))
+    return "ordinary" if waiting or unseen else None
+
+
+def retire_delivery(rt, key: str, rec: dict) -> set[int]:
+    """Forget this start's pending mail proven complete by its own turn or a resend's; the mids proven."""
+    if not (rec.get("pending_delivery") and _readable(rt, rec)):
+        return set()
+    waiting, proven = [], set()
+    for sent in (entry for entry in rec["pending_delivery"] if entry["start_id"] == rec["start_id"]):
+        if _sent_completed(rt, key, rec, sent["delivery_id"]):
+            proven.update(sent["mids"])
+        else:
+            waiting.append(sent)
+    rec["pending_delivery"] = [sent for sent in waiting if not set(sent["mids"]) <= proven]
+    return proven
+
+
+def _sent_completed(rt, key: str, rec: dict, delivery_id: str) -> bool:
+    try:
+        bound = _sent_transcript(rt, key, rec, delivery_id)
+        return bool(bound) and _completed(delivered_turn(rt, bound[2], delivery_id))
+    except (OSError, ValueError):
+        return False
+
+
+def _completed(evidence: tuple | None) -> bool:
+    return bool(evidence) and evidence[0] == "completed"
 
 
 def _unproven_line(rt, rec: dict) -> tuple[int, dict | None, str | None] | None:

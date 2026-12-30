@@ -9,11 +9,11 @@ from dan.model.team import Session
 from dan.policy.at_input import AT_INPUT
 from dan.team.team_launch_history import LaunchHistory
 from dan.team.team_recovery_prompt import recovery_prompt
-from dan.team.team_recovery_records import queue_compaction
 from dan.team.team_thread_record import thread_record
 
 from .record_delivery import record_delivery
 from .recorded_address import recorded_address
+from .recovery_clear import record_sent, submit_binding
 from .recovery_no_turn import recovery_no_turn
 from .refresh_in_progress import refresh_in_progress, tracked_recovery
 from .runtime_redeliver import _fence_recovery
@@ -123,7 +123,7 @@ def _hold(self, s: Session, msgs, why: str):
 
 
 def _delivered(self, s: Session, rec: dict, msgs, started: bool, slash: bool, submitted_at: float,
-               delivery_id: str | None):
+               delivery_id: str | None, binding: dict | None):
     command = msgs[0]["body"] if msgs[0]["kind"] == RUNTIME else ""
     compacting = command.startswith("/compact")
     rec.update({"delivered_at": self.clock.now(), "awaiting_turn": started or compacting,
@@ -134,10 +134,7 @@ def _delivered(self, s: Session, rec: dict, msgs, started: bool, slash: bool, su
         rec["refreshed_at"] = rec["delivered_at"]
     if command == "/clear":
         rec["cleared_at"] = rec["delivered_at"]
-    if started and delivery_id:
-        queue_compaction(rec, team=Path(self.team.manifest).stem, seat=s.key,
-                         seat_home=self.team.ports.seats.launch_target(self.team.team_json(), s.key).session_dir,
-                         mid=rec["refresh_mids"][-1], delivery_id=delivery_id, delivered_at=submitted_at)
+    record_sent(self, s.key, rec, msgs, delivery_id if started else None, binding, submitted_at)
 
 
 def _mid_refresh_turn(self, rec: dict) -> bool:
@@ -147,9 +144,12 @@ def _mid_refresh_turn(self, rec: dict) -> bool:
     return bool(path) and transcript_state(self.files, path)[0] == "in-turn"
 
 
-def _tagged(self, rec: dict, mids: list[int], text: str) -> tuple[str, str | None]:
-    """The prompt to send and, when it is the tracked recovery line, the fresh delivery id it carries."""
-    if not (tracked_recovery(self, rec) and rec["refresh_mids"][-1] in mids):
+def _tagged(self, rec: dict, msgs, text: str, binding: dict | None) -> tuple[str, str | None]:
+    """The prompt to send and, for the tracked recovery line or mail into a bound conversation, the fresh delivery id
+    it carries."""
+    tracked = tracked_recovery(self, rec) and rec["refresh_mids"][-1] in [m["id"] for m in msgs]
+    bound_mail = binding and all(m["kind"] != RUNTIME for m in msgs)
+    if not (tracked or bound_mail):
         return text, None
     delivery_id = str(uuid4())
     return recovery_prompt(text, delivery_id), delivery_id
@@ -157,7 +157,10 @@ def _tagged(self, rec: dict, mids: list[int], text: str) -> tuple[str, str | Non
 
 def _send(self, s: Session, rec: dict, msgs, st):
     mids = [m["id"] for m in msgs]
-    text, delivery_id = _tagged(self, rec, mids, self.message_text(s, msgs))
+    ready, binding = submit_binding(self, s.key, rec)
+    if not ready:
+        return
+    text, delivery_id = _tagged(self, rec, msgs, self.message_text(s, msgs), binding)
     try:
         sent = _transmit(self, s, rec, msgs, text)
     except Refused as e:
@@ -174,7 +177,7 @@ def _send(self, s: Session, rec: dict, msgs, st):
     if not started and not slash:
         self.redeliver(s, mids, st)
         return
-    _delivered(self, s, rec, msgs, started, slash, submitted_at, delivery_id)
+    _delivered(self, s, rec, msgs, started, slash, submitted_at, delivery_id, binding)
     self.log(f"deliver {', '.join('#%d %s' % (m['id'], m['kind']) for m in msgs)} to {s.display}")
 
 
