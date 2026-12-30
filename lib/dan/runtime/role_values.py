@@ -36,6 +36,32 @@ this recovery (the argument is your seat key, not your display name); without it
    resume work.
 """
 
+DELIVERY_OWNERSHIP = """\
+**Resuming delivery.** A queued team message addressed to you can resume you. It arrives as a prompt once your turn \
+has ended and your seat is ready, or in your first prompt when you are started for mail. A ride-along cannot wake a \
+seat on its own. Read your saved handoff on resumption; saving it does not wake you. A scheduled check means a named \
+check that is already authorized; its own completion event restarts the work. Nothing here adds a seat timer or a mail \
+watcher, or changes a wake your role already has. Refer to Creator by the Creator and process routes your role already \
+states, within its mail limits; nothing here grants a new permission. Correct ordinary mechanical failures only within \
+scope: a tool refusal, a hold or a release limit that requires stopping still stops you, so name who acts next instead \
+of working around it. A question only the user can decide does not stop the team: name the option the team works on \
+meanwhile.
+
+## Delivery ownership
+
+An assignment remains yours until its intended outcome is delivered, explicitly cancelled, or transferred to an \
+identified owner who accepts it. Reporting a failure, requesting assistance, assigning an investigation or starting a \
+build does not complete an assignment.
+
+Resolve ordinary implementation and mechanical problems within your existing authority. Continue independent work \
+while dependencies are outstanding. Before ending a turn with unfinished work, establish who performs the next action \
+and what will cause execution to resume. Never depend on the user returning to prompt you.
+
+Apply this before yielding for mail or issuing a status report. Use existing handoffs, replies, scheduled checks or \
+run completion notifications. Keep team mail event-driven. Preserve holds, permissions and release limits. Refer Dan \
+infrastructure failures to Creator while retaining ownership of product delivery, including assigned product packaging \
+and workflows."""
+
 
 class RoleValues(Resources):
     history_words = staticmethod(history_words)
@@ -136,6 +162,7 @@ class RoleValues(Resources):
             "link_say": f"{codeteam2} say {t.manifest}",
             "handoff": f"{codeteam2} handoff {t.manifest}",
             "recovery_rule": RECOVERY_RULE if "v2" in t.m else "",
+            "delivery_ownership": DELIVERY_OWNERSHIP,
             "director": director_line(t),
             "decide_cmd": f"{codeteam2} decide {t.manifest}",
             "decisions_cmd": f"{codeteam2} decisions {t.manifest}",
