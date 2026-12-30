@@ -43,7 +43,7 @@ def cmd_zit(ports: LandingPorts, team, a):
                 break
             with jj_failures(ports, f"zit {a.zone}"):
                 newest = _zone_tip(ports, team, a.zone)
-            if covered_tip(close, covered, newest):
+            if (newest != tip or passed) and covered_tip(close, covered, newest):
                 return
             if newest == tip:
                 break
