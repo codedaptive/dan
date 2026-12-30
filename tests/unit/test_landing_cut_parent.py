@@ -87,7 +87,7 @@ def test_cut_parent(landing_case, monkeypatch, capsys, case, changes, goal, done
         assert refusal.value.rule == "record-exists"
         assert "record-exists" in message
         assert "parent feature" in message
-        assert set(changes) <= set(message.partition("differs in")[2].replace(",", " ").split())
+        assert set(changes) == set(message.partition("differs in")[2].replace(",", " ").split())
         assert not ports.files.exists(path)
     else:
         cut_parent(ports, team, "feature", goal, done)
