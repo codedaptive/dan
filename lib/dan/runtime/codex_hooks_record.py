@@ -4,7 +4,7 @@ from pathlib import Path
 from dan.manifest.reader import loads
 from dan.manifest.toml_text import toml_text
 from dan.ports.files import Files
-from dan.team.install import DEFAULT_PATH
+from dan.paths.default_path import DEFAULT_PATH
 
 
 def codex_hooks_record(files: Files, hooks_file: bytes, path: str | Path | None = None) -> str:
