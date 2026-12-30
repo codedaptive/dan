@@ -490,6 +490,10 @@ A child cut names existing sibling producers. Duplicate cuts report `record-exis
 - In the team's Codex configuration, the optional marketplace table must name only `dan-<team>` and contain exactly `source_type = "local"` and `source = "<team_root>/team/codex"`, with a normalized absolute team root. If present, `[features.multi_agent_v2]` contains only `enabled = true`, and `[agents]` contains only a positive integer `max_depth`. Foreign marketplaces, malformed tables and additional keys in these settings are refused; the other launch-check rules in SPEC v5.5 §33 still apply.
 - `check_codex_launch` accepts the optional keyword-only `approved_repo_root`. In addition to trusted project paths under the team root, it admits that exact normalized absolute repository path, including when it is outside the team root, only with the project table `trust_level = "trusted"` and no other key. The exception does not extend to external siblings or descendants; omitting the argument preserves the team-root check.
 
+### Codex launch: verified repository root
+
+Before writing a Codex profile, the scheduler expands the manifest repository path and asks the Git port for its worktree list. It passes that repository path as `approved_repo_root` only when the seat's cwd is not the repository path and exactly equals a non-prunable worktree path after the list's first entry. A main worktree, a descendant of a linked worktree, an unmatched path or a `GitError` yields `None`, so the launch check receives no external-root exception. `v2/tests/test_scheduler_codex_exact_root.py` covers linked, main, descendant and Git-refusal cases.
+
 ### Shared package paths
 
 - `dan.paths.code_package_folder(files, path, repo_root)` resolves the path and repository root and returns the nearest enclosing folder below the root with a `Cargo.toml`, `Package.swift` or `pyproject.toml` file. A path naming one of those markers below the root returns its parent; the root itself and paths outside it return `None`. An unreadable marker is skipped.
