@@ -7,3 +7,4 @@ class QuestionRecord:
     date: str
     who: str
     text: str
+    origin: str | None = None
