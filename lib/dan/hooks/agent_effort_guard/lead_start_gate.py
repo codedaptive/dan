@@ -38,11 +38,23 @@ def _line(row: DirtyFolder, blocks: bool) -> str:
     return f"{row.folder}: {row.why}; {status}{instruction}"
 
 
-def _report_published(ctx: Session, row: DirtyFolder) -> None:
+def _notice(row: DirtyFolder) -> tuple[str, str] | None:
+    if row.state == "failed":
+        return "orc", f"{row.folder}: {_failure(row)}."
+    if not row.zone:
+        return None
+    if _published(row):
+        return row.zone, f"{row.folder} is published but still on disk; clean it now with {row.command}."
+    if row.state == "retired-before-join":
+        return row.zone, f"{row.folder} was retired before join but is still on disk; clean it now with {row.command}."
+    return None
+
+
+def _report(ctx: Session, folder: str, target: str, text: str) -> None:
     try:
-        send_note(ctx, row.zone, f"{row.folder} is published but still on disk; clean it now with {row.command}.")
+        send_note(ctx, target, text)
     except Exception as error:
-        print(f"Could not report {row.folder}: {one_line(error)}.", file=ctx.stderr)
+        print(f"Could not report {folder}: {one_line(error)}.", file=ctx.stderr)
 
 
 def _record_folder(wo: Path, rows: tuple[DirtyFolder, ...], record: str) -> Path | None:
@@ -107,6 +119,7 @@ def lead_start_gate(ctx: Session, tool_input: dict, dirty_folders: Callable | No
         logged = ()
     for fault in logged:
         _send_note(ctx, scan.rows, fault)
-    for row in {row.folder: row for row in scan.rows if _published(row)}.values():
-        _report_published(ctx, row)
+    notices = {(row.folder, row.state): notice for row in scan.rows if (notice := _notice(row))}
+    for (folder, _), (target, text) in notices.items():
+        _report(ctx, folder, target, text)
     return _answer(ctx, scan.rows)
