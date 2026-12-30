@@ -169,22 +169,6 @@ def seed_action(policy, case, store, *verbs):
                  requires_feature="feature" in verbs)
 
 
-def _evidence_lists(value, path="record", context=""):
-    match value:
-        case {"event": {"step": dict() as step}}:
-            context = f" (event.step keys={list(step)!r})"
-        case {"result_id": result_id}:
-            context = f" (result_id={result_id!r})"
-    if isinstance(value, dict):
-        for key, child in value.items():
-            if key == "evidence" and isinstance(child, list):
-                yield f"{path}.{key}={child!r}{context}"
-            yield from _evidence_lists(child, f"{path}.{key}", context)
-    elif isinstance(value, list):
-        for index, child in enumerate(value):
-            yield from _evidence_lists(child, f"{path}[{index}]", context)
-
-
 def seed_order_state(policy, case, store):
     state = case["state"]
     if not isinstance(policy, FakePolicy):
@@ -215,9 +199,8 @@ def seed_order_state(policy, case, store):
             policy.record_result("state-child", PolicyResult(step["result_id"], step["name"], step["outcome"],
                                  step["revision"], step["scope"], step["at"], step["actor"], tuple(step["evidence"])),
                                  store=store)
-        close_evidence = ("zone", "push")
         policy.close("state-child", store=store, at="2026-12-26T09:04:00Z", actor="dan",
-                     evidence=close_evidence, removed=True)
+                     evidence=("zone", "push"), removed=True)
     if isinstance(policy, FakePolicy):
         return case["expected"][-1]["record"]
     if state == "absent":
@@ -226,9 +209,6 @@ def seed_order_state(policy, case, store):
     assert result.returncode == 0, (result.stdout, result.stderr)
     record = json.loads(result.stdout)["record"]
     print(f"{case['name']}: raw state={record.get('state', '<missing>')!r}")
-    if state == "closed":
-        print(f"{case['name']}: close evidence={close_evidence!r}; show evidence lists:",
-              "; ".join(_evidence_lists(record)) or "<missing>")
     return record
 
 
