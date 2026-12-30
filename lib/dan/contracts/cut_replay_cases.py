@@ -8,7 +8,6 @@ _groupless = {"operation": "cut", "id": "groupless-parent", "group": None, "goal
               "done_when": "parent done", "at": _at, "actor": "dan"}
 _groupless_record = {"id": "groupless-parent", "group": None, "parent": None, "goal": "ship parent",
                      "done_when": "parent done", "attempt_of": None, "dependencies": []}
-_pinned_groupless = {"revision": "a1876da31", "record": {"group": "", "parent": None}}
 
 CUT_REPLAY_CASES = [
     {"name": "replay-top", "cut_replay": True, "policy": {}, "results": [],
@@ -25,11 +24,17 @@ CUT_REPLAY_CASES = [
     {"name": "replay-absent", "cut_replay": True, "policy": {}, "results": [],
      "request": [_top, {"operation": "order", "id": "absent"}],
      "expected": [{"record": {"id": "replay-top", "state": "cut"}}, {"record": None}]},
-    {"name": "groupless-parent", "cut_replay": True, "policy": {}, "results": [], "pinned": _pinned_groupless,
-     "request": [_groupless, {"operation": "order", "id": "groupless-parent"}],
-     "expected": [{"record": {"id": "groupless-parent", "state": "cut"}}, {"record": _groupless_record}]},
+    {"name": "groupless-parent", "cut_replay": True, "policy": {}, "results": [],
+     "request": [_groupless, {"operation": "order", "id": "groupless-parent"},
+                 {**_child, "id": "groupless-parent-child", "parent": "groupless-parent", "depends_on": []},
+                 {"operation": "order", "id": "groupless-parent-child"}],
+     "expected": [{"record": {"id": "groupless-parent", "state": "cut"}}, {"record": _groupless_record},
+                  {"record": {"id": "groupless-parent-child", "state": "cut"}},
+                  {"record": {"id": "groupless-parent-child", "group": "lib", "parent": "groupless-parent",
+                              "goal": "ship child", "done_when": "child done", "attempt_of": None,
+                              "dependencies": []}}]},
     {"name": "groupless-parent-repeat", "cut_replay": True, "policy": {}, "results": [], "repeat": True,
-     "pinned": _pinned_groupless,
+     "pinned": {"revision": "a1876da31", "record": {"group": "", "parent": None}, "exit": 3, "rule": "record-exists"},
      "request": [_groupless, {"operation": "order", "id": "groupless-parent"}],
      "expected": [{"record": {"id": "groupless-parent", "state": "cut"}}, {"record": _groupless_record}]},
     {"name": "groupless-child-refused", "cut_replay": True, "policy": {}, "results": [],
