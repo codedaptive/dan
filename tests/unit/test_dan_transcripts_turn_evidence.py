@@ -159,9 +159,9 @@ def test_turn_evidence_delivery(transcript, selectors, status, started_at):
             CLAUDE_START
             + CLAUDE_ERROR.replace(b'"role":"assistant"', b'"role":"assistant","model":"<synthetic>"')
             + b'{"timestamp":"2026-01-01T10:00:02Z","type":"user","message":{"role":"user","content":"<command-name>/clear</command-name>"}}\n'
-            + b'{"timestamp":"2026-01-01T10:00:02Z","type":"assistant","message":{"role":"assistant","model":"claude-sonnet-4-5","content":"recovered"}}\n'
+            + b'{"timestamp":"2026-01-01T10:00:02Z","type":"assistant","message":{"role":"assistant","model":"claude-sonnet-4-5","content":"<command-name>/clear</command-name> recovered"}}\n'
             + CLAUDE_LATER_END,
-            False, id="api-error-scope-model-retry-before-completion",
+            False, id="api-error-scope-command-like-model-retry-before-completion",
         ),
         pytest.param(
             CLAUDE_START

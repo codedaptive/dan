@@ -90,28 +90,21 @@ def _advance(turn: _Turn, record: dict, event: dict, claude: str | None) -> bool
 
 
 def _read_api_error(turn: _Turn, record: dict) -> None:
-    match record.get("type"):
-        case "user":
-            turn.after_command = _command_envelope(record)
-        case "system" if record.get("subtype") == "local_command":
+    match record:
+        case {"type": "user"}:
+            turn.after_command = _command_envelope(record_text(record))
+        case {"type": "system", "subtype": "local_command"}:
             turn.after_command = True
-        case "assistant" if record.get("isApiErrorMessage") is True:
+        case {"type": "assistant", "isApiErrorMessage": True}:
             turn.api_error, turn.status = True, "completed"
-        case "assistant" if not _command_output(record, turn.after_command):
+        case {"type": "assistant", "message": {"model": "<synthetic>"}} if turn.after_command:
+            return
+        case {"type": "assistant"}:
             turn.api_error = turn.after_command = False
 
 
-def _command_output(record: dict, after_command: bool) -> bool:
-    if _command_envelope(record):
-        return True
-    match record.get("message"):
-        case {"model": "<synthetic>"}:
-            return after_command
-    return False
-
-
-def _command_envelope(record: dict) -> bool:
-    return record_text(record).lstrip().startswith(LOCAL_COMMAND)
+def _command_envelope(text: str) -> bool:
+    return text.lstrip().startswith(LOCAL_COMMAND)
 
 
 def _read_opening(turn: _Turn, record: dict) -> None:
@@ -146,7 +139,7 @@ def _prompt_text(record: TranscriptRecord) -> str:
 
 def _synthetic(text: str) -> bool:
     text = text.lstrip()
-    return (text.startswith(LOCAL_COMMAND)
+    return (_command_envelope(text)
             or text.rstrip() == SYSTEM_NOTICE
             or text.removeprefix(SYSTEM_NOTICE).lstrip().startswith("<task-notification>"))
 
