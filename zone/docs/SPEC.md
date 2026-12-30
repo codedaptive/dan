@@ -2052,15 +2052,17 @@ For an allowed call it drops `model` and `effort` from subagent starts through
 `updatedInput` and logs each drop. The loop's restart mark `restart_pending` never refuses a call
 here: the seat goes on starting leads while it is marked (SPEC v5.5 §9 step 9). The one
 exception to the drop is a `subagent_type` of exactly
-`bakeoff-worker` (`BAKEOFF_AGENT` in `share/claude-hooks/effort_guard_bakeoff.py`): its `model` passes through
+`bakeoff-worker` (`BAKEOFF_AGENT` in `dan.hooks.agent_effort_guard.bakeoff_agent`): its `model` passes through
 unchecked, and its `effort` is kept when it is exactly `medium`, `high` or `xhigh` (case-sensitive; `BAKEOFF_EFFORTS`
-and `bakeoff_effort` in the same file). Any other effort is dropped through `updatedInput`, so the agent file's effort
+and `bakeoff_effort` in `dan.hooks.agent_effort_guard.bakeoff`). Any other effort is dropped through `updatedInput`, so the agent file's effort
 applies; a bakeoff-worker start that passes the routing and lead-start checks is not refused for its effort, and with nothing dropped its input passes
 unchanged (no hook output). Every bakeoff-worker start that is not refused writes one JSON row
 `{t, session, agent, description, model, action: "kept", effort, effort_action}`, where `model` is the value given or
 `"no model given"`, `effort` is the value given (kept or dropped) or `"no effort given"` (absent or `""`), and
 `effort_action` is `"kept"`, `"dropped"` or `"none"`. A prefixed or look-alike name (such as `x:bakeoff-worker`) gets
 the normal drop of both.
+
+After the lead-start and routing checks, if importing the bake-off module raises an exception for an exact `bakeoff-worker` start, the guard refuses with exit 2 and an import diagnostic rather than starting it as an ordinary agent. It attempts one shared `tool hooks` fault line with reason `bakeoff-import`; repeated faults follow the existing notification policy. Ordinary starts do not import the bake-off module and keep their existing handling. The missing-module dispatch case is covered by `tests/runtime/integration/test_zone_guard_codex_hooks.py`.
 
 The log is `<CODETEAM_HOME>/scratchpad/usage/agent-effort-guard.log`; with `CODETEAM_HOME` unset it is
 `scratchpad/usage/agent-effort-guard.log` under the hook's own repo (`Path(__file__).resolve().parents[2]`). Missing
