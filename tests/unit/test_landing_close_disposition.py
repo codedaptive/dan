@@ -41,7 +41,8 @@ def test_finish_zone_order(case, monkeypatch):
     ports.files.write_text(tree / "notes", "notes")
     if case == "absent-without-attempt":
         ports.files.remove_tree(tree)
-    rec = {"wo": "order-a", "zone": "app", "tree": str(tree), "workspace": "order-a", "joined": "joined"}
+    rec = {"wo": "order-a", "zone": "app", "tree": str(tree), "workspace": "order-a", "joined": "joined",
+           "join_receipt": {"revision": "joined-rev", "set": "set-a"}}
     team.save_wo(rec)
     test = PolicyResult("test-id", "zone-test", "pass", "rev-a", "app", "2026-12-29T12:00:00Z",
                         "land", ("receipt-a",))
@@ -52,7 +53,27 @@ def test_finish_zone_order(case, monkeypatch):
     if case == "no-receipt":
         test = replace(test, evidence=())
     results = [] if case == "missing-test" else [test]
-    events, closes, pending = [], [], []
+    events, closes, pending, history = [], [], [], []
+
+    def lifecycle_facts(order, *, store):
+        assert order == "order-a" and store == ports.promotion_store
+        events.append("history")
+        return tuple(history)
+
+    def report_join(order, *, store, revision, set=None):
+        assert (order, store, revision, set) == ("order-a", ports.promotion_store, "joined-rev", "set-a")
+        events.append("join")
+        history.append(SimpleNamespace(kind="join", revision=revision, set=set))
+
+    def report_zone_test(order, *, store, revision):
+        assert (order, store, revision) == ("order-a", ports.promotion_store, "rev-a")
+        events.append("zone-test-pass")
+        history.append(SimpleNamespace(kind="zone-test-pass", revision=revision, outcome="passed"))
+
+    def report_push_verified(order, *, store, pushed, remote):
+        assert (order, store, pushed, remote) == ("order-a", ports.promotion_store, "rev-a", "rev-a")
+        events.append("push-verified")
+        history.append(SimpleNamespace(kind="push-verified", pushed=pushed, remote=remote))
 
     def record(order, result, *, store):
         assert order == "order-a" and store == ports.promotion_store
@@ -98,22 +119,29 @@ def test_finish_zone_order(case, monkeypatch):
 
     ports.promotion = SimpleNamespace(record_result=record, stored_results=read)
     ports.feature_policy = SimpleNamespace(close=close, cleanup_pending=cleanup_pending,
-                                           cleanup_resolved=cleanup_resolved)
+                                           cleanup_resolved=cleanup_resolved, lifecycle_facts=lifecycle_facts,
+                                           report_join=report_join, report_zone_test=report_zone_test,
+                                           report_push_verified=report_push_verified)
     args = dict(zone="app", revision="rev-a", zone_test_id="test-id", ref="refs/heads/app",
                 sha="wrong" if case == "bad-remote" else "rev-a", state="open", remove=remove,
                 deliberately_keep=("work", "notes") if case == "kept" else ())
+    if case in ("absent-without-attempt", "no-receipt"):
+        with pytest.raises(SystemExit) as refusal:
+            finish_zone_order(ports, team, rec, **args)
+        assert refusal.value.code == 3
+        assert refusal.value.rule == "proof-unavailable"
+        assert not closes and "remove" not in events
+        assert not history
+        assert ports.files.exists(tree / "work") == (case == "no-receipt")
+        return
+
     try:
         finish_zone_order(ports, team, rec, **args)
     except PolicyFault:
         if case not in ("close-refused", "reappeared"):
             raise
 
-    if case == "absent-without-attempt":
-        assert not ports.files.exists(tree)
-        assert not closes and "remove" not in events
-        return
-
-    if case in ("bad-remote", "missing-test", "failed-test", "stale-test", "no-receipt"):
+    if case in ("bad-remote", "missing-test", "failed-test", "stale-test"):
         assert ports.files.exists(tree / "work")
         assert not closes and "remove" not in events
         return
@@ -123,6 +151,9 @@ def test_finish_zone_order(case, monkeypatch):
     assert (pushes[0].outcome, pushes[0].revision, pushes[0].scope) == ("pass", "rev-a", "app")
     assert closes[0][0] == ("test-id", pushes[0].id)
     assert events.index("record") < max(i for i, event in enumerate(events) if event == "read") < events.index("close")
+    assert [event for event in events if event in ("history", "join", "zone-test-pass", "push-verified")] == [
+        "history", "join", "zone-test-pass", "push-verified"]
+    assert events.index("push-verified") < events.index("close")
     if case == "kept":
         assert ports.files.exists(tree / "work") and ports.files.exists(tree / "notes")
         assert "remove" not in events
@@ -153,6 +184,8 @@ def test_finish_zone_order(case, monkeypatch):
             if case != "reappeared":
                 raise
         assert events.count("remove") == 1
+        assert [event for event in events if event in ("join", "zone-test-pass", "push-verified")] == [
+            "join", "zone-test-pass", "push-verified"]
         if case == "reappeared":
             assert ports.files.read_text(tree / "new-work") == "new contents"
             assert len(closes) == 1

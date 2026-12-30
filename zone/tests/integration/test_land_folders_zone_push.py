@@ -80,9 +80,18 @@ def test_land_zone(case, capsys, monkeypatch):
             raise PolicyFault("close-refused")
         return {}
 
+    lifecycle = {}
+
+    def report(order, kind, **fields):
+        lifecycle.setdefault(order, []).append(SimpleNamespace(kind=kind, **fields))
+
     ports.promotion = SimpleNamespace(record_result=record_result, stored_results=stored_results)
     ports.feature_policy = SimpleNamespace(
-        close=close, order_state=lambda order, *, store: "closed" if case == "closed-order" and order == "one" else "open")
+        close=close, order_state=lambda order, *, store: "closed" if case == "closed-order" and order == "one" else "open",
+        lifecycle_facts=lambda order, *, store: tuple(lifecycle.get(order, ())),
+        report_join=lambda order, *, store, revision, set: report(order, "join", revision=revision, set=set),
+        report_zone_test=lambda order, *, store, revision: report(order, "zone-test-pass", revision=revision, outcome="passed"),
+        report_push_verified=lambda order, *, store, pushed, remote: report(order, "push-verified", pushed=pushed, remote=remote))
     ports.error = Mock()
     ports.here = Path("/tool/bin")
     ports.files.ensure_folder("/tool/zone")
@@ -132,6 +141,7 @@ def test_land_zone(case, capsys, monkeypatch):
         rec = {"wo": wo, "zone": zone, "workspace": wo, "tree": str(tree)}
         if joined:
             rec["joined"] = "joined"
+            rec["join_receipt"] = {"revision": commit, "set": None}
             tip = (git.commit_tree(repo, git.write_tree(repo), (), "unique") if wo == "unique"
                    else request_tip if case in ("replayed", "unmatched") and wo == "one" else base)
             git.update_ref(repo, f"refs/heads/req/{zone}/{wo}", tip)
@@ -193,6 +203,15 @@ def test_land_zone(case, capsys, monkeypatch):
         git.push_ref = Mock(side_effect=GitError(case))
     refused_evidence = case in ("missing-receipt", "stale-receipt", "close-refused")
     landed = case in ("landed", "uncontained", "unmatched", "replayed", "findings-held", "remove-fails", "unset", "closed-order") or case.startswith("agent-")
+    if case in ("missing-receipt", "stale-receipt"):
+        with pytest.raises(SystemExit) as refusal:
+            land_zone(ports, team, "app", commit)
+        assert refusal.value.code == 3
+        assert refusal.value.rule == "proof-unavailable"
+        assert not any(event[0] in ("push", "remove", "close", "record") for event in events)
+        assert lifecycle == {}
+        ports.history.remove_folder.assert_not_called()
+        return
     outcome = land_zone(ports, team, "app", commit)
     if not refused_evidence:
         assert outcome == (0 if landed else 7)

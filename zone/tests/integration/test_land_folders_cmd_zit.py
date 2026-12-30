@@ -11,6 +11,7 @@ from dan.adapters.git import GitAdapter
 from dan.landing.folders import validation, zit
 from dan.fakes.team import RequestTeam
 from dan.model.errors import JjError
+from dan.model.policy_fault import PolicyFault
 from dan.model.process import Result
 from dan.paths.fault_log import fault_log_path
 from dan.landing.cases.bind_zone_tool import bind_zone_tool
@@ -325,6 +326,9 @@ def test_set_refresh_and_restore_hold_one_lock(monkeypatch, result, jin, capsys,
 @pytest.mark.parametrize("case,exit_code,landed", [
     ("pass", None, True), ("fail", 3, False), ("refused", 5, True),
     ("moved", None, True), ("jin-moved", None, True), ("carried", None, True), ("set", None, False),
+    pytest.param("saved-close-retry", None, True, id="saved-close-retry"),
+    pytest.param("lifecycle-interrupted", None, True, id="lifecycle-interrupted"),
+    pytest.param("removal-interrupted", 3, True, id="removal-interrupted"),
 ])
 def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, capsys, tmp_path):
     ports = folder_case(now=lambda: "now", zone_set=lambda *_: (
@@ -376,6 +380,99 @@ def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, ca
         return 0, Result(0)
 
     ports.proc.programs["git"] = git_command
+    if case in ("saved-close-retry", "lifecycle-interrupted", "removal-interrupted"):
+        team.m["land"]["jin"] = 2
+        team.m["env"] = {"TMPDIR": str(tmp_path)}
+        prove = Mock(return_value={"exit": 0, "tests": [{"result_id": "zit-receipt", "answered": True}]})
+        ports.jin = SimpleNamespace(prove=prove)
+        ports.promotion_store = team.root / "ccwko/store"
+        ports.actor = "land"
+        stored = []
+        record = Mock(side_effect=lambda order, result, **kwargs: stored.append(result))
+        ports.promotion = SimpleNamespace(
+            record_result=record,
+            stored_results=lambda order, **kwargs: SimpleNamespace(state="results" if stored else "empty",
+                                                                   results=tuple(stored)),
+        )
+        close = Mock(side_effect=PolicyFault("close interrupted") if case == "saved-close-retry" else None)
+        lifecycle = []
+        report_join = Mock(side_effect=lambda order, *, store, revision, set: lifecycle.append(
+            SimpleNamespace(kind="join", revision=revision, set=set)))
+        report_test = Mock(side_effect=lambda order, *, store, revision: lifecycle.append(
+            SimpleNamespace(kind="zone-test-pass", revision=revision, outcome="passed")))
+
+        def report_push(order, *, store, pushed, remote):
+            lifecycle.append(SimpleNamespace(kind="push-verified", pushed=pushed, remote=remote))
+            if case == "lifecycle-interrupted":
+                raise RuntimeError("report interrupted after recording")
+
+        report_verified = Mock(side_effect=report_push)
+        ports.feature_policy = SimpleNamespace(
+            order_state=lambda *args, **kwargs: "open", close=close,
+            lifecycle_facts=lambda order, *, store: tuple(lifecycle),
+            report_join=report_join, report_zone_test=report_test, report_push_verified=report_verified)
+        tree = team.root / "wo/app/one"
+        ports.files.ensure_folder(tree)
+        ports.files.write_text(tree / ".git", "worktree")
+        team.save_wo({"wo": "one", "zone": "app", "workspace": "one", "tree": str(tree), "joined": "now",
+                      "join_receipt": {"revision": tip, "set": None}})
+        git.update_ref(str(team.repo), "refs/heads/req/app/one", tip)
+        ports.find_tool = lambda _: ("ccting", [])
+        ports.proc.programs["ccting"] = lambda _: (0, Result(0))
+
+        def remove(*args):
+            ports.files.remove_tree(tree)
+            if case == "removal-interrupted":
+                raise KeyboardInterrupt
+
+        ports.history.remove_folder = Mock(side_effect=remove)
+        push = Mock(wraps=git.push_ref)
+        git.push_ref = push
+        args = SimpleNamespace(zone="app", fresh=False)
+        if case == "removal-interrupted":
+            with pytest.raises(KeyboardInterrupt):
+                zit.cmd_zit(ports, team, args)
+        elif case == "lifecycle-interrupted":
+            with pytest.raises(RuntimeError, match="report interrupted"):
+                zit.cmd_zit(ports, team, args)
+        else:
+            try:
+                zit.cmd_zit(ports, team, args)
+            except SystemExit:
+                pass
+        saved = team.wo("one")["verified_close"]
+        assert saved["kind"] == ("removing" if case == "removal-interrupted" else "removed")
+        assert (saved["revision"], saved["ref"], saved["sha"]) == (tip, "refs/heads/zone/2.x/app", tip)
+        assert [result.name for result in stored] == ["zone-test", "push-verified"]
+        assert saved["ids"] == [result.id for result in stored]
+        assert (prove.call_count, push.call_count, ports.history.remove_folder.call_count) == (1, 1, 1)
+        close.reset_mock(side_effect=True)
+        actual = None
+        try:
+            zit.cmd_zit(ports, team, args)
+        except SystemExit as exc:
+            actual = exc.code
+            if case == "removal-interrupted":
+                assert exc.rule == "proof-unavailable"
+        assert actual == exit_code
+        assert (prove.call_count, push.call_count, ports.history.remove_folder.call_count) == (1, 1, 1)
+        assert len(stored) == 2
+        if case != "removal-interrupted":
+            report_join.assert_called_once_with("one", store=ports.promotion_store, revision=tip, set=None)
+            report_test.assert_called_once_with("one", store=ports.promotion_store, revision=tip)
+            report_verified.assert_called_once_with("one", store=ports.promotion_store, pushed=tip, remote=tip)
+            close.assert_called_once()
+            assert close.call_args.args == ("one",)
+            assert close.call_args.kwargs["evidence"] == tuple(saved["ids"])
+            disposition = close.call_args.kwargs["disposition"]
+            assert (disposition.kind, disposition.error, tuple(disposition.kept)) == ("removed", "", ())
+            assert not ports.files.exists(team.wo_file("one"))
+        else:
+            close.assert_not_called()
+            assert team.wo("one")["verified_close"] == saved
+            assert not ports.files.exists(tree)
+            assert "proof" in capsys.readouterr().err.lower()
+        return
     if case == "carried":
         team.log({"zit": "zone/app", "commit": tip, "passed": True})
     actual = None

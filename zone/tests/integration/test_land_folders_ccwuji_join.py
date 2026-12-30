@@ -112,6 +112,7 @@ def test_join_lock_order(tmp_path, monkeypatch, zone, members, partners, changed
         assert held_at_join == [set(expected_locks)]
         assert "with_" in join_mock.call_args.kwargs
         assert tuple(join_mock.call_args.kwargs["with_"]) == expected_with
+        assert team.wo("wo1")["join_receipt"] == {"revision": "boundary", "set": "set1" if members else None}
 
 
 @pytest.fixture(autouse=True)
