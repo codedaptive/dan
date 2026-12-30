@@ -1,10 +1,11 @@
-from dataclasses import replace
+from dataclasses import dataclass, fields, replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
+from dan.landing.features.require_verified_predecessor import require_verified_predecessor
 from dan.landing.folders.close_verified_order import close_verified_order
 from dan.landing.folders.record_zone_order_test import record_zone_order_test
 from dan.model.policy_result import PolicyResult
@@ -40,6 +41,7 @@ def test_record_zone_order_test(receipts, recorded):
     "success", "absent-order", "missing-store", "malformed", "empty", "zone-missing", "push-missing",
     "zone-failed", "push-failed", "zone-stale", "push-stale", "zone-wrong-kind", "push-wrong-kind",
     "zone-wrong-id", "push-wrong-id", "zone-empty-evidence", "push-empty-evidence", "remote-mismatch",
+    "missing-test-id", "superseded-test-id",
 ])
 def test_close_verified_order(case):
     events = Mock()
@@ -81,10 +83,13 @@ def test_close_verified_order(case):
         if case in ("absent-order", "missing-store", "malformed", "empty"):
             return SimpleNamespace(state=case, results=())
         results = (() if case == "zone-missing" else (test,)) + (() if case == "push-missing" else (push,))
+        if case == "superseded-test-id":
+            results += (replace(test, id="later-test-id", supersedes="test-id"),)
         return SimpleNamespace(state="results", results=results)
 
     promotion.stored_results.side_effect = read_results
-    closed = close_verified_order(ports, order="order-a", zone="app", revision="rev-a", zone_test_id="test-id",
+    closed = close_verified_order(ports, order="order-a", zone="app", revision="rev-a",
+                                  zone_test_id=None if case == "missing-test-id" else "test-id",
                                   ref="refs/heads/app", sha="different-rev" if case == "remote-mismatch" else "rev-a")
 
     if case == "remote-mismatch":
@@ -100,6 +105,13 @@ def test_close_verified_order(case):
     assert isinstance(push, PolicyResult) and push.id and push.id != "test-id"
     assert (push.name, push.outcome, push.revision, push.scope) == ("push-verified", "pass", "rev-a", "app")
     assert "refs/heads/app" in " ".join(push.evidence) and "rev-a" in " ".join(push.evidence)
+    if case == "missing-test-id":
+        assert closed is False
+        assert not any(item.startswith("zone-test-id=") for item in push.evidence)
+        promotion.stored_results.assert_not_called()
+        feature_policy.close.assert_not_called()
+        return
+    assert "zone-test-id=test-id" in push.evidence
     promotion.stored_results.assert_called_once_with("order-a", store=Path("team/ccwko/store"))
     if case != "success":
         assert closed is False
@@ -114,3 +126,81 @@ def test_close_verified_order(case):
     assert not call.kwargs.get("removed", False)
     assert not call.kwargs.get("kept") and call.kwargs.get("clean_failed") is None
     assert [call[0] for call in events.mock_calls] == ["record", "read", "close"]
+
+
+@dataclass(frozen=True)
+class _OrderIdentity:
+    order: str
+    group: str
+    parent: str | None
+    goal: str
+    done_when: str
+    attempt_of: str | None
+    dependencies: tuple[str, ...]
+
+    def differences(self, other):
+        return tuple(field.name for field in fields(self) if getattr(self, field.name) != getattr(other, field.name))
+
+
+@pytest.mark.parametrize("case", [
+    "verified", "open", "absent-state", "empty-state", "absent-identity", "goal-mismatch", "attempt-mismatch",
+    "absent-results", "missing-store", "empty-results", "malformed-results", "test-missing", "push-missing", "stale-pair",
+    "test-failed", "push-failed", "wrong-link", "missing-link", "empty-receipt", "missing-ref", "missing-sha", "wrong-sha",
+    "ambiguous-pairs", "superseded-test",
+])
+def test_require_verified_predecessor(case):
+    identity = _OrderIdentity("previous", "app", "parent-a", "Build", "Done", "earlier", ("producer",))
+    facts = {"group": "app", "parent": "parent-a", "goal": "Build", "done_when": "Done",
+             "attempt_of": "earlier", "dependencies": ("producer",)}
+    test = PolicyResult("test-id", "zone-test", "pass", "rev-a", "app", "2026-12-29T12:00:00Z",
+                        "land", ("checks/zone-pass.json",))
+    push = PolicyResult("push-id", "push-verified", "pass", "rev-a", "app", "2026-12-29T12:01:00Z",
+                        "land", ("ref=refs/heads/app", "sha=rev-a", "zone-test-id=test-id"))
+    state = {"open": "open", "absent-state": None, "empty-state": ""}.get(case, "closed")
+    if case == "absent-identity":
+        identity = None
+    elif case == "goal-mismatch":
+        identity = replace(identity, goal="Different")
+    elif case == "attempt-mismatch":
+        identity = replace(identity, attempt_of="other")
+    if case == "stale-pair":
+        push = replace(push, revision="old-rev")
+    if case == "test-failed":
+        test = replace(test, outcome="fail")
+    if case == "push-failed":
+        push = replace(push, outcome="fail")
+    if case == "wrong-link":
+        push = replace(push, evidence=("ref=refs/heads/app", "sha=rev-a", "zone-test-id=other"))
+    if case == "missing-link":
+        push = replace(push, evidence=("ref=refs/heads/app", "sha=rev-a"))
+    if case == "empty-receipt":
+        test = replace(test, evidence=())
+    if case == "missing-ref":
+        push = replace(push, evidence=("sha=rev-a", "zone-test-id=test-id"))
+    if case == "missing-sha":
+        push = replace(push, evidence=("ref=refs/heads/app", "zone-test-id=test-id"))
+    if case == "wrong-sha":
+        push = replace(push, evidence=("ref=refs/heads/app", "sha=old-rev", "zone-test-id=test-id"))
+    results = (() if case == "test-missing" else (test,)) + (() if case == "push-missing" else (push,))
+    if case == "ambiguous-pairs":
+        results += (replace(test, id="test-2"), replace(push, id="push-2",
+                    evidence=("ref=refs/heads/app", "sha=rev-a", "zone-test-id=test-2")))
+    if case == "superseded-test":
+        results += (replace(test, id="test-2", supersedes="test-id"),)
+    result_state = {"absent-results": "absent-order", "missing-store": "missing-store", "empty-results": "empty",
+                    "malformed-results": "malformed"}.get(case, "results")
+    if result_state != "results":
+        results = ()
+    ports = SimpleNamespace(
+        promotion_store=Path("team/ccwko/store"), emit=Mock(), stderr=lambda: None,
+        feature_policy=SimpleNamespace(order=Mock(return_value=identity)),
+        promotion=SimpleNamespace(stored_results=Mock(return_value=SimpleNamespace(state=result_state, results=results))),
+    )
+    if case == "verified":
+        assert require_verified_predecessor(ports, "wo-cut", "previous", facts, state) is None
+        ports.promotion.stored_results.assert_called_once_with("previous", store=Path("team/ccwko/store"))
+    else:
+        with pytest.raises(SystemExit) as refusal:
+            require_verified_predecessor(ports, "wo-cut", "previous", facts, state)
+        assert refusal.value.code == 3 and refusal.value.rule == "predecessor-unverified"
+    ports.feature_policy.order.assert_called_once_with("previous", store=Path("team/ccwko/store"))

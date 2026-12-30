@@ -1,12 +1,15 @@
 # codechi:test zit
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
 from dan.fakes.team import RequestTeam
 from dan.model.errors import GitError, JjError, ProcessError
+from dan.model.policy_fault import PolicyFault
+from dan.model.policy_result import PolicyResult
 from dan.model.process import Result
 from dan.testing.landing_folders import folder_case
 
@@ -14,7 +17,7 @@ from dan.testing.landing_folders import folder_case
 @pytest.mark.parametrize("case", [
     "landed", "uncontained", "unmatched", "replayed", "findings-held", "agent-clean", "agent-lookup-error", "agent-dirty",
     "agent-unique", "agent-unrecorded",
-    "remove-fails", "unset", "unknown-remote", "mismatch",
+    "remove-fails", "unset", "unknown-remote", "mismatch", "missing-receipt", "stale-receipt", "close-refused",
     "Authentication failed", "could not read from remote",
     "does not appear to be a git repository", "Permission denied", "other git failure",
 ])
@@ -37,6 +40,35 @@ def test_land_zone(case, capsys):
         request_tip = git.commit_tree(repo, git.write_tree(repo), (base,), "request change")
         if case == "replayed":
             commit = git.commit(repo, "replayed change")
+    receipt = "zone-receipt-actual"
+    if case != "missing-receipt":
+        team.log({"time": "now", "zit": "zone/app", "commit": base if case == "stale-receipt" else commit,
+                  "result_ids": [receipt], "passed": True, "exit": 0})
+    events, stored = [], {}
+    ports.promotion_store = team.root / "ccwko/store"
+    ports.actor = "land"
+
+    def record_result(order, result, *, store):
+        assert store == ports.promotion_store and isinstance(result, PolicyResult)
+        events.append(("record", order, result))
+        stored.setdefault(order, []).append(result)
+
+    def stored_results(order, *, store):
+        assert store == ports.promotion_store
+        events.append(("read", order))
+        results = tuple(stored.get(order, ()))
+        return SimpleNamespace(state="results" if results else "empty", results=results)
+
+    def close(order, *, store, evidence, **kwargs):
+        assert store == ports.promotion_store
+        events.append(("close", order, tuple(evidence)))
+        if case == "close-refused":
+            raise PolicyFault("close-refused")
+        return {}
+
+    ports.promotion = SimpleNamespace(record_result=record_result, stored_results=stored_results)
+    ports.feature_policy = SimpleNamespace(close=close)
+    ports.error = Mock()
     ports.here = Path("/tool/bin")
     ports.files.ensure_folder("/tool/zone")
     ports.files.write_text("/tool/zone/zone.mk", "")
@@ -95,6 +127,7 @@ def test_land_zone(case, capsys):
         team.save_wo(rec)
 
     def remove(repo_arg, workspace):
+        events.append(("remove", workspace))
         if case == "remove-fails" and workspace == "one":
             raise JjError("cannot remove one")
         folder = team.root / "wo" / "app" / workspace.removeprefix("rwt-")
@@ -104,7 +137,14 @@ def test_land_zone(case, capsys):
 
     ports.history.remove_folder = Mock(side_effect=remove)
     read_remote = git.remote_refs
+    push_ref = git.push_ref
     reads = 0
+
+    def observe_push(*args, **kwargs):
+        events.append(("push",))
+        return push_ref(*args, **kwargs)
+
+    git.push_ref = observe_push
 
     def observe_remote(*args, **kwargs):
         nonlocal reads
@@ -114,7 +154,9 @@ def test_land_zone(case, capsys):
             if case.startswith("agent-") and case != "agent-unrecorded":
                 assert ports.files.exists(team.wo_file(case))
             ports.history.remove_folder.assert_not_called()
-        return read_remote(*args, **kwargs)
+        answer = read_remote(*args, **kwargs)
+        events.append(("remote-read", answer.copy()))
+        return answer
 
     git.remote_refs = observe_remote
     if case == "unset":
@@ -131,10 +173,14 @@ def test_land_zone(case, capsys):
             return read(*args, **kwargs) if calls == 1 else {"refs/heads/zone/2.x/app": "wrong"}
 
         git.remote_refs = remote_refs
-    elif case not in ("landed", "uncontained", "unmatched", "replayed", "findings-held", "remove-fails") and not case.startswith("agent-"):
+    elif case not in ("landed", "uncontained", "unmatched", "replayed", "findings-held", "remove-fails",
+                       "missing-receipt", "stale-receipt", "close-refused") and not case.startswith("agent-"):
         git.push_ref = Mock(side_effect=GitError(case))
+    refused_evidence = case in ("missing-receipt", "stale-receipt", "close-refused")
     landed = case in ("landed", "uncontained", "unmatched", "replayed", "findings-held", "remove-fails", "unset") or case.startswith("agent-")
-    assert land_zone(ports, team, "app", commit) == (0 if landed else 7)
+    outcome = land_zone(ports, team, "app", commit)
+    if not refused_evidence:
+        assert outcome == (0 if landed else 7)
     removed = {"two"} if case in ("remove-fails", "unmatched") else {"one", "two"} if landed and case != "unset" else set()
     if case.startswith("agent-"):
         live = team.wo_file(case)
@@ -165,6 +211,37 @@ def test_land_zone(case, capsys):
         for row in rows:
             assert (row["zone"], row["commit"], row["ref"], row["sha"]) == (
                 "app", commit, "refs/heads/zone/2.x/app", commit)
+    if refused_evidence:
+        rows = (ports.files.read_text(team.dir / "landed.log").splitlines()
+                if ports.files.exists(team.dir / "landed.log") else [])
+        assert not any(json.loads(line).get("landed") in ("one", "two") for line in rows)
+        if case in ("missing-receipt", "stale-receipt"):
+            assert not any(event[0] in ("record", "close") for event in events)
+        else:
+            assert any(event[0] == "close" for event in events)
+    for order in removed | ({event[1] for event in events if event[0] == "close"} if case == "close-refused" else set()):
+        records_for_order = [(i, event[2]) for i, event in enumerate(events)
+                             if event[0] == "record" and event[1] == order]
+        tests = [(i, result) for i, result in records_for_order if result.name == "zone-test"]
+        pushes = [(i, result) for i, result in records_for_order if result.name == "push-verified"]
+        assert len(tests) == len(pushes) == 1
+        test_index, test_result = tests[0]
+        push_index, push_result = pushes[0]
+        assert (test_result.outcome, test_result.revision, test_result.scope, test_result.evidence) == (
+            "pass", commit, "app", (receipt,))
+        assert (push_result.outcome, push_result.revision, push_result.scope) == ("pass", commit, "app")
+        assert "refs/heads/zone/2.x/app" in " ".join(push_result.evidence)
+        assert commit in " ".join(push_result.evidence)
+        push_call = next(i for i, event in enumerate(events) if event[0] == "push")
+        verified = next(i for i, event in enumerate(events) if event[0] == "remote-read"
+                        and event[1].get("refs/heads/zone/2.x/app") == commit)
+        read = next(i for i, event in enumerate(events) if event == ("read", order))
+        close_index = next(i for i, event in enumerate(events) if event[0] == "close" and event[1] == order)
+        assert test_index < push_call < verified < push_index < read < close_index
+        assert set(events[close_index][2]) == {test_result.id, push_result.id}
+        if order in removed:
+            removal = next(i for i, event in enumerate(events) if event == ("remove", order))
+            assert close_index < removal
     if case == "replayed":
         assert not git.refs(repo, ("refs/heads/req/app/one",))
     if case == "unmatched":
@@ -182,7 +259,7 @@ def test_land_zone(case, capsys):
         assert team.notifications[0][0] == seat_recipient(team.m, "orc")
         assert land_zone(ports, team, "app", commit) == 0
         assert len(team.notifications) == 1
-    elif not landed:
+    elif not landed and not refused_evidence:
         assert any(row[0] == seat_recipient(team.m, "orc") for row in team.notifications)
         if case not in ("unknown-remote", "mismatch"):
             assert any(case in row[2] for row in team.notifications)

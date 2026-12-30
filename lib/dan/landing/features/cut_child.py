@@ -9,6 +9,7 @@ from dan.landing.features.feature_slot_lock import feature_slot_lock
 from dan.landing.features.producer_word import producer_word
 from dan.landing.features.refuse_existing import refuse_existing
 from dan.landing.features.refuse_feature import refuse_feature
+from dan.landing.features.require_verified_predecessor import require_verified_predecessor
 from dan.landing.features.store import FeatureStore
 from dan.landing.folders.cut import wo_cut_folder
 from dan.model.policy_fault import PolicyFault
@@ -19,12 +20,13 @@ from dan.timefmt.stamp import Stamp, stamp
 
 def cut_child(ports: LandingPorts, team: Team, zone: str, wo: str, parent: str, depends_on: list[str] | None,
               paths: list[str] | None, goal: str | None, done: str | None, *, staff_as_orc: bool = False,
-              correction: dict | None = None) -> Path:
+              correction: dict | None = None, predecessor_facts: dict | None = None) -> Path:
     """Cut the feature child wo in zone on a merge of the zone's newest commit with each of its producers' sides, and
     only those (SPEC v5.5 §17A steps 1 and 2), and register it in the policy store, all under the slot's lock. An order
     the store already holds as exactly this cut is not admitted or cut again: only what is missing locally is made, and
     a retired folder is never reopened. correction, a rejected request's successor, names its predecessor under
-    "attempt_of" and is added to the work order record. Returns the request folder's path, made or not."""
+    "attempt_of" and is added to the work order record; a successor the store does not hold yet is cut only once
+    require_verified_predecessor accepts predecessor_facts. Returns the request folder's path, made or not."""
     from dan.landing.wo_trees.cut import cut_task
 
     attempt_of = (correction or {}).get("attempt_of")
@@ -40,7 +42,9 @@ def cut_child(ports: LandingPorts, team: Team, zone: str, wo: str, parent: str, 
             if missing:
                 _require_open(ports, team, wo, parent)
             if found is None:
-                _admit(ports, team, zone, wo, parent, attempt_of)
+                state = _admit(ports, team, zone, wo, parent, attempt_of)
+                if attempt_of is not None:
+                    require_verified_predecessor(ports, f"wo-cut {wo}", attempt_of, predecessor_facts, state)
             partners, sides = _sides(ports, team, wo, parent, producers) if folder else ([], [])
             if found is None:
                 ports.feature_policy.cut(
@@ -102,11 +106,11 @@ def _require_open(ports: LandingPorts, team: Team, wo: str, parent: str) -> None
         refuse_feature(ports, f"wo-cut {wo}: not-found: no open feature {parent}; cut it first with wo-cut {parent}")
 
 
-def _admit(ports: LandingPorts, team: Team, zone: str, wo: str, parent: str, attempt_of: str | None) -> None:
+def _admit(ports: LandingPorts, team: Team, zone: str, wo: str, parent: str, attempt_of: str | None) -> str | None:
     view = ports.feature_policy.feature(parent, store=ports.promotion_store)
     feature = FeatureStore(ports, team).read(project=False).get(parent, {"children": []})
     local = [child["id"] for child in feature["children"] if child["group"] == zone and child["id"] != wo]
-    admit_feature_slot(ports, f"wo-cut {wo}", view, zone, attempt_of, local)
+    return admit_feature_slot(ports, f"wo-cut {wo}", view, zone, attempt_of, local)
 
 
 def _sides(ports: LandingPorts, team: Team, wo: str, parent: str,

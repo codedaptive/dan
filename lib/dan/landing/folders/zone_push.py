@@ -10,6 +10,7 @@ from dan.landing.folders.holds_more import holds_more
 from dan.landing.folders.keep_failed_removal import keep_failed_removal
 from dan.landing.folders.kept_line import kept_line
 from dan.landing.folders.kept_on_failure import kept_on_failure
+from dan.landing.folders.record_zone_orders import record_zone_orders
 from dan.landing.folders.remote_push import push_to_remote
 from dan.landing.folders.remove import remove_request_tree
 from dan.landing.folders.request_branch_tip import request_branch_tip
@@ -29,20 +30,24 @@ _SETUP_CAUSES = ("authentication failed", "could not read from remote", "does no
 def land_zone(ports: LandingPorts, team: Team, zone: str, commit: str) -> int:
     """Land the zone's passing commit (SPEC v5.5 §30): push it to the team's remote, read it back, then remove every
     joined request of the zone and the zone's agent copies whose work it holds. A request's landed.log row is
-    its only record. A feature child closes once that push reads back; one whose removal fails closes with its cleanup
-    pending, and a later pass removes it, or resolves it when its folder is already gone (SPEC v5.5 §17A step 3). 0:
-    landed, or [land] zone_remote is not set (reported once a zone, nothing removed). NOT_LANDED: the push or its
-    read-back failed, nothing removed."""
+    its only record. A request is removed only once record_zone_orders closes its order, else it is held. A feature
+    child whose removal fails closes with its cleanup pending, and a later pass removes it, or
+    resolves it when its folder is already gone (SPEC v5.5 §17A step 3). 0: landed, or [land] zone_remote is not set
+    (reported once a zone, nothing removed). NOT_LANDED: the push or its read-back failed, nothing removed."""
     if not team.c("zone_remote", None):
         _report_unset(ports, team, zone)
         return 0
+    held = _held_requests(ports, team, zone, commit)
+    may_remove = record_zone_orders(ports, team, zone, commit, held)
     try:
         ref, sha = push_to_remote(ports, team, zone, commit, to_zone=True)
     except GitError as error:
         _report_failure(team, zone, error)
         return NOT_LANDED
     resolve_absent_cleanups(ports, team, zone)
-    for rec in _held_requests(ports, team, zone, commit):
+    for rec in held:
+        if not may_remove(rec["wo"], ref, sha):
+            continue
         with kept_on_failure(ports, partial(keep_failed_removal, ports, team, rec)):
             _remove_request(ports, team, rec, commit)
             close_child(ports, team, rec, removed=True)

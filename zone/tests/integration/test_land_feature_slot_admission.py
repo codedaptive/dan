@@ -25,8 +25,10 @@ def slot_case(tmp_path, monkeypatch, request):
     if not all(hasattr(setup.ports, name) for name in ("feature_policy", "promotion_store", "rejection_history")):
         pytest.skip("waiting for real policy, rejection history and canonical store program wiring")
     policy = setup.ports.feature_policy
-    if not hasattr(policy, "order") or "attempt_of" not in inspect.signature(policy.cut).parameters:
-        pytest.skip("waiting for Shared order readback and attempt-aware cut")
+    if (not hasattr(policy, "order") or not hasattr(policy, "order_state")
+            or not hasattr(getattr(setup.ports, "promotion", None), "stored_results")
+            or "attempt_of" not in inspect.signature(policy.cut).parameters):
+        pytest.skip("waiting for Shared order, state and result readback and attempt-aware cut")
     if not hasattr(Feature, "current_attempt"):
         pytest.skip("waiting for Shared's typed feature attempt chain")
     from dan.model.correction_result import CorrectionResult
@@ -58,13 +60,19 @@ def slot_case(tmp_path, monkeypatch, request):
     def change(*args):
         return ccwko(*args, "--at", "2026-12-29T12:00:00Z", "--actor", "test")
 
-    def seed(name, *args):
-        change("cut", name, "--goal", "goal", "--done-when", "done", *args)
+    def seed(name, *args, done_when="done"):
+        change("cut", name, "--goal", "goal", "--done-when", done_when, *args)
 
-    def close(name):
+    def close(name, group="app"):
+        test_id = f"{name}-zone-test"
         change("join", name, "--revision", "rev1")
         change("zone-test-pass", name, "--revision", "rev1")
         change("push-verified", name, "--pushed", "rev1", "--remote", "rev1")
+        change("result", name, "--result-id", test_id, "--name", "zone-test", "--outcome", "pass",
+               "--revision", "rev1", "--scope", group, "--evidence", "receipt")
+        change("result", name, "--result-id", f"{name}-push", "--name", "push-verified", "--outcome", "pass",
+               "--revision", "rev1", "--scope", group, "--evidence", f"ref=refs/heads/{group}",
+               "--evidence", "sha=rev1", "--evidence", f"zone-test-id={test_id}")
         change("close", name, "--removed")
 
     def reject(predecessor, successor, dependencies=(), submission="submission"):
@@ -115,7 +123,7 @@ def test_wo_cut_attempt_feature_slot(slot_case, case):
     dependencies = ("producer",) if case in ("closed", "withdrawn", "replay", "chained") else ()
     if dependencies:
         c.seed("producer", "--parent", "parent", "--group", "web")
-        c.close("producer")
+        c.close("producer", "web")
         c.setup.git(c.setup.repo, "branch", "zone/web", "main")
         c.local_child("producer", "web", "closed", joined=c.setup.old)
     if case == "foreign-parent":
@@ -124,11 +132,12 @@ def test_wo_cut_attempt_feature_slot(slot_case, case):
     group = "web" if case == "wrong-group" else "app"
     if case != "missing":
         c.seed("holder", "--parent", parent, "--group", group,
-               *(["--depends-on", "producer"] if dependencies else []))
+               *(["--depends-on", "producer"] if dependencies else []),
+               done_when="retained done" if case == "landed-metadata" else "done")
         if case == "withdrawn":
             c.change("withdraw", "holder", "--reason", "fixture")
         elif case != "open":
-            c.close("holder")
+            c.close("holder", group)
         if parent == "parent":
             c.local_child("holder", group, "cut" if case == "open" else "withdrawn" if case == "withdrawn" else "closed",
                           dependencies)
@@ -145,6 +154,8 @@ def test_wo_cut_attempt_feature_slot(slot_case, case):
     predecessor = ("missing-predecessor-unique" if case == "missing" else
                    "tip" if case in ("chained", "tip-open") else "holder")
     c.reject(predecessor, "successor", dependencies)
+    if predecessor == "tip":
+        c.setup.team.save_wo({"wo": "tip", "zone": "app", "goal": "goal", "done": "done", "attempt_of": "holder"})
     if case == "landed-metadata":
         c.setup.team.wo_file(predecessor).unlink()
         assert not c.setup.team.wo_file(predecessor).with_suffix(".retired.json").exists()

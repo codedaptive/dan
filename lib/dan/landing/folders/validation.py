@@ -3,6 +3,7 @@ from __future__ import annotations
 import fnmatch
 import json
 import re
+from contextvars import ContextVar
 from errno import ENOENT
 from pathlib import Path
 
@@ -60,8 +61,9 @@ def plain_zit_run(
 ) -> bool:
     """G4 without ccjin: zit_passes. A zone run alone first asks standing_zit_pass for its tip (the folder's HEAD):
     a standing pass is carried and nothing runs (SPEC v5.5 §6 step 5); else zit_passes runs and its G4 row (the tip,
-    passed) goes to landed.log. A set run (merge) only runs zit_passes. A run in a producer folder (feature: the
-    zone's tip and the producer revisions) is carried and logged for that tip, with the revisions' key."""
+    passed, with the passing run's test record paths as "result_ids") goes to landed.log. A set run (merge) only runs
+    zit_passes. A run in a producer folder (feature: the zone's tip and the producer revisions) is carried and logged
+    for that tip, with the revisions' key."""
     if merge:
         return zit_passes(ports, team, folder, zone)
     tip, revisions = feature or (zone_run_tip(ports, folder), {})
@@ -69,8 +71,14 @@ def plain_zit_run(
     if carried:
         print(f"zit {zone}: carried from {carried}: nothing in the zone's reach changed")
         return True
-    passed = zit_passes(ports, team, folder, zone)
+    receipts: list[str] = []
+    token = _RECEIPTS.set(receipts)
+    try:
+        passed = zit_passes(ports, team, folder, zone)
+    finally:
+        _RECEIPTS.reset(token)
     team.log({"time": now(ports), "zit": f"zone/{zone}", "commit": tip, "passed": passed,
+              **({"result_ids": receipts} if receipts else {}),
               **({"revision": revision_key(revisions)} if revisions else {})})
     return passed
 
@@ -80,6 +88,7 @@ _NO_TEST_TARGET = r"No rule to make target [`'‘]test-one['’]"
 # The names make looks for, in its order.
 _MAKEFILES = ("GNUmakefile", "makefile", "Makefile")
 _SKIPPED = frozenset(BUILD_OUTPUT_DIRS)
+_RECEIPTS: ContextVar[list[str]] = ContextVar("zit_receipts")
 
 
 def zit_passes(ports: LandingPorts, team: Team, folder: Path, zone: str) -> bool:
@@ -99,7 +108,8 @@ def _run_and_report(ports: LandingPorts, team: Team, folder: Path, zone: str, st
     """Run steps (a SKIPPED one fails for a zone holding an integration test file: no_check_judge), print run_steps'
     lines, hand its results to zit_slow_tests (a flag, never a hold), print each test record the run wrote
     (_print_records), then a `could not start: no test target` line for each failed record whose make had no test-one.
-    Passed steps whose records all say NO TESTS selected nothing (selected_nothing); else whether all passed and no record lacked test-one."""
+    Passed steps whose records all say NO TESTS selected nothing (selected_nothing); else whether all passed and no record lacked test-one,
+    handing the passing steps' record paths of a pass to plain_zit_run."""
     start = ports.clock.now()
     step_results = []
     judge = no_check_judge(ports, team, lambda name: zone, lambda: ports.tree_files(team, folder), step_results.append)
@@ -112,7 +122,11 @@ def _run_and_report(ports: LandingPorts, team: Team, folder: Path, zone: str, st
         print(f"zit {zone}: could not start: no test target: the Makefile in {folder} has no test-one ({key})")
     if ok and results and all(result == "NO TESTS" for result in results):
         return selected_nothing(ports, team, folder, zone)
-    return ok and not no_target
+    passed = ok and not no_target
+    if passed:
+        _RECEIPTS.get([]).extend(dict.fromkeys(
+            path for result in step_results if result["outcome"] == "PASS" for path in result.get("records", ())))
+    return passed
 
 
 def selected_nothing(ports: LandingPorts, team: Team, folder: Path, zone: str) -> bool:

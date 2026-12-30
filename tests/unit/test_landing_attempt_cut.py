@@ -12,6 +12,7 @@ from dan.model.errors import JjError
 from dan.model.feature import Feature
 from dan.model.feature_child import FeatureChild
 from dan.model.policy_fault import PolicyFault
+from dan.model.policy_result import PolicyResult
 from dan.model.process import Result
 
 
@@ -45,13 +46,20 @@ def attempt_case(landing_case):
     ports.ensure_zone_branch, ports.build_dirs = lambda team, zone: "zone/" + zone, lambda _: []
     ports.actor, ports.promotion_store = "coordinator", team.root / "ccwko/store"
     ports.rejection_history = SimpleNamespace(entry_for_order=Mock(), consume=Mock())
-    ports.feature_policy = SimpleNamespace(cut=Mock(return_value={}), order=Mock(return_value=None))
-    ports.promotion = SimpleNamespace(correction=Mock())
+    ports.feature_policy = SimpleNamespace(cut=Mock(return_value={}), order=Mock(return_value=None),
+                                           order_state=Mock(return_value="closed"))
+    results = (
+        PolicyResult("test-id", "zone-test", "pass", "verified-revision", "app", "2026-12-29T12:00:00Z",
+                     "coordinator", ("receipt",)),
+        PolicyResult("push-id", "push-verified", "pass", "verified-revision", "app", "2026-12-29T12:00:00Z",
+                     "coordinator", ("ref=refs/heads/app", "sha=verified-revision", "zone-test-id=test-id")),
+    )
+    ports.promotion = SimpleNamespace(correction=Mock(), stored_results=Mock(return_value=SimpleNamespace(results=results)))
     intent = SimpleNamespace(goal="Saved goal", part="feature-part", parent=None, dependencies=())
     outcome = SimpleNamespace(number=7, successor="saved-successor", disposition="issue", replay=False)
     rejection = SimpleNamespace(order="previous", submission_id="submission-a", revision="rejected-revision",
                                 evidence=("review",), at="2026-12-29T11:00:00Z")
-    entry = SimpleNamespace(root="opaque-root", submission_id="submission-a", intent=intent,
+    entry = SimpleNamespace(root="previous", submission_id="submission-a", intent=intent,
                             rejections=(rejection,), outcome=outcome, authorization=None, consumed_by=None)
     return SimpleNamespace(ports=ports, team=team, entry=entry,
                            path=team.root / "wo/app/saved-successor")
@@ -97,6 +105,10 @@ def test_cmd_wo_cut_attempt_of(attempt_case, capsys, case):
         if case == "unrelated-retired":
             existing = existing.with_suffix(".retired.json")
         ports.files.write_text(existing, '{"wo":"saved-successor","zone":"app","goal":"Unrelated","done":"Other"}')
+    predecessor = _OrderIdentity("previous", "app", None, "Saved goal",
+                                 "Landed done" if case in ("landed-predecessor", "landed-without-rejection")
+                                 else "Saved done", None, ())
+    ports.feature_policy.order.side_effect = lambda order, *, store: predecessor if order == "previous" else None
     args = Namespace(attempt_of="previous", zone=None if case == "missing-successor" else "app",
                      wo=None if case == "missing-successor" else
                      "different-successor" if case in ("successor-mismatch", "consumed-different") else "saved-successor")
@@ -135,7 +147,8 @@ def test_cmd_wo_cut_attempt_of(attempt_case, capsys, case):
             call, policy = ports.feature_policy.cut.call_args, ports.feature_policy.cut.call_args.kwargs
             registered = _OrderIdentity(call.args[0], policy["group"], policy.get("parent"), policy["goal"],
                                         policy["done_when"], policy.get("attempt_of"), tuple(policy.get("depends_on", ())))
-            ports.feature_policy.order.side_effect = lambda order, *, store: registered if order == registered.order else None
+            ports.feature_policy.order.side_effect = lambda order, *, store: (
+                registered if order == registered.order else predecessor if order == "previous" else None)
             ports.rejection_history.consume.assert_not_called()
         cmd_wo_cut(ports, team, args)
         assert ports.files.exists(path)
@@ -150,7 +163,7 @@ def test_cmd_wo_cut_attempt_of(attempt_case, capsys, case):
         call = ports.feature_policy.cut.call_args
         assert (call.args[0], call.kwargs["attempt_of"], call.kwargs["group"], call.kwargs["goal"]) == (
             "saved-successor", "previous", "app", "Saved goal")
-        ports.rejection_history.consume.assert_called_once_with("opaque-root", "submission-a", successor="saved-successor", team_root=team.root)
+        ports.rejection_history.consume.assert_called_once_with("previous", "submission-a", successor="saved-successor", team_root=team.root)
         if case == "replay":
             entry.consumed_by = "saved-successor"
             ports.feature_policy.order.reset_mock()
@@ -206,7 +219,10 @@ def test_cmd_wo_cut_attempt_policy_identity(attempt_case, feature_setup, capsys,
                       "attempt_of": "other-previous", "parent": "foreign-parent", "dependencies": ("other",)}
     foreign = replace(expected, **{difference: foreign_values[difference]}) if difference else expected
     orders = {expected.order: foreign if case == "mismatch" else expected} if case in ("match", "mismatch") else {}
-    ports.feature_policy.order = Mock(side_effect=lambda order, *, store: orders.get(order))
+    predecessor = _OrderIdentity("previous", "app", "parent" if feature else None, "Saved goal", "Saved done",
+                                 None, ("producer",) if feature else ())
+    ports.feature_policy.order = Mock(side_effect=lambda order, *, store: predecessor if order == "previous"
+                                      else orders.get(order))
     if feature and case == "save-retry":
         features = json.loads(ports.files.read_text(feature_file))
         current = features["parent"]
@@ -273,5 +289,5 @@ def test_cmd_wo_cut_attempt_policy_identity(attempt_case, feature_setup, capsys,
             children = json.loads(ports.files.read_text(feature_file))["parent"]["children"]
             assert [child["id"] for child in children] == ["old", "previous", "producer", "saved-successor"]
         assert ports.history.add_request_folder.call_count == 1
-        ports.rejection_history.consume.assert_called_once_with("opaque-root", "submission-a", successor="saved-successor", team_root=team.root)
+        ports.rejection_history.consume.assert_called_once_with("previous", "submission-a", successor="saved-successor", team_root=team.root)
     assert ports.files.read_bytes(team.wo_file("previous")) == previous

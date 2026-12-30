@@ -8,6 +8,7 @@ from dan.landing.features.check_order_identity import check_order_identity
 from dan.landing.features.cut_child import cut_child
 from dan.landing.features.refuse_existing import refuse_existing
 from dan.landing.features.refuse_feature import refuse_feature
+from dan.landing.features.require_verified_predecessor import require_verified_predecessor
 from dan.landing.features.store import FeatureStore
 from dan.landing.folders.cut import wo_cut_folder
 from dan.landing.folders.membership import warn_missing_partners
@@ -16,6 +17,7 @@ from dan.landing.review.records import read_landing_rows
 from dan.landing.shared.commands import CONFLICT, die
 from dan.landing.wo_trees.attempt_entry import attempt_entry
 from dan.landing.wo_trees.cut import cut_zone, emit_folder
+from dan.landing.wo_trees.predecessor_link import predecessor_link
 from dan.model.errors import JjError
 from dan.model.policy_fault import PolicyFault
 from dan.ports.landing import LandingPorts
@@ -75,6 +77,9 @@ def _complete(ports: LandingPorts, team: Team, predecessor: str, entry, group: s
     if entry.consumed_by:
         return
     successor, intent = entry.outcome.successor, entry.intent
+    link = predecessor_link(ports, team, predecessor, entry.root, _record(ports, team, predecessor)[0])
+    facts = {"group": group, "parent": intent.parent, "goal": intent.goal, "done_when": done,
+             "dependencies": intent.dependencies} | link
     rec, retired = _record(ports, team, successor)
     correction = {"root": entry.root, "submission_id": entry.submission_id, "successor": successor}
     if rec:
@@ -87,9 +92,9 @@ def _complete(ports: LandingPorts, team: Team, predecessor: str, entry, group: s
         fields["part"] = intent.part
     if intent.parent:
         cut_child(ports, team, group, successor, intent.parent, list(intent.dependencies), None, intent.goal, done,
-                  correction=fields)
+                  correction=fields, predecessor_facts=facts)
     else:
-        _cut_folder(ports, team, entry, group, done, rec, retired, fields)
+        _cut_folder(ports, team, entry, facts, rec, retired, fields)
     ports.rejection_history.consume(entry.root, entry.submission_id, successor=successor, team_root=team.root)
 
 
@@ -103,12 +108,13 @@ def _record(ports: LandingPorts, team: Team, wo: str) -> tuple[dict | None, bool
     return json.loads(ports.files.read_text(path)), retired
 
 
-def _cut_folder(ports: LandingPorts, team: Team, entry, group: str, done: str, rec: dict | None, retired: bool,
+def _cut_folder(ports: LandingPorts, team: Team, entry, facts: dict, rec: dict | None, retired: bool,
                 fields: dict) -> None:
     """The successor outside any feature: registered, and its folder and record made unless it is retired or its
     folder is there."""
     intent, successor = entry.intent, entry.outcome.successor
-    register = partial(_register, ports, entry, group, done, fields["attempt_of"])
+    group, done = facts["group"], facts["done_when"]
+    register = partial(_register, ports, entry, facts, fields["attempt_of"])
     if retired or (rec and ports.files.exists(team.root / "wo" / group / successor)):
         register()
         return
@@ -122,12 +128,17 @@ def _cut_folder(ports: LandingPorts, team: Team, entry, group: str, done: str, r
     wo_cut_folder(ports, team, group, successor, None, None, intent.goal, done, feature=fields)
 
 
-def _register(ports: LandingPorts, entry, group: str, done: str, predecessor: str) -> None:
-    """The successor's ccwko order outside any feature. One ccwko lacks is cut, whatever the local record says. One it
-    has is kept when it is this correction, and raises PolicyFault naming the differing fields when it is not."""
+def _register(ports: LandingPorts, entry, facts: dict, predecessor: str) -> None:
+    """The successor's ccwko order outside any feature. One ccwko lacks is cut once require_verified_predecessor
+    accepts predecessor, whatever the local record says. One it has is kept when it is this correction, and raises
+    PolicyFault naming the differing fields when it is not."""
     intent, successor = entry.intent, entry.outcome.successor
+    group, done = facts["group"], facts["done_when"]
     found = ports.feature_policy.order(successor, store=ports.promotion_store)
     if found is None:
+        read = getattr(ports.feature_policy, "order_state", None)
+        require_verified_predecessor(ports, f"wo-cut --attempt-of {predecessor}", predecessor, facts,
+                                     read(predecessor, store=ports.promotion_store) if read else None)
         ports.feature_policy.cut(
             successor, store=ports.promotion_store, group=group, goal=intent.goal, done_when=done,
             at=stamp(ports.clock.now(), Stamp.UTC), actor=ports.actor, parent=None,
