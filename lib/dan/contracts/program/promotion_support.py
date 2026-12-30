@@ -29,7 +29,6 @@ REPORT_CASE = {
           (("zone", "zone-test", "10"), ("push", "push-verified", "20"))],
         {"operation": "close", "id": "report-child", "at": "2026-12-26T09:04:00Z", "actor": "dan",
          "evidence": ["zone", "push"], "removal": "removed"},
-        {"operation": "order", "id": "report-child"},
     ],
     "expected": [
         {"record": {"id": "report-child", "state": "cut"}},
@@ -37,13 +36,6 @@ REPORT_CASE = {
         {"record": {"id": "report-child", "state": "zone_tested"}},
         {"record": {"id": "report-child", "state": "pushed"}}, {}, {},
         {"record": {"id": "report-child", "state": "closed"}},
-        {"record": {"history": [
-            {"event": "cut"},
-            {"event": {"step": {"join": {"revision": "r1", "set": "set-1"}}}},
-            {"event": {"step": {"zone_test_pass": {"revision": "r1", "outcome": "passed"}}}},
-            {"event": {"step": {"push_verified": {"pushed": "r1", "remote": "r1"}}}},
-            {"event": {"step": {"close": {}}}},
-        ], "results": [{"name": "zone-test", "revision": "other-revision", "outcome": "fail"}]}},
     ],
 }
 

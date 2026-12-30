@@ -9,6 +9,7 @@ from dan.model.correction_input import CorrectionInput
 from dan.model.correction_result import CorrectionResult
 from dan.model.feature import Feature
 from dan.model.files import FilePath
+from dan.model.lifecycle_fact import LifecycleFact
 from dan.model.order_identity import OrderIdentity
 from dan.model.order_state import OrderState
 from dan.model.parse_close_evidence import parse_close_evidence
@@ -60,6 +61,7 @@ class FakePolicy:
                             if step["operation"] == "correction"})
         self._stored: dict[tuple[str | None, str | None], list[dict]] = {}
         self._orders: set[tuple[str | None, str | None]] = set()
+        self._facts: dict[tuple[str | None, str | None], list[LifecycleFact]] = {}
         self._calls: dict[str, list[dict]] = {}
         for fixture in fixtures:
             for case in promotion_cases(fixture, lifecycle=True):
@@ -125,6 +127,29 @@ class FakePolicy:
 
     def close_evidence(self, order: str, *, store: FilePath) -> tuple[str, ...]:
         return parse_close_evidence(self._replay("order", id=order)["record"])
+
+    def lifecycle_facts(self, order: str, *, store: FilePath) -> tuple[LifecycleFact, ...]:
+        key = _history_key(store, order)
+        if key not in self._orders:
+            raise PolicyFault("absent")
+        return tuple(self._facts.get(key, ()))
+
+    def report_join(self, order: str, *, store: FilePath, revision: str, set: str | None = None) -> dict:
+        return self._report(order, store, LifecycleFact(kind="join", revision=revision, set=set),
+                            revision=revision, set=set)
+
+    def report_zone_test(self, order: str, *, store: FilePath, revision: str) -> dict:
+        return self._report(order, store, LifecycleFact(kind="zone-test-pass", revision=revision, outcome="passed"),
+                            revision=revision)
+
+    def report_push_verified(self, order: str, *, store: FilePath, pushed: str, remote: str) -> dict:
+        return self._report(order, store, LifecycleFact(kind="push-verified", pushed=pushed, remote=remote),
+                            pushed=pushed, remote=remote)
+
+    def _report(self, order: str, store: FilePath, fact: LifecycleFact, **arguments: object) -> dict:
+        record = self._replay(fact.kind, id=order, **arguments)["record"]
+        self._facts.setdefault(_history_key(store, order), []).append(fact)
+        return record
 
     def feature(self, parent: str, *, store: FilePath) -> Feature:
         return Feature.from_answer(self._replay("feature", parent=parent)["answer"])

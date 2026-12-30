@@ -11,6 +11,7 @@ from dan.model.correction_result import CorrectionResult
 from dan.model.errors import ProcessError
 from dan.model.feature import Feature
 from dan.model.files import FilePath
+from dan.model.lifecycle_fact import LifecycleFact
 from dan.model.order_identity import OrderIdentity
 from dan.model.order_state import OrderState
 from dan.model.parse_close_evidence import parse_close_evidence
@@ -122,6 +123,22 @@ class Ccwko:
     def close_evidence(self, order: str, *, store: FilePath) -> tuple[str, ...]:
         return parse_close_evidence(self._ask(["show", order, "--store", str(store), "--json"], _record,
                                               absent=(4, "not-found")))
+
+    def lifecycle_facts(self, order: str, *, store: FilePath) -> tuple[LifecycleFact, ...]:
+        return LifecycleFact.from_history(self._ask(["show", order, "--store", str(store), "--json"], _record,
+                                                    absent=(4, "not-found")))
+
+    def report_join(self, order: str, *, store: FilePath, revision: str, set: str | None = None) -> dict:
+        joined = [] if set is None else ["--set", set]
+        return self._ask(["join", order, "--revision", revision, *joined, "--store", str(store), "--json"], _record)
+
+    def report_zone_test(self, order: str, *, store: FilePath, revision: str) -> dict:
+        return self._ask(["zone-test-pass", order, "--revision", revision, "--outcome", "passed",
+                          "--store", str(store), "--json"], _record)
+
+    def report_push_verified(self, order: str, *, store: FilePath, pushed: str, remote: str) -> dict:
+        return self._ask(["push-verified", order, "--pushed", pushed, "--remote", remote,
+                          "--store", str(store), "--json"], _record)
 
     def stored_results(self, order: str, *, store: FilePath) -> StoredResults:
         try:

@@ -1,6 +1,7 @@
 from dan.model.policy_result import PolicyResult
 
-_LIFECYCLE = ("cut", "feature", "add-dependency", "close", "cleanup-pending", "cleanup-resolved")
+_LIFECYCLE = ("cut", "join", "zone-test-pass", "push-verified", "feature", "add-dependency", "close",
+              "cleanup-pending", "cleanup-resolved")
 
 
 def _lifecycle_case(name: str, step: dict, expected: dict) -> dict:

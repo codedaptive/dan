@@ -4,6 +4,7 @@ from typing import Protocol
 from dan.model.close_disposition import CloseDisposition
 from dan.model.feature import Feature
 from dan.model.files import FilePath
+from dan.model.lifecycle_fact import LifecycleFact
 from dan.model.order_identity import OrderIdentity
 from dan.model.order_state import OrderState
 from dan.model.pending_cleanup import PendingCleanup
@@ -27,6 +28,14 @@ class FeaturePolicy(Protocol):
 
     def close(self, child: str, *, store: FilePath, at: str, actor: str, disposition: CloseDisposition,
               evidence: Sequence[str] = ()) -> Mapping: ...
+
+    def report_join(self, order: str, *, store: FilePath, revision: str, set: str | None = None) -> Mapping: ...
+
+    def report_zone_test(self, order: str, *, store: FilePath, revision: str) -> Mapping: ...
+
+    def report_push_verified(self, order: str, *, store: FilePath, pushed: str, remote: str) -> Mapping: ...
+
+    def lifecycle_facts(self, order: str, *, store: FilePath) -> tuple[LifecycleFact, ...]: ...
 
     def cleanup_pending(self, *, store: FilePath) -> tuple[PendingCleanup, ...]: ...
 
