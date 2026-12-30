@@ -192,10 +192,11 @@ class _OrderIdentity:
 
 
 @pytest.mark.parametrize("case", [
-    "verified", "open", "absent-state", "empty-state", "absent-identity", "goal-mismatch", "attempt-mismatch",
-    "absent-results", "missing-store", "empty-results", "malformed-results", "test-missing", "push-missing", "stale-pair",
-    "test-failed", "push-failed", "wrong-link", "missing-link", "empty-receipt", "missing-ref", "missing-sha", "wrong-sha",
-    "ambiguous-pairs", "superseded-test",
+    "verified", "reversed", "competing-pair", "opaque-evidence", "open", "absent-state", "empty-state",
+    "absent-identity", "goal-mismatch", "attempt-mismatch", "absent-results", "missing-store", "empty-results",
+    "malformed-results", "no-closing-ids", "empty-closing-ids", "one-closing-id", "three-closing-ids",
+    "duplicate-closing-id", "duplicate-result-id", "test-missing", "push-missing", "test-wrong-kind", "push-wrong-kind",
+    "test-failed", "push-failed", "stale-pair",
 ])
 def test_require_verified_predecessor(case):
     identity = _OrderIdentity("previous", "app", "parent-a", "Build", "Done", "earlier", ("producer",))
@@ -205,6 +206,9 @@ def test_require_verified_predecessor(case):
                         "land", ("checks/zone-pass.json",))
     push = PolicyResult("push-id", "push-verified", "pass", "rev-a", "app", "2026-12-29T12:01:00Z",
                         "land", ("ref=refs/heads/app", "sha=rev-a", "zone-test-id=test-id"))
+    other_test = replace(test, id="other-test")
+    other_push = replace(push, id="other-push", evidence=("ref=refs/heads/app", "sha=rev-a",
+                                                         "zone-test-id=other-test"))
     state = {"open": "open", "absent-state": None, "empty-state": ""}.get(case, "closed")
     if case == "absent-identity":
         identity = None
@@ -212,30 +216,28 @@ def test_require_verified_predecessor(case):
         identity = replace(identity, goal="Different")
     elif case == "attempt-mismatch":
         identity = replace(identity, attempt_of="other")
-    if case == "stale-pair":
-        push = replace(push, revision="old-rev")
+    if case == "test-wrong-kind":
+        test = replace(test, name="approval")
+    if case == "push-wrong-kind":
+        push = replace(push, name="approval")
     if case == "test-failed":
         test = replace(test, outcome="fail")
     if case == "push-failed":
         push = replace(push, outcome="fail")
-    if case == "wrong-link":
-        push = replace(push, evidence=("ref=refs/heads/app", "sha=rev-a", "zone-test-id=other"))
-    if case == "missing-link":
-        push = replace(push, evidence=("ref=refs/heads/app", "sha=rev-a"))
-    if case == "empty-receipt":
-        test = replace(test, evidence=())
-    if case == "missing-ref":
-        push = replace(push, evidence=("sha=rev-a", "zone-test-id=test-id"))
-    if case == "missing-sha":
-        push = replace(push, evidence=("ref=refs/heads/app", "zone-test-id=test-id"))
-    if case == "wrong-sha":
-        push = replace(push, evidence=("ref=refs/heads/app", "sha=old-rev", "zone-test-id=test-id"))
+    if case == "stale-pair":
+        push = replace(push, revision="old-rev")
+    if case == "opaque-evidence":
+        test, push = replace(test, evidence=()), replace(push, evidence=("uninterpreted",))
     results = (() if case == "test-missing" else (test,)) + (() if case == "push-missing" else (push,))
-    if case == "ambiguous-pairs":
-        results += (replace(test, id="test-2"), replace(push, id="push-2",
-                    evidence=("ref=refs/heads/app", "sha=rev-a", "zone-test-id=test-2")))
-    if case == "superseded-test":
-        results += (replace(test, id="test-2", supersedes="test-id"),)
+    if case not in ("verified", "reversed", "opaque-evidence"):
+        results += (other_test, other_push)
+    if case == "duplicate-result-id":
+        results += (test,)
+    closing_ids = {
+        "no-closing-ids": None, "empty-closing-ids": (), "one-closing-id": ("test-id",),
+        "three-closing-ids": ("test-id", "push-id", "other-test"),
+        "duplicate-closing-id": ("test-id", "test-id"), "reversed": ("push-id", "test-id"),
+    }.get(case, ("test-id", "push-id"))
     result_state = {"absent-results": "absent-order", "missing-store": "missing-store", "empty-results": "empty",
                     "malformed-results": "malformed"}.get(case, "results")
     if result_state != "results":
@@ -245,11 +247,19 @@ def test_require_verified_predecessor(case):
         feature_policy=SimpleNamespace(order=Mock(return_value=identity)),
         promotion=SimpleNamespace(stored_results=Mock(return_value=SimpleNamespace(state=result_state, results=results))),
     )
-    if case == "verified":
-        assert require_verified_predecessor(ports, "wo-cut", "previous", facts, state) is None
+    if case in ("verified", "reversed", "competing-pair", "opaque-evidence"):
+        assert require_verified_predecessor(ports, "wo-cut", "previous", facts, state, closing_ids=closing_ids) is None
         ports.promotion.stored_results.assert_called_once_with("previous", store=Path("team/ccwko/store"))
     else:
         with pytest.raises(SystemExit) as refusal:
-            require_verified_predecessor(ports, "wo-cut", "previous", facts, state)
+            require_verified_predecessor(ports, "wo-cut", "previous", facts, state, closing_ids=closing_ids)
         assert refusal.value.code == 3 and refusal.value.rule == "predecessor-unverified"
+        message = str(ports.emit.call_args.args[0])
+        assert "previous" in message
+        failing = {"one-closing-id": "test-id", "duplicate-closing-id": "test-id", "duplicate-result-id": "test-id",
+                   "test-missing": "test-id", "push-missing": "push-id",
+                   "test-wrong-kind": "test-id", "push-wrong-kind": "push-id", "test-failed": "test-id",
+                   "push-failed": "push-id", "stale-pair": "push-id"}.get(case)
+        if failing:
+            assert failing in message
     ports.feature_policy.order.assert_called_once_with("previous", store=Path("team/ccwko/store"))

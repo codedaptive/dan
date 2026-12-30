@@ -163,7 +163,22 @@ def test_wo_cut_attempt_feature_slot(slot_case, case):
         c.setup.team.log({"landed": predecessor, "zone": "app", "done": "retained done",
                           "commit": "rev1", "ref": "refs/heads/app", "sha": "rev1"})
     before = c.ccwko("feature", "parent")
+    if case == "withdrawn":
+        files = {path.relative_to(c.store): path.read_bytes() for path in c.store.rglob("*") if path.is_file()}
+        history = c.setup.ports.rejection_history.entry_for_order(
+            predecessor, team_root=c.setup.team.root, successor="successor")
     result = c.land("wo-cut", "--attempt-of", predecessor, "successor")
+    if case == "withdrawn":
+        assert result.returncode == 3, result.stderr
+        assert "predecessor-not-closed" in result.stderr
+        assert predecessor in result.stderr and "designer" in result.stderr.lower()
+        assert c.ccwko("feature", "parent") == before
+        assert {path.relative_to(c.store): path.read_bytes() for path in c.store.rglob("*") if path.is_file()} == files
+        assert not c.setup.team.wo_file("successor").exists()
+        assert not (c.setup.team.root / "wo/app" / "successor").exists()
+        assert c.setup.ports.rejection_history.entry_for_order(
+            predecessor, team_root=c.setup.team.root, successor="successor") == history
+        return
     if case in ("open", "stale", "stale-open", "tip-open", "foreign-parent", "wrong-group", "ambiguous", "missing"):
         assert result.returncode == 3, result.stderr
         assert ("attempt-still-open" if case in ("open", "tip-open") else "group-taken") in result.stderr
@@ -191,7 +206,7 @@ def test_wo_cut_attempt_feature_slot(slot_case, case):
         assert history.consumed_by == "successor"
         assert local["correction"] == {"root": history.root, "submission_id": "submission", "successor": "successor"}
         local_bytes = c.setup.team.wo_file("successor").read_bytes()
-    if case in ("closed", "withdrawn", "replay", "landed-metadata"):
+    if case in ("closed", "replay", "landed-metadata"):
         after = c.ccwko("feature", "parent")
         files = {path.relative_to(c.store): path.read_bytes() for path in c.store.rglob("*") if path.is_file()}
         again = c.land("wo-cut", "--attempt-of", predecessor, "successor")
