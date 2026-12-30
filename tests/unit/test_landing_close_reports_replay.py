@@ -30,6 +30,7 @@ class LifecycleFact:
     ("stored-ref-missing", ("ref",), ()),
     ("stored-sha-missing", ("sha",), ()),
     ("saved-ref-missing", ("ref",), ()),
+    ("saved-ref-stored-sha-missing", ("saved ref", "stored sha"), ()),
     ("saved-sha-missing", ("sha",), ()),
     ("stored-ref-empty", ("ref",), ()),
     ("stored-sha-empty", ("sha",), ()),
@@ -57,7 +58,7 @@ def test_finish_zone_order_report_replay(landing_case, monkeypatch, case, missin
     tree = team.root / "wo/app/order-a"
     saved = {"kind": "removed", "ids": ["test-id", "push-id"], "revision": "rev-a",
              "ref": "refs/heads/app", "sha": "rev-a", "error": ""}
-    if case == "saved-ref-missing":
+    if case in ("saved-ref-missing", "saved-ref-stored-sha-missing"):
         del saved["ref"]
     if case == "saved-sha-missing":
         del saved["sha"]
@@ -74,7 +75,7 @@ def test_finish_zone_order_report_replay(landing_case, monkeypatch, case, missin
     evidence = ["ref=refs/heads/app", "sha=rev-a", "zone-test-id=test-id"]
     if case == "stored-ref-missing":
         evidence.remove("ref=refs/heads/app")
-    if case == "stored-sha-missing":
+    if case in ("stored-sha-missing", "saved-ref-stored-sha-missing"):
         evidence.remove("sha=rev-a")
     if case == "stored-ref-empty":
         evidence[0] = "ref="
