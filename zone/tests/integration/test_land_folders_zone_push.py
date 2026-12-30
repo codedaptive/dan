@@ -1,7 +1,9 @@
 # codechi:test zit
 import json
+import sys
+from dataclasses import dataclass, is_dataclass
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
@@ -22,7 +24,15 @@ from dan.testing.landing_folders import folder_case
     "Authentication failed", "could not read from remote",
     "does not appear to be a git repository", "Permission denied", "other git failure",
 ])
-def test_land_zone(case, capsys):
+def test_land_zone(case, capsys, monkeypatch):
+    @dataclass(frozen=True)
+    class CloseDisposition:
+        kind: str
+        error: str = ""
+
+    module = ModuleType("dan.model.close_disposition")
+    module.CloseDisposition = CloseDisposition
+    monkeypatch.setitem(sys.modules, module.__name__, module)
     from dan.landing.folders.zone_push import land_zone
     from dan.landing.shared.seat_recipient import seat_recipient
 
@@ -60,9 +70,10 @@ def test_land_zone(case, capsys):
         results = tuple(stored.get(order, ()))
         return SimpleNamespace(state="results" if results else "empty", results=results)
 
-    def close(order, *, store, evidence, **kwargs):
+    def close(order, *, store, evidence, disposition, **kwargs):
         assert store == ports.promotion_store
-        events.append(("close", order, tuple(evidence)))
+        assert is_dataclass(disposition) and type(disposition).__name__ == "CloseDisposition"
+        events.append(("close", order, tuple(evidence), disposition.kind, disposition.error))
         if case == "close-refused":
             raise PolicyFault("close-refused")
         return {}
@@ -200,7 +211,8 @@ def test_land_zone(case, capsys):
         retired = live.with_suffix(".retired.json")
         tree = team.root / "wo" / zone / wo
         assert ports.files.exists(live) == (wo not in removed)
-        assert ports.files.exists(tree) == (wo not in removed)
+        refused_after_removal = case == "close-refused" and any(event[:2] == ("close", wo) for event in events)
+        assert ports.files.exists(tree) == (wo not in removed and not refused_after_removal)
         assert not ports.files.exists(retired)
         if wo in removed:
             assert not any(call[1] == "uninit" and str(tree) in call for call in ting_calls)
@@ -243,9 +255,14 @@ def test_land_zone(case, capsys):
         close_index = next(i for i, event in enumerate(events) if event[0] == "close" and event[1] == order)
         assert test_index < push_call < verified < pre_read < push_index < read < close_index
         assert set(events[close_index][2]) == {test_result.id, push_result.id}
-        if order in removed:
-            removal = next(i for i, event in enumerate(events) if event == ("remove", order))
-            assert close_index < removal
+        removal = next(i for i, event in enumerate(events) if event == ("remove", order))
+        assert read < removal < close_index
+        assert events[close_index][3:] == ("removed", "")
+    if case == "remove-fails":
+        failure_close = next(event for event in events if event[:2] == ("close", "one"))
+        assert failure_close[3:] == ("clean-failed", "cannot remove one")
+        assert events.index(("remove", "one")) < events.index(failure_close)
+        assert ports.files.exists(team.root / "wo/app/one")
     if case == "closed-order":
         assert not any(event[0] in ("record", "close") and event[1] == "one" for event in events)
     if case == "replayed":

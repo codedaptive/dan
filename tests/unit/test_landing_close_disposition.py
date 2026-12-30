@@ -1,0 +1,144 @@
+import sys
+from copy import deepcopy
+from dataclasses import dataclass, is_dataclass, replace
+from pathlib import Path
+from types import ModuleType, SimpleNamespace
+
+import pytest
+
+from dan.fakes.team import RequestTeam
+from dan.model.errors import JjError
+from dan.model.pending_cleanup import PendingCleanup
+from dan.model.policy_fault import PolicyFault
+from dan.model.policy_result import PolicyResult
+from dan.testing.landing_folders import folder_case
+
+
+@dataclass(frozen=True)
+class CloseDisposition:
+    kind: str
+    error: str = ""
+
+
+@pytest.mark.parametrize("case", [
+    "removed", "kept", "bad-remote", "missing-test", "failed-test", "stale-test", "no-receipt",
+    "remove-failed", "close-refused",
+])
+def test_finish_zone_order(case, monkeypatch):
+    module = ModuleType("dan.model.close_disposition")
+    module.CloseDisposition = CloseDisposition
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+    from dan.landing.folders.finish_zone_order import finish_zone_order
+
+    ports = folder_case()
+    team = RequestTeam(ports)
+    ports.promotion_store = Path("team/ccwko/store")
+    ports.actor = "land"
+    tree = team.root / "wo/app/order-a"
+    ports.files.ensure_folder(tree)
+    ports.files.write_text(tree / "work", "contents")
+    rec = {"wo": "order-a", "zone": "app", "tree": str(tree), "workspace": "order-a", "joined": "joined"}
+    team.save_wo(rec)
+    test = PolicyResult("test-id", "zone-test", "pass", "rev-a", "app", "2026-12-29T12:00:00Z",
+                        "land", ("receipt-a",))
+    if case == "failed-test":
+        test = replace(test, outcome="fail")
+    if case == "stale-test":
+        test = replace(test, revision="rev-old")
+    if case == "no-receipt":
+        test = replace(test, evidence=())
+    results = [] if case == "missing-test" else [test]
+    events, closes, pending = [], [], []
+
+    def record(order, result, *, store):
+        assert order == "order-a" and store == ports.promotion_store
+        assert isinstance(result, PolicyResult)
+        events.append("record")
+        results.append(result)
+
+    def read(order, *, store):
+        assert order == "order-a" and store == ports.promotion_store
+        events.append("read")
+        return SimpleNamespace(state="results" if results else "empty", results=tuple(results))
+
+    def close(order, *, store, evidence, disposition, **kwargs):
+        assert order == "order-a" and store == ports.promotion_store
+        assert is_dataclass(disposition) and type(disposition).__name__ == "CloseDisposition"
+        assert type(disposition).__dataclass_params__.frozen
+        events.append("close")
+        closes.append((tuple(evidence), disposition.kind, disposition.error))
+        if case == "close-refused" and len(closes) == 1:
+            raise PolicyFault("close-refused")
+        if disposition.kind == "clean-failed":
+            pending.append(PendingCleanup(order, "app", disposition.error))
+        return {}
+
+    def cleanup_pending(*, store):
+        assert store == ports.promotion_store
+        events.append("pending")
+        return tuple(pending)
+
+    def cleanup_resolved(order, *, store, **kwargs):
+        assert order == "order-a" and store == ports.promotion_store
+        assert not ports.files.exists(tree)
+        events.append("resolved")
+        pending.clear()
+        return {}
+
+    def remove(*args, **kwargs):
+        events.append("remove")
+        if case == "remove-failed" and events.count("remove") == 1:
+            raise JjError("cannot remove folder")
+        ports.files.remove_tree(tree)
+
+    ports.promotion = SimpleNamespace(record_result=record, stored_results=read)
+    ports.feature_policy = SimpleNamespace(close=close, cleanup_pending=cleanup_pending,
+                                           cleanup_resolved=cleanup_resolved)
+    args = dict(zone="app", revision="rev-a", zone_test_id="test-id", ref="refs/heads/app",
+                sha="wrong" if case == "bad-remote" else "rev-a", state="open", remove=remove,
+                deliberately_keep=case == "kept")
+    try:
+        finish_zone_order(ports, team, rec, **args)
+    except PolicyFault:
+        if case != "close-refused":
+            raise
+
+    if case in ("bad-remote", "missing-test", "failed-test", "stale-test", "no-receipt"):
+        assert ports.files.exists(tree / "work")
+        assert not closes and "remove" not in events
+        return
+
+    pushes = [result for result in results if result.name == "push-verified"]
+    assert len(pushes) == 1
+    assert (pushes[0].outcome, pushes[0].revision, pushes[0].scope) == ("pass", "rev-a", "app")
+    assert closes[0][0] == ("test-id", pushes[0].id)
+    assert events.index("record") < max(i for i, event in enumerate(events) if event == "read") < events.index("close")
+    if case == "kept":
+        assert ports.files.exists(tree / "work")
+        assert "remove" not in events
+        assert closes[0][1:] == ("kept", "")
+        return
+    assert events.index("remove") < events.index("close")
+    if case == "remove-failed":
+        assert ports.files.exists(tree / "work")
+        assert closes[0][1:] == ("clean-failed", "cannot remove folder")
+        assert pending == [PendingCleanup("order-a", "app", "cannot remove folder")]
+        finish_zone_order(ports, team, deepcopy(team.wo("order-a")), **(args | {"state": "closed"}))
+        assert not ports.files.exists(tree)
+        assert events.index("pending") < len(events) - 1
+        assert [event for event in events if event in ("pending", "remove", "resolved")] == [
+            "remove", "pending", "remove", "resolved"]
+        assert events[-1] == "resolved" and not pending and len(closes) == 1
+    elif case == "close-refused":
+        assert not ports.files.exists(tree)
+        assert closes[0][1:] == ("removed", "")
+        saved = deepcopy(team.wo("order-a"))
+        assert saved.get("verified_close")
+        finish_zone_order(ports, team, saved, **args)
+        assert not ports.files.exists(tree)
+        assert events.count("remove") == 1
+        assert len(closes) == 2 and closes[1] == closes[0]
+        assert len([result for result in results if result.name == "push-verified"]) == 1
+    else:
+        assert not ports.files.exists(tree)
+        assert closes[0][1:] == ("removed", "")

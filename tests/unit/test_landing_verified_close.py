@@ -39,17 +39,21 @@ def test_record_zone_order_test(receipts, recorded):
 
 
 @pytest.mark.parametrize("case", [
-    "success", "absent-order", "missing-store", "malformed", "empty", "zone-missing", "push-missing",
-    "zone-failed", "push-failed", "zone-stale", "push-stale", "zone-wrong-kind", "push-wrong-kind",
-    "zone-wrong-id", "push-wrong-id", "zone-empty-evidence", "push-empty-evidence", "remote-mismatch",
-    "missing-test-id", "superseded-test-id",
+    "removed", "kept", "clean-failed", "absent-order", "missing-store", "malformed", "empty",
+    "zone-missing", "push-missing", "zone-failed", "push-failed", "zone-stale", "push-stale",
+    "zone-wrong-kind", "push-wrong-kind", "zone-wrong-scope", "push-wrong-scope", "zone-wrong-id",
+    "push-wrong-id", "zone-empty-evidence", "push-empty-evidence", "remote-mismatch", "missing-test-id",
+    "superseded-test-id", "superseded-push-id", "duplicate-test-id", "duplicate-push-id",
 ])
 def test_close_verified_order(case):
     events = Mock()
     promotion = SimpleNamespace(record_result=Mock(), stored_results=Mock())
     feature_policy = SimpleNamespace(close=Mock(return_value={}))
+    disposition = SimpleNamespace(kind=case, error="permission denied" if case == "clean-failed" else "")
+    disposition_for = Mock(return_value=disposition)
     events.attach_mock(promotion.record_result, "record")
     events.attach_mock(promotion.stored_results, "read")
+    events.attach_mock(disposition_for, "disposition")
     events.attach_mock(feature_policy.close, "close")
     ports = SimpleNamespace(promotion=promotion, feature_policy=feature_policy,
                             promotion_store=Path("team/ccwko/store"),
@@ -75,6 +79,10 @@ def test_close_verified_order(case):
             test = replace(test, name="approval")
         if case == "push-wrong-kind":
             push = replace(push, name="approval")
+        if case == "zone-wrong-scope":
+            test = replace(test, scope="other")
+        if case == "push-wrong-scope":
+            push = replace(push, scope="other")
         if case == "zone-wrong-id":
             test = replace(test, id="different-test-id")
         if case == "push-wrong-id":
@@ -88,17 +96,25 @@ def test_close_verified_order(case):
         results = (() if case == "zone-missing" else (test,)) + (() if case == "push-missing" else (push,))
         if case == "superseded-test-id":
             results += (replace(test, id="later-test-id", supersedes="test-id"),)
+        if case == "superseded-push-id":
+            results += (replace(push, id="later-push-id", supersedes=push.id),)
+        if case == "duplicate-test-id":
+            results += (test,)
+        if case == "duplicate-push-id":
+            results += (push,)
         return SimpleNamespace(state="results", results=results)
 
     promotion.stored_results.side_effect = read_results
     closed = close_verified_order(ports, order="order-a", zone="app", revision="rev-a",
                                   zone_test_id=None if case == "missing-test-id" else "test-id",
-                                  ref="refs/heads/app", sha="different-rev" if case == "remote-mismatch" else "rev-a")
+                                  ref="refs/heads/app", sha="different-rev" if case == "remote-mismatch" else "rev-a",
+                                  disposition_for=disposition_for)
 
     if case == "remote-mismatch":
         assert closed is False
         promotion.record_result.assert_not_called()
         promotion.stored_results.assert_not_called()
+        disposition_for.assert_not_called()
         feature_policy.close.assert_not_called()
         return
     promotion.record_result.assert_called_once()
@@ -112,28 +128,34 @@ def test_close_verified_order(case):
         assert closed is False
         assert not any(item.startswith("zone-test-id=") for item in push.evidence)
         promotion.stored_results.assert_not_called()
+        disposition_for.assert_not_called()
         feature_policy.close.assert_not_called()
         return
     assert "zone-test-id=test-id" in push.evidence
     assert promotion.stored_results.call_count == 2
     for call in promotion.stored_results.call_args_list:
         assert call.args == ("order-a",) and call.kwargs == {"store": Path("team/ccwko/store")}
-    if case != "success":
+    if case not in ("removed", "kept", "clean-failed"):
         assert closed is False
+        disposition_for.assert_not_called()
         feature_policy.close.assert_not_called()
         assert [call[0] for call in events.mock_calls] == ["read", "record", "read"]
         return
     assert closed is True
+    disposition_for.assert_called_once_with(("test-id", push.id))
     feature_policy.close.assert_called_once()
     call = feature_policy.close.call_args
-    assert call.args[0] == "order-a" and call.kwargs["store"] == Path("team/ccwko/store")
+    assert call.args == ("order-a",) and call.kwargs["store"] == Path("team/ccwko/store")
     assert tuple(call.kwargs["evidence"]) == ("test-id", push.id)
-    assert not call.kwargs.get("removed", False)
-    assert not call.kwargs.get("kept") and call.kwargs.get("clean_failed") is None
-    assert [call[0] for call in events.mock_calls] == ["read", "record", "read", "close"]
+    assert call.kwargs["disposition"] is disposition
+    assert not {"removed", "kept", "clean_failed"} & call.kwargs.keys()
+    assert [call[0] for call in events.mock_calls] == ["read", "record", "read", "disposition", "close"]
 
 
-@pytest.mark.parametrize("second_revision", ["rev-a", "rev-b"], ids=["same-revision", "new-revision"])
+@pytest.mark.parametrize("second_revision", ["rev-a", "rev-b", "named", "named-missing", "named-stale",
+                                             "named-failed", "named-superseded"],
+                         ids=["same-revision", "new-revision", "named-closing-ids", "named-missing",
+                              "named-stale", "named-failed", "named-superseded"])
 def test_close_verified_order_after_explicit_retry(second_revision):
     test_a = PolicyResult("test-a", "zone-test", "pass", "rev-a", "app", "2026-12-29T12:00:00Z",
                           "land", ("receipt-a",))
@@ -151,31 +173,61 @@ def test_close_verified_order_after_explicit_retry(second_revision):
         calls.append("read")
         if calls == ["read", "record", "read"]:
             return SimpleNamespace(state="malformed", results=())
-        return SimpleNamespace(state="results", results=tuple(results))
+        stored = tuple(results)
+        if len(calls) > 3 and second_revision == "named-missing":
+            stored = tuple(result for result in stored if result.id != "test-a")
+        if len(calls) > 3 and second_revision == "named-stale":
+            stored = tuple(replace(result, revision="old-rev") if result.id == "test-a" else result
+                           for result in stored)
+        if len(calls) > 3 and second_revision == "named-failed":
+            stored = tuple(replace(result, outcome="fail") if result.id == "test-a" else result for result in stored)
+        if len(calls) > 3 and second_revision == "named-superseded":
+            stored += (replace(test_a, id="later-test", supersedes="test-a"),)
+        return SimpleNamespace(state="results", results=stored)
 
     close = Mock(return_value={})
+    disposition = SimpleNamespace(kind="removed", error="")
+    disposition_for = Mock(return_value=disposition)
     ports = SimpleNamespace(promotion_store=Path("team/ccwko/store"), clock=SimpleNamespace(now=lambda: 0),
                             actor="land", promotion=SimpleNamespace(record_result=record, stored_results=read),
                             feature_policy=SimpleNamespace(close=close))
     assert close_verified_order(ports, order="order-a", zone="app", revision="rev-a", zone_test_id="test-a",
-                                ref="refs/heads/app", sha="rev-a") is False
+                                ref="refs/heads/app", sha="rev-a", disposition_for=disposition_for) is False
     assert calls == ["read", "record", "read"] and len(results) == 3
+    disposition_for.assert_not_called()
     close.assert_not_called()
     previous = results[-1]
-    test_id = "test-a" if second_revision == "rev-a" else "test-b"
-    assert close_verified_order(ports, order="order-a", zone="app", revision=second_revision, zone_test_id=test_id,
-                                ref="refs/heads/app", sha=second_revision) is True
-    assert calls == ["read", "record", "read", "read", "record", "read"]
-    assert len(results) == 4
-    current = results[-1]
-    assert previous.name == current.name == "push-verified" and previous.id != current.id
-    assert current.supersedes == previous.id
-    assert current.revision == second_revision and f"zone-test-id={test_id}" in current.evidence
-    assert [result.id for result in (previous, current) if result.id != current.supersedes] == [current.id]
+    named = second_revision.startswith("named")
+    revision = "rev-a" if named else second_revision
+    test_id = "test-a" if revision == "rev-a" else "test-b"
+    retry = {"closing_ids": (test_id, previous.id)} if named else {}
+    closed = close_verified_order(ports, order="order-a", zone="app", revision=revision, zone_test_id=test_id,
+                                  ref="refs/heads/app", sha=revision, disposition_for=disposition_for, **retry)
+    if named and second_revision != "named":
+        assert closed is False
+        assert calls == ["read", "record", "read", "read"] and len(results) == 3
+        disposition_for.assert_not_called()
+        close.assert_not_called()
+        return
+    assert closed is True
+    if named:
+        assert calls == ["read", "record", "read", "read"]
+        assert len(results) == 3
+        current = previous
+    else:
+        assert calls == ["read", "record", "read", "read", "record", "read"]
+        assert len(results) == 4
+        current = results[-1]
+        assert previous.name == current.name == "push-verified" and previous.id != current.id
+        assert current.supersedes == previous.id
+        assert current.revision == revision and f"zone-test-id={test_id}" in current.evidence
+    disposition_for.assert_called_once_with((test_id, current.id))
     close.assert_called_once()
     assert close.call_args.args == ("order-a",)
     assert tuple(close.call_args.kwargs["evidence"]) == (test_id, current.id)
     assert close.call_args.kwargs["store"] == Path("team/ccwko/store")
+    assert close.call_args.kwargs["disposition"] is disposition
+    assert not {"removed", "kept", "clean_failed"} & close.call_args.kwargs.keys()
 
 
 @dataclass(frozen=True)
