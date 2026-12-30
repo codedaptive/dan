@@ -3,6 +3,7 @@ from copy import deepcopy
 from dataclasses import dataclass, is_dataclass, replace
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -23,7 +24,7 @@ class CloseDisposition:
 
 @pytest.mark.parametrize("case", [
     "removed", "kept", "bad-remote", "missing-test", "failed-test", "stale-test", "no-receipt",
-    "remove-failed", "close-refused", "reappeared", "absent-without-attempt",
+    "remove-failed", "remove-failed-absent", "close-refused", "reappeared", "absent-without-attempt",
 ])
 def test_finish_zone_order(case, monkeypatch):
     module = ModuleType("dan.model.close_disposition")
@@ -113,7 +114,7 @@ def test_finish_zone_order(case, monkeypatch):
 
     def remove(*args, **kwargs):
         events.append("remove")
-        if case == "remove-failed" and events.count("remove") == 1:
+        if case in ("remove-failed", "remove-failed-absent") and events.count("remove") == 1:
             raise JjError("cannot remove folder")
         ports.files.remove_tree(tree)
 
@@ -125,14 +126,16 @@ def test_finish_zone_order(case, monkeypatch):
     args = dict(zone="app", revision="rev-a", zone_test_id="test-id", ref="refs/heads/app",
                 sha="wrong" if case == "bad-remote" else "rev-a", state="open", remove=remove,
                 deliberately_keep=("work", "notes") if case == "kept" else ())
-    if case in ("absent-without-attempt", "no-receipt"):
+    if case in ("absent-without-attempt", "missing-test", "no-receipt"):
         with pytest.raises(SystemExit) as refusal:
             finish_zone_order(ports, team, rec, **args)
         assert refusal.value.code == 3
         assert refusal.value.rule == "proof-unavailable"
         assert not closes and "remove" not in events
         assert not history
-        assert ports.files.exists(tree / "work") == (case == "no-receipt")
+        assert ports.files.exists(tree / "work") == (case != "absent-without-attempt")
+        if case == "missing-test":
+            assert "record" not in events
         return
 
     try:
@@ -141,7 +144,7 @@ def test_finish_zone_order(case, monkeypatch):
         if case not in ("close-refused", "reappeared"):
             raise
 
-    if case in ("bad-remote", "missing-test", "failed-test", "stale-test"):
+    if case in ("bad-remote", "failed-test", "stale-test"):
         assert ports.files.exists(tree / "work")
         assert not closes and "remove" not in events
         return
@@ -160,16 +163,32 @@ def test_finish_zone_order(case, monkeypatch):
         assert closes[0][1:] == ("kept", "")
         return
     assert events.index("remove") < events.index("close")
-    if case == "remove-failed":
+    if case in ("remove-failed", "remove-failed-absent"):
         assert ports.files.exists(tree / "work")
         assert closes[0][1:] == ("clean-failed", "cannot remove folder")
         assert pending == [PendingCleanup("order-a", "app", "cannot remove folder")]
-        finish_zone_order(ports, team, deepcopy(team.wo("order-a")), **(args | {"state": "closed"}))
+        saved = deepcopy(team.wo("order-a"))
+        if case == "remove-failed-absent":
+            ports.files.remove_tree(tree)
+            monkeypatch.setattr(team, "save_wo", Mock(wraps=team.save_wo))
+            with pytest.raises(SystemExit) as refusal:
+                finish_zone_order(ports, team, saved, **(args | {"state": "closed"}))
+            assert refusal.value.code == 3
+            assert refusal.value.rule == "proof-unavailable"
+            assert team.wo("order-a")["verified_close"] == saved["verified_close"]
+            assert saved["verified_close"]["kind"] == "clean-failed"
+            team.save_wo.assert_not_called()
+            assert events.count("remove") == 1 and "resolved" not in events
+            assert len(closes) == 1
+            assert pending == [PendingCleanup("order-a", "app", "cannot remove folder")]
+            return
+        finish_zone_order(ports, team, saved, **(args | {"state": "closed"}))
         assert not ports.files.exists(tree)
         assert events.index("pending") < len(events) - 1
         assert [event for event in events if event in ("pending", "remove", "resolved")] == [
             "remove", "pending", "remove", "resolved"]
         assert events[-1] == "resolved" and not pending and len(closes) == 1
+        assert team.wo("order-a")["verified_close"]["kind"] == "removed"
     elif case in ("close-refused", "reappeared"):
         assert not ports.files.exists(tree)
         assert closes[0][1:] == ("removed", "")
