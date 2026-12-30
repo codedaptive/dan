@@ -24,6 +24,8 @@ class LifecycleFact:
 @pytest.mark.parametrize("case, missing, conflict", [
     ("interrupted", (), ()),
     ("disposition", ("saved disposition",), ()),
+    ("kept-entries-missing", ("saved disposition",), ()),
+    ("clean-failed-error-missing", ("saved disposition",), ()),
     ("history", ("history",), ()),
     ("store", ("store",), ()),
     ("all", ("saved disposition", "history", "store"), ()),
@@ -56,8 +58,17 @@ def test_finish_zone_order_report_replay(landing_case, monkeypatch, case, missin
     ports.files.write_atomic = Mock(wraps=ports.files.write_atomic)
     ports.files.append = Mock(wraps=ports.files.append)
     tree = team.root / "wo/app/order-a"
+    if case in ("kept-entries-missing", "clean-failed-error-missing"):
+        ports.files.ensure_folder(tree)
+    ports.files.ensure_folder = Mock(wraps=ports.files.ensure_folder)
+    ports.files.remove_tree = Mock(wraps=ports.files.remove_tree)
     saved = {"kind": "removed", "ids": ["test-id", "push-id"], "revision": "rev-a",
              "ref": "refs/heads/app", "sha": "rev-a", "error": ""}
+    if case == "kept-entries-missing":
+        saved["kind"] = "kept"
+    if case == "clean-failed-error-missing":
+        saved["kind"] = "clean-failed"
+        del saved["error"]
     if case in ("saved-ref-missing", "saved-ref-stored-sha-missing"):
         del saved["ref"]
     if case == "saved-sha-missing":
@@ -122,6 +133,8 @@ def test_finish_zone_order_report_replay(landing_case, monkeypatch, case, missin
         ports.files.write_text.assert_not_called()
         ports.files.write_atomic.assert_not_called()
         ports.files.append.assert_not_called()
+        ports.files.ensure_folder.assert_not_called()
+        ports.files.remove_tree.assert_not_called()
         remove.assert_not_called()
         return
 

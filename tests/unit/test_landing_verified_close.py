@@ -127,13 +127,20 @@ def test_close_verified_order(case):
                   ref="" if case == "missing-ref" else "refs/heads/app",
                   sha="" if case == "missing-sha" else "different-rev" if case == "remote-mismatch" else "rev-a",
                   join_receipt={"revision": "rev-a", "set": None}, disposition_for=disposition_for)
-    unavailable = ("missing-test-id", "missing-ref", "missing-sha", "zone-empty-evidence", "push-empty-evidence")
+    missing_result = ("zone-missing", "zone-wrong-id", "push-missing", "push-wrong-id")
+    unavailable = ("missing-test-id", "missing-ref", "missing-sha", "zone-empty-evidence", "push-empty-evidence",
+                   *missing_result)
     mismatch = ("remote-mismatch", "stored-ref-mismatch", "stored-sha-mismatch")
     if case in (*unavailable, *mismatch):
         with pytest.raises(SystemExit) as refusal:
             close_verified_order(ports, **kwargs)
         assert refusal.value.code == 3
         assert refusal.value.rule == ("proof-unavailable" if case in unavailable else "proof-mismatch")
+        if case in missing_result:
+            diagnostic = " ".join(str(call.args[0]) for call in ports.emit.call_args_list if call.args)
+            assert "stored" in diagnostic and "result" in diagnostic
+            expected_id = "test-id" if case.startswith("zone-") else promotion.record_result.call_args.args[1].id
+            assert expected_id in diagnostic
         disposition_for.assert_not_called()
         feature_policy.report_join.assert_not_called()
         feature_policy.report_zone_test.assert_not_called()
@@ -219,20 +226,40 @@ def test_close_verified_order_after_explicit_retry(second_revision):
     ports = SimpleNamespace(promotion_store=Path("team/ccwko/store"), clock=SimpleNamespace(now=lambda: 0),
                             actor="land", promotion=SimpleNamespace(record_result=record, stored_results=read),
                             feature_policy=policy, emit=Mock(), stderr=lambda: None)
-    assert close_verified_order(ports, order="order-a", zone="app", revision="rev-a", zone_test_id="test-a",
-                                ref="refs/heads/app", sha="rev-a", join_receipt={"revision": "rev-a", "set": None},
-                                disposition_for=disposition_for) is False
+    with pytest.raises(SystemExit) as refusal:
+        close_verified_order(ports, order="order-a", zone="app", revision="rev-a", zone_test_id="test-a",
+                             ref="refs/heads/app", sha="rev-a", join_receipt={"revision": "rev-a", "set": None},
+                             disposition_for=disposition_for)
+    assert refusal.value.code == 3 and refusal.value.rule == "proof-unavailable"
     assert calls == ["read", "record", "read"] and len(results) == 3
+    policy.report_join.assert_not_called()
+    policy.report_zone_test.assert_not_called()
+    policy.report_push_verified.assert_not_called()
     disposition_for.assert_not_called()
     close.assert_not_called()
     previous = results[-1]
+    ports.emit.reset_mock()
     named = second_revision.startswith("named")
     revision = "rev-a" if named else second_revision
     test_id = "test-a" if revision == "rev-a" else "test-b"
     retry = {"closing_ids": (test_id, previous.id)} if named else {}
-    closed = close_verified_order(ports, order="order-a", zone="app", revision=revision, zone_test_id=test_id,
-                                  ref="refs/heads/app", sha=revision, join_receipt={"revision": revision, "set": None},
-                                  disposition_for=disposition_for, **retry)
+    kwargs = dict(order="order-a", zone="app", revision=revision, zone_test_id=test_id,
+                  ref="refs/heads/app", sha=revision, join_receipt={"revision": revision, "set": None},
+                  disposition_for=disposition_for, **retry)
+    if second_revision == "named-missing":
+        with pytest.raises(SystemExit) as refusal:
+            close_verified_order(ports, **kwargs)
+        assert refusal.value.code == 3 and refusal.value.rule == "proof-unavailable"
+        diagnostic = " ".join(str(call.args[0]) for call in ports.emit.call_args_list if call.args)
+        assert "stored" in diagnostic and "result" in diagnostic and "test-a" in diagnostic
+        assert calls == ["read", "record", "read", "read"] and len(results) == 3
+        policy.report_join.assert_not_called()
+        policy.report_zone_test.assert_not_called()
+        policy.report_push_verified.assert_not_called()
+        disposition_for.assert_not_called()
+        close.assert_not_called()
+        return
+    closed = close_verified_order(ports, **kwargs)
     if named and second_revision != "named":
         assert closed is False
         assert calls == ["read", "record", "read", "read"] and len(results) == 3
