@@ -440,7 +440,9 @@ absent, and an invalid saved word raises `TeamMemoryError`. A non-table `[memory
   - **Unknown seat.** A caller whose seat cannot be identified, or that is not a seat of this team, is shown no count:
     never the team total.
   - **Team overview** stays as it is, separate from the seat count: the whole open list, for the roles that already
-    read it. Its access is unchanged.
+    read it. Its access is unchanged. `codeteam-question list` and `check` cover the team; after an ask, answer or
+    withdrawal, the command reports the calling seat's own count. The status-line and command changes landed in
+    squash `qsqruunlukozpyvrvosyxqmqrswsokun`.
   - **Leadership roles** (orchestrator, designer, Director) are told in their role text how to list the open
     questions, route one to its owner, and retire an answered one with `codeteam-question answered` or `withdraw`,
     within the authority they already have. No answer, hold or authority changes.
