@@ -5,6 +5,7 @@ from .broken_rule import BrokenRule
 from .family_of import family_of
 from .harness import Harness
 from .resolve import resolve
+from .routes import allowed_harnesses
 from .selection import Selection
 from .setting import Setting
 
@@ -27,5 +28,7 @@ def delegate(parent: Selection, helper: Sequence[Setting], narrow: Mapping[str, 
         return result
     if vendor == "agy":
         return BrokenRule("neon-delegation", None, model, "Neon and Helium can delegate only to Neon or Helium")
-    result = resolve(helper, narrow, available)
+    route = allowed_harnesses(model, {})
+    sole = [Setting("route", route[0])] if len(route) == 1 else []
+    result = resolve([*sole, *helper], narrow, available)
     return replace(result, peer=True) if isinstance(result, Selection) else result

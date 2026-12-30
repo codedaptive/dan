@@ -95,27 +95,37 @@ def test_fallback(selection, narrow, available, rule, harness, model):
         assert (result.rule, result.harness, result.model) == (rule, harness, model)
 
 
-@pytest.mark.parametrize("parent,helper,rule,harness,model,peer", [
-    pytest.param(Selection(A, "neon"), [Setting("helper", model="helium")], None, A, "helium", False, id="neon-to-helium"),
-    pytest.param(Selection(A, "neon"), [Setting("helper", model="gpt-6.1-sol")], "neon-delegation", None, None, None, id="neon-to-openai"),
-    pytest.param(Selection(A, "neon"), [Setting("helper", model="claude-opus-5-5")], "neon-delegation", None, None, None, id="neon-to-claude"),
-    pytest.param(Selection(C, "opus"), [Setting("helper", model="sonnet")], None, C, "sonnet", False, id="same-vendor-claude"),
-    pytest.param(Selection(X, "gpt-6.1-sol"), [Setting("helper", model="sonnet")], None, C, "sonnet", True, id="codex-claude-peer"),
-    pytest.param(Selection(C, "opus"), [Setting("helper", X, "gpt-6.1-sol")], None, X, "gpt-6.1-sol", True, id="peer-explicit-codex"),
-    pytest.param(Selection(G, "mystery-1"), [Setting("helper", model="gpt-6.1-sol")], None, C, "gpt-6.1-sol", True, id="peer-default-claude"),
-    pytest.param(Selection(C, "opus"), [Setting("helper", model="neon")], "route", C, "neon", None, id="peer-neon-default-refused"),
-    pytest.param(Selection(C, "opus"), [Setting("helper", model="mystery-1")], None, C, "mystery-1", True, id="unknown-vendor-is-peer"),
-    pytest.param(Selection(G, "mystery-1"), [Setting("helper")], None, G, "mystery-1", False, id="unknown-inherits-parent-model"),
-    pytest.param(Selection(G, "mystery-1"), [Setting("helper", model="mystery-1")], None, G, "mystery-1", False, id="unknown-same-model-subagent"),
-    pytest.param(Selection(C, "opus"), [Setting("helper", X, "sonnet")], "route", X, "sonnet", None, id="claude-explicit-codex-refused"),
+@pytest.mark.parametrize("parent,helper,narrow,available,rule,harness,model,peer", [
+    pytest.param(Selection(A, "neon"), [Setting("helper", model="helium")], {}, ALL, None, A, "helium", False, id="neon-to-helium"),
+    pytest.param(Selection(A, "neon"), [Setting("helper", model="gpt-6.1-sol")], {}, ALL, "neon-delegation", None, "gpt-6.1-sol", None, id="neon-to-openai"),
+    pytest.param(Selection(A, "neon"), [Setting("helper", model="claude-opus-5-5")], {}, ALL, "neon-delegation", None, "claude-opus-5-5", None, id="neon-to-claude"),
+    pytest.param(Selection(C, "opus"), [Setting("helper", model="sonnet")], {}, ALL, None, C, "sonnet", False, id="same-vendor-claude"),
+    pytest.param(Selection(X, "gpt-6.1-sol"), [Setting("helper", model="sonnet")], {}, ALL, None, C, "sonnet", True, id="codex-claude-peer"),
+    pytest.param(Selection(C, "opus"), [Setting("helper", X, "gpt-6.1-sol")], {}, ALL, None, X, "gpt-6.1-sol", True, id="peer-explicit-codex"),
+    pytest.param(Selection(G, "mystery-1"), [Setting("helper", model="gpt-6.1-sol")], {}, ALL, None, C, "gpt-6.1-sol", True, id="peer-default-claude"),
+    pytest.param(Selection(C, "opus"), [Setting("helper", model="grok-4")], {}, ALL, None, G, "grok-4", True, id="peer-grok-native"),
+    pytest.param(Selection(C, "opus"), [Setting("helper", model="neon")], {}, ALL, None, A, "neon", True, id="peer-neon-native"),
+    pytest.param(Selection(X, "gpt-6.1-sol"), [Setting("helper", model="helium")], {}, ALL, None, A, "helium", True, id="peer-helium-native"),
+    pytest.param(Selection(C, "opus"), [Setting("helper", C, "grok-4")], {}, ALL, "route", C, "grok-4", None, id="peer-grok-explicit-conflict"),
+    pytest.param(Selection(C, "opus"), [Setting("helper", X, "neon")], {}, ALL, "route", X, "neon", None, id="peer-neon-explicit-conflict"),
+    pytest.param(Selection(C, "opus"), [Setting("helper", C, "helium")], {}, ALL, "route", C, "helium", None, id="peer-helium-explicit-conflict"),
+    pytest.param(Selection(C, "opus"), [Setting("earlier", X), Setting("helper", model="grok-4")], {}, ALL, "route", X, "grok-4", None, id="peer-grok-earlier-conflict"),
+    pytest.param(Selection(C, "opus"), [Setting("helper", model="grok-4")], {}, {C, X, A}, "harness-unavailable", G, "grok-4", None, id="peer-grok-unavailable"),
+    pytest.param(Selection(C, "opus"), [Setting("helper", model="neon")], {}, {C, X, G}, "harness-unavailable", A, "neon", None, id="peer-neon-unavailable"),
+    pytest.param(Selection(C, "opus"), [Setting("helper", model="helium")], {}, {C, X, G}, "harness-unavailable", A, "helium", None, id="peer-helium-unavailable"),
+    pytest.param(Selection(C, "opus"), [Setting("helper", model="grok-4")], {"grok": {C}}, ALL, "manifest-narrow", G, "grok-4", None, id="peer-grok-narrowed"),
+    pytest.param(Selection(C, "opus"), [Setting("helper", model="neon")], {"neon": {C}}, ALL, "manifest-narrow", A, "neon", None, id="peer-neon-narrowed"),
+    pytest.param(Selection(C, "opus"), [Setting("helper", model="helium")], {"helium": {C}}, ALL, "manifest-narrow", A, "helium", None, id="peer-helium-narrowed"),
+    pytest.param(Selection(C, "opus"), [Setting("helper", model="mystery-1")], {}, ALL, None, C, "mystery-1", True, id="unknown-vendor-is-peer"),
+    pytest.param(Selection(G, "mystery-1"), [Setting("helper")], {}, ALL, None, G, "mystery-1", False, id="unknown-inherits-parent-model"),
+    pytest.param(Selection(G, "mystery-1"), [Setting("helper", model="mystery-1")], {}, ALL, None, G, "mystery-1", False, id="unknown-same-model-subagent"),
+    pytest.param(Selection(C, "opus"), [Setting("helper", X, "sonnet")], {}, ALL, "route", X, "sonnet", None, id="claude-explicit-codex-refused"),
 ])
-def test_delegate(parent, helper, rule, harness, model, peer):
-    result = delegate(parent, helper, {"other": ALL, "anthropic": ALL}, ALL)
+def test_delegate(parent, helper, narrow, available, rule, harness, model, peer):
+    result = delegate(parent, helper, {"other": ALL, "anthropic": ALL, **narrow}, available)
     if rule is None:
         assert isinstance(result, Selection)
         assert (result.harness, result.model, result.peer) == (harness, model, peer)
     else:
         assert isinstance(result, BrokenRule)
-        assert result.rule == rule
-        if rule == "route":
-            assert (result.harness, result.model) == (harness, model)
+        assert (result.rule, result.harness, result.model) == (rule, harness, model)
