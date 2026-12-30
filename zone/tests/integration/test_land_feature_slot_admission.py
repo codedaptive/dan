@@ -108,7 +108,8 @@ def test_wo_cut_refuses_unlinked_occupied_feature_slot(slot_case, holder_state):
 
 
 @pytest.mark.parametrize("case", ["open", "closed", "withdrawn", "replay", "stale-after", "stale", "stale-open",
-                                   "tip-open", "foreign-parent", "wrong-group", "ambiguous", "missing", "chained"])
+                                   "tip-open", "foreign-parent", "wrong-group", "ambiguous", "missing", "chained",
+                                   "landed-metadata"])
 def test_wo_cut_attempt_feature_slot(slot_case, case):
     c = slot_case
     dependencies = ("producer",) if case in ("closed", "withdrawn", "replay", "chained") else ()
@@ -144,6 +145,12 @@ def test_wo_cut_attempt_feature_slot(slot_case, case):
     predecessor = ("missing-predecessor-unique" if case == "missing" else
                    "tip" if case in ("chained", "tip-open") else "holder")
     c.reject(predecessor, "successor", dependencies)
+    if case == "landed-metadata":
+        c.setup.team.wo_file(predecessor).unlink()
+        assert not c.setup.team.wo_file(predecessor).with_suffix(".retired.json").exists()
+        assert not (c.setup.team.root / "wo/app" / predecessor).exists()
+        c.setup.team.log({"landed": predecessor, "zone": "app", "done": "retained done",
+                          "commit": "rev1", "ref": "refs/heads/app", "sha": "rev1"})
     before = c.ccwko("feature", "parent")
     result = c.land("wo-cut", "--attempt-of", predecessor, "successor")
     if case in ("open", "stale", "stale-open", "tip-open", "foreign-parent", "wrong-group", "ambiguous", "missing"):
@@ -162,7 +169,18 @@ def test_wo_cut_attempt_feature_slot(slot_case, case):
     assert (record["id"], record["parent"], record["group"], record["attempt_of"]) == (
         "successor", "parent", "app", predecessor)
     assert record.get("dependencies", []) == list(dependencies)
-    if case in ("closed", "withdrawn", "replay"):
+    if case == "landed-metadata":
+        local = c.setup.team.wo("successor")
+        assert (local["wo"], local["zone"], local["goal"], local["done"], local["parent"],
+                local["part"], local["attempt_of"]) == (
+                    "successor", "app", "goal", "retained done", "parent", "part", "holder")
+        assert (record["goal"], record["done_when"]) == ("goal", "retained done")
+        history = c.setup.ports.rejection_history.entry_for_order(
+            "holder", team_root=c.setup.team.root, successor="successor")
+        assert history.consumed_by == "successor"
+        assert local["correction"] == {"root": history.root, "submission_id": "submission", "successor": "successor"}
+        local_bytes = c.setup.team.wo_file("successor").read_bytes()
+    if case in ("closed", "withdrawn", "replay", "landed-metadata"):
         after = c.ccwko("feature", "parent")
         files = {path.relative_to(c.store): path.read_bytes() for path in c.store.rglob("*") if path.is_file()}
         again = c.land("wo-cut", "--attempt-of", predecessor, "successor")
@@ -170,6 +188,10 @@ def test_wo_cut_attempt_feature_slot(slot_case, case):
         assert c.ccwko("show", "successor")["record"] == record
         assert c.ccwko("feature", "parent") == after
         assert {path.relative_to(c.store): path.read_bytes() for path in c.store.rglob("*") if path.is_file()} == files
+        if case == "landed-metadata":
+            assert c.setup.team.wo_file("successor").read_bytes() == local_bytes
+            assert c.setup.ports.rejection_history.entry_for_order(
+                "holder", team_root=c.setup.team.root, successor="successor") == history
     if case == "stale-after":
         c.reject("holder", "stale-successor", submission="second-submission")
         after = c.ccwko("feature", "parent")

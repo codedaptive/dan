@@ -59,11 +59,13 @@ def attempt_case(landing_case):
 
 @pytest.mark.parametrize("case", ["absent", "unauthorized", "ambiguous", "issue", "authorized-refer", "replay",
     "successor-mismatch", "consumed-different", "unrelated-live", "unrelated-retired", "retired-predecessor",
-    "checkout-retry", "missing-successor"])
+    "checkout-retry", "missing-successor", "landed-predecessor", "landed-without-rejection",
+    "landed-live-precedence", "landed-retired-precedence"])
 def test_cmd_wo_cut_attempt_of(attempt_case, capsys, case):
     ports, team, entry, path = attempt_case.ports, attempt_case.team, attempt_case.entry, attempt_case.path
-    if case in ("absent", "ambiguous"):
-        message = {"absent": "no rejection for previous", "ambiguous": "multiple candidates: submission-a, submission-b"}[case]
+    if case in ("absent", "ambiguous", "landed-without-rejection"):
+        message = ("multiple candidates: submission-a, submission-b" if case == "ambiguous"
+                   else "no rejection for previous")
         ports.rejection_history.entry_for_order.side_effect = ValueError(message)
     else:
         if case in ("unauthorized", "authorized-refer"):
@@ -75,9 +77,18 @@ def test_cmd_wo_cut_attempt_of(attempt_case, capsys, case):
             ports.rejection_history.entry_for_order.side_effect = ValueError("no current rejection: submission-a")
         else:
             ports.rejection_history.entry_for_order.return_value = entry
+    if case.startswith("landed-"):
+        team.log({"landed": "previous", "zone": "app", "done": "Landed done",
+                  "commit": "zone-tip", "ref": "refs/heads/app", "sha": "zone-tip"})
+        team.log({"change_id": "previous", "zone": "other", "done": "Publication done"})
+        team.log({"landed": "unrelated", "zone": "other", "done": "Unrelated done",
+                  "commit": "other-tip", "ref": "refs/heads/other", "sha": "other-tip"})
+        if case != "landed-live-precedence":
+            ports.files.remove(team.wo_file("previous"))
     retired = None
-    if case == "retired-predecessor":
-        ports.files.remove(team.wo_file("previous"))
+    if case in ("retired-predecessor", "landed-retired-precedence"):
+        if case == "retired-predecessor":
+            ports.files.remove(team.wo_file("previous"))
         retired = team.wo_file("previous").with_suffix(".retired.json")
         team.save_record(retired, {"wo": "previous", "zone": "app", "goal": "Previous goal", "done": "Saved done"})
         retired_bytes = ports.files.read_bytes(retired)
@@ -90,14 +101,14 @@ def test_cmd_wo_cut_attempt_of(attempt_case, capsys, case):
                      wo=None if case == "missing-successor" else
                      "different-successor" if case in ("successor-mismatch", "consumed-different") else "saved-successor")
     if case in ("absent", "unauthorized", "ambiguous", "successor-mismatch", "consumed-different",
-                "unrelated-live", "unrelated-retired", "missing-successor"):
+                "unrelated-live", "unrelated-retired", "missing-successor", "landed-without-rejection"):
         with pytest.raises(SystemExit) as refusal:
             cmd_wo_cut(ports, team, args)
         assert refusal.value.code != 0
         diagnostic = capsys.readouterr().err.lower()
         if case == "ambiguous":
             assert "submission-a" in diagnostic and "submission-b" in diagnostic
-        elif case == "absent":
+        elif case in ("absent", "landed-without-rejection"):
             assert message in diagnostic
         elif case == "unauthorized":
             assert "authoriz" in diagnostic
@@ -132,7 +143,8 @@ def test_cmd_wo_cut_attempt_of(attempt_case, capsys, case):
             assert ports.files.read_bytes(retired) == retired_bytes
             assert not any(ports.files.exists(p) for p in (team.wo_file("previous"), team.root / "wo/app/previous"))
         record = team.wo("saved-successor")
-        assert (record["wo"], record["zone"], record["goal"], record["done"]) == ("saved-successor", "app", "Saved goal", "Saved done")
+        assert (record["wo"], record["zone"], record["goal"], record["done"]) == (
+            "saved-successor", "app", "Saved goal", "Landed done" if case == "landed-predecessor" else "Saved done")
         assert ports.history.add_request_folder.call_count == (2 if case == "checkout-retry" else 1)
         assert ports.feature_policy.cut.call_count == 1
         call = ports.feature_policy.cut.call_args

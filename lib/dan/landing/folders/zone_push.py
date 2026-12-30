@@ -46,7 +46,8 @@ def land_zone(ports: LandingPorts, team: Team, zone: str, commit: str) -> int:
         with kept_on_failure(ports, partial(keep_failed_removal, ports, team, rec)):
             _remove_request(ports, team, rec, commit)
             close_child(ports, team, rec, removed=True)
-            team.log({"time": now(ports), "landed": rec["wo"], "zone": zone, "commit": commit, "ref": ref, "sha": sha})
+            team.log({"time": now(ports), "landed": rec["wo"], "zone": zone, "commit": commit, "ref": ref, "sha": sha,
+                      **({"done": rec["done"]} if "done" in rec else {})})
             _remove_records(ports, team, rec["wo"])
     _remove_copies(ports, team, zone, commit)
     print(f"land {zone}: landed on {ref} at {sha}")

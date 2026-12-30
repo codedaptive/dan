@@ -12,6 +12,7 @@ from dan.landing.features.store import FeatureStore
 from dan.landing.folders.cut import wo_cut_folder
 from dan.landing.folders.membership import warn_missing_partners
 from dan.landing.moves.locks import file_lock
+from dan.landing.review.records import read_landing_rows
 from dan.landing.shared.commands import CONFLICT, die
 from dan.landing.wo_trees.attempt_entry import attempt_entry
 from dan.landing.wo_trees.cut import cut_zone, emit_folder
@@ -54,6 +55,9 @@ def _require_ids(ports: LandingPorts, *names: str) -> None:
 def _cut(ports: LandingPorts, team: Team, predecessor: str, zone: str | None, successor: str) -> None:
     entry = attempt_entry(ports, team, predecessor, successor)
     previous = _record(ports, team, predecessor)[0]
+    if previous is None:
+        previous = next((row for row in reversed(read_landing_rows(team, ports=ports))
+                         if row.get("landed") == predecessor and "change_id" not in row), {})
     group, done = previous.get("zone"), previous.get("done")
     if not group or not done:
         die(ports, f"wo-cut --attempt-of {predecessor}: {predecessor} has no record holding its zone and how to tell "
@@ -89,17 +93,17 @@ def _complete(ports: LandingPorts, team: Team, predecessor: str, entry, group: s
     ports.rejection_history.consume(entry.root, entry.submission_id, successor=successor, team_root=team.root)
 
 
-def _record(ports: LandingPorts, team: Team, wo: str) -> tuple[dict, bool]:
-    """wo's live record, else its retired one, else {}; and whether it is the retired one."""
+def _record(ports: LandingPorts, team: Team, wo: str) -> tuple[dict | None, bool]:
+    """wo's live record, else its retired one, else None; and whether it is the retired one."""
     live = team.wo_file(wo)
     retired = not ports.files.exists(live)
     path = live.with_suffix(".retired.json") if retired else live
     if not ports.files.exists(path):
-        return {}, False
+        return None, False
     return json.loads(ports.files.read_text(path)), retired
 
 
-def _cut_folder(ports: LandingPorts, team: Team, entry, group: str, done: str, rec: dict, retired: bool,
+def _cut_folder(ports: LandingPorts, team: Team, entry, group: str, done: str, rec: dict | None, retired: bool,
                 fields: dict) -> None:
     """The successor outside any feature: registered, and its folder and record made unless it is retired or its
     folder is there."""
