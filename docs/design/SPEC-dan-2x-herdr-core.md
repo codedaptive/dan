@@ -938,7 +938,10 @@ landed in squash `xwupwuxxqynsznsqzunkwxmuurqsysqy`; the `/clear` recovery behav
        the original launch remains intact. Replayed conversation ids are not appended again, and the newest clear
        binding governs. Turn freshness uses the newest binding's transcript, while evidence for a submitted delivery
        stays with its submission-time conversation and transcript: a marker in a later conversation cannot prove that
-       delivery completed. Tagged recovery and ordinary deliveries record their submission-time bindings.
+       delivery completed. Tracked recovery deliveries carry a fresh delivery marker and record their submission-time
+       bindings. Ordinary mail carries a fresh marker and records its binding only when sent under a verified clear
+       binding; ordinary mail under a start or resume binding stays untagged, with no delivery-history row or
+       delivery-specific pending state. This marker behavior landed in squash `ummyquqyswxxvlynrrnkpoprpqpwpzqz`.
        The loop settles each newest clear once per start and conversation. If it interrupted an unproven startup,
        compaction or ordinary delivery, that delivery is not retyped and the seat enters the ordinary no-turn episode.
        Mail waits with a deduplicated fault when a clear cannot be recorded, its newest transcript contradicts the
