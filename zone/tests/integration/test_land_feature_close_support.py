@@ -225,7 +225,7 @@ class _Replay:
             if fault.outcome != "unreadable-json":
                 raise
             self._check_unreadable_state()
-            pytest.xfail("public order_state cannot read intermediate state: unreadable-json")
+            pytest.fail(f"qualification failed for order a: public order_state mapping gap; fault outcome: {fault.outcome}")
 
     def _snapshot(self) -> tuple:
         policy, store = self.setup.ports.feature_policy, self.store
