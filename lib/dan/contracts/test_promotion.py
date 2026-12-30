@@ -442,6 +442,18 @@ def _prepare_report(policy, case, store):
                                     revision=step["revision"])
 
 
+def _prepare_join_set_child(policy, case, store):
+    cut = case["request"][0]
+    result = policy.proc.run([
+        policy.binary, "cut", cut["id"], "--group", cut["group"], "--goal", cut["goal"],
+        "--done-when", cut["done_when"], "--partner",
+        json.dumps({"group": "other", "work_order": "report-peer", "observed_revision": "p1"}),
+        "--store", str(store), "--at", cut["at"], "--actor", cut["actor"], "--json",
+    ])
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert json.loads(result.stdout)["ok"] is True
+
+
 @pytest.mark.parametrize("promotion_case", [
     _report_case("join"), _report_case("join", set_name="set-1"), _report_case("join", refused=True),
     _report_case("join", missing="at"), _report_case("join", missing="actor"),
@@ -449,9 +461,9 @@ def _prepare_report(policy, case, store):
 def test_report_join(promotion_policy, promotion_case, tmp_path, capsys):
     policy, check_wire = promotion_policy
     store = tmp_path / "store"
-    _prepare_report(policy, promotion_case, store)
     step = promotion_case["request"][-1 if promotion_case["refused"] else 1]
     if check_wire and step.get("set"):
+        _prepare_join_set_child(policy, promotion_case, store)
         policy.cut("report-peer", store=store, group="other", goal="fixture", done_when="done",
                    at="2026-12-26T09:00:00Z", actor="dan")
         result = policy.proc.run([policy.binary, "set-name", step["set"], "--member", "lib/report-child",
@@ -459,6 +471,8 @@ def test_report_join(promotion_policy, promotion_case, tmp_path, capsys):
                                   "--store", str(store), "--json"])
         assert result.returncode == 0, (result.stdout, result.stderr)
         assert json.loads(result.stdout)["ok"] is True
+    else:
+        _prepare_report(policy, promotion_case, store)
     before = len(policy.proc.calls) if check_wire else 0
     args = dict(store=store, at=step["at"], actor=step["actor"], revision=step["revision"], set=step.get("set"))
     if promotion_case["refused"] or promotion_case["missing"]:
