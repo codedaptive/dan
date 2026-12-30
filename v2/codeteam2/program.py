@@ -14,6 +14,8 @@ from dan.program.session import open_session, runtime_ports
 from dan.runtime.backup_remote import backup_remote
 from dan.runtime.codex_launch_argv import codex_launch_argv
 from dan.runtime.codex_profile_write import codex_profile_write
+from dan.runtime.native_launch_argv import native_launch_argv
+from dan.runtime.native_pilot_binary import native_pilot_binary
 from dan.team.constants import CODETEAM2, CT_HOME
 from dan.team.team import Team
 from dan.team.install import install_record
@@ -61,6 +63,9 @@ def open_team(manifest, *, session=None):
     team.read_codex_policy = partial(read_codex_policy, files, Path.home())
     team.codex_profile_write = partial(codex_profile_write, files)
     team.codex_launch_argv = codex_launch_argv
+    team.native_launch_argv = native_launch_argv
+    team.native_pilot_binary = partial(native_pilot_binary, files=files, proc=machine.proc,
+                                       read_record=install_record)
     return team
 
 

@@ -1,14 +1,14 @@
-from dan.manifest.seats import loop_seat_name
+from dataclasses import replace
+
 from dan.model.errors import Refused
 from dan.model.scheduler import READY
 from dan.model.team import Session
-from dan.paths.fault_log import fault_log_path
-from dan.team.record_seat_fault import record_seat_fault
 
 from .codex_pane_transport import CodexPaneTransport
+from .codex_queue_transport import CodexQueueTransport
 from .confirm_codex_enter import confirm_codex_enter
-from .orc_send import orc_send
 from .record_delivery import record_delivery
+from .runtime_seat_keys import exit_unshown, pane_due, pane_refused, pane_sent
 from .screen_for_seat import screen_for_seat
 from .seat_transport import seat_transport
 from .transcript_state import transcript_state
@@ -32,7 +32,8 @@ def _can_type(self, s, st, rec, msgs):
     if owner:
         _hold(self, s, msgs, owner)
         return False
-    return not self.screen_hold(s, st, esc_ok=True, leave_view=True, own_paste="mail")
+    return not (self.screen_hold(s, st, esc_ok=True, leave_view=True, own_paste="mail")
+                or exit_unshown(self, s, rec))
 
 
 def _screen_takes_text(self, s, rec, first_mail) -> bool:
@@ -44,21 +45,34 @@ def _screen_takes_text(self, s, rec, first_mail) -> bool:
     return screen_for_seat(self, s).permission_prompt(screen) is None
 
 
-def _hand_over(self, s: Session, msgs, transport, text) -> tuple[bool, bool]:
-    """Returns (the text reached the seat, it was submitted); a refusal holds msgs."""
+def _without_pane_sends(transport):
+    """transport with its pane typing deferred; its other routes stay."""
+    if isinstance(transport, CodexQueueTransport):
+        return replace(transport, pane=replace(transport.pane, deferred=True))
+    if isinstance(transport, CodexPaneTransport):
+        return replace(transport, deferred=True)
+    return transport
+
+
+def _hand_over(self, s: Session, rec: dict, msgs, transport, text) -> tuple[bool, bool]:
+    """Returns (the text reached the seat, it was submitted); a refusal holds msgs, a deferral leaves them."""
+    if not pane_due(self, rec):
+        transport = _without_pane_sends(transport)
     try:
         transport.deliver(s.agent, text)
+    except CodexPaneTransport.Deferred:
+        return False, False
     except CodexPaneTransport.EnterRefused as e:
         _hold(self, s, msgs, e.code)
-        home = self.ports.child_env().get("HOME")
-        record_seat_fault(
-            self.files, self.clock, fault_log_path(home) if home else None, reason="codex-enter-failed",
-            folder=str(s.cwd), log=self.log, who=s.agent,
-            orchestrator=loop_seat_name(self.team.data.manifest, "orchestrator"), send=orc_send(self))
+        pane_refused(self, s, rec, "codex-enter-failed", {"tag": "mail", "pane": e.pane})
         return True, False
     except Refused as e:
         _hold(self, s, msgs, e.code)
+        if isinstance(transport, (CodexPaneTransport, CodexQueueTransport)):
+            pane_refused(self, s, rec, None)
         return False, False
+    if isinstance(transport, CodexPaneTransport):
+        pane_sent(self, rec)
     return True, True
 
 
@@ -120,7 +134,7 @@ def deliver(self, s: Session, mids, st) -> None:
     if transport is None or not _screen_takes_text(self, s, rec, first_mail):
         return
     typed_at = self.clock.now()
-    typed, submitted = _hand_over(self, s, msgs, transport, text)
+    typed, submitted = _hand_over(self, s, rec, msgs, transport, text)
     if not typed:
         return
     if first_mail:

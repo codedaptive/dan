@@ -45,6 +45,10 @@
 - Unknown recipient detection respects cross-team forwarding and fallback — v2/tests/test_say_unknown.py::test_unknown_names
 - Agent checks log the native error name for missing transcripts and malformed agent files — v2/tests/test_check_agents_resume.py::test_agent_check_logs_native_read_error
 - A refused CODEX_HOME leaves the codex crew check silent: it logs nothing and resumes nobody, and the session is checked again next tick — v2/tests/test_check_agents_codex.py::CheckAgentsCodexTests::test_check_agents (row home_unset)
+- A Codex seat expects native agent TOMLs for its OpenAI crew, not for Claude-only roles, identified by their model family — v2/tests/test_check_agents_codex.py::test_check_agents
+- `codeteam2 helper <seat> <agent> <prompt>` runs a Claude helper through a separate `claude -p` process, using the Claude agent source when no native TOML exists. OpenAI helpers remain native `spawn_agent` work, and no other harness substitutes — v2/tests/test_cmd_helper.py::test_helper_command
+- An unavailable helper emits stderr and records one seat fault, `helper-unavailable: <agent> model=<model> harness=<harness> <refusal>`, through the repeated-fault reporting. Unknown model or harness values are `none`, and the fault carries no prompt content or raw error text — v2/tests/test_cmd_helper.py::test_helper_command
+- Crew route refusals carry an identifier: `launch-failed`, `unclassified-on-codex`, `nonzero-exit`, `route` or `manifest-narrow` — v2/tests/test_team_crew_route.py::test_team_crew_route
 
 ## Scheduler
 

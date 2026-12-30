@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import shlex
 from uuid import UUID
+from unittest.mock import create_autospec
 
 import pytest
 
@@ -27,16 +28,6 @@ from loop_support import make_runtime
     pytest.param("agy", "gemini-helium-high", "failing", False, id="agy-failing"),
     pytest.param("grok", "grok-4.7", "missing", False, id="grok-missing"),
     pytest.param("grok", "grok-4.7", "failing", False, id="grok-failing"),
-    pytest.param("agy", "gemini-helium-high", "record-missing", False, id="agy-record-missing"),
-    pytest.param("grok", "grok-4.7", "record-missing", False, id="grok-record-missing"),
-    pytest.param("agy", "gemini-helium-high", "disabled", False, id="agy-disabled"),
-    pytest.param("grok", "grok-4.7", "disabled", False, id="grok-disabled"),
-    pytest.param("agy", "gemini-helium-high", "enabled-no-path", False, id="agy-enabled-no-path"),
-    pytest.param("grok", "grok-4.7", "enabled-no-path", False, id="grok-enabled-no-path"),
-    pytest.param("agy", "gemini-helium-high", "record-invalid", False, id="agy-record-invalid"),
-    pytest.param("grok", "grok-4.7", "record-invalid", False, id="grok-record-invalid"),
-    pytest.param("agy", "gemini-helium-high", "timeout", False, id="agy-probe-timeout"),
-    pytest.param("grok", "grok-4.7", "timeout", False, id="grok-probe-timeout"),
     pytest.param("agy", "gpt-5.4", "route", False, id="agy-incompatible-model"),
     pytest.param("grok", "gemini-helium-high", "route", False, id="grok-incompatible-model"),
     pytest.param("unknown-native", "grok-4.7", "unknown", False, id="unknown-harness"),
@@ -50,37 +41,23 @@ def test_start_native(tmp_path, team_inputs, harness, model, case, resume):
     files.ensure_folder(session.cwd / ".claude")
     files.ensure_folder(team.home / "roles")
     files.write_text(team.home / "roles" / "a.md", "synthetic role")
-    panes, logs, checks = FakeHerdr({}), [], []
+    panes, logs = FakeHerdr({}), []
     rt = make_runtime(team, log=logs.append, herdr=panes)
     home = tmp_path / "home"
     rt.ports = replace(rt.ports, files=files, clock=team.ports.clock,
                        child_env=partial(dict, HOME=str(home), PATH="/synthetic/bin"))
     rt.files, rt.clock = files, team.ports.clock
     binary = str(home / "recorded" / harness)
-    local_binary = home / ".local" / "bin" / harness
-    files.ensure_folder(local_binary.parent)
-    files.write_text(local_binary, "local cli", mode=0o755)
-    if case != "record-missing":
-        files.ensure_folder(home / ".codeteam")
-        if case == "record-invalid":
-            record = "[harness\n"
-        elif case in ("disabled", "enabled-no-path"):
-            record = f"[harness]\n{harness} = {'false' if case == 'disabled' else 'true'}\n"
-        else:
-            record = f'[harness.{harness}]\npath = "{binary}"\nversion = "1"\n'
-        files.write_text(home / ".codeteam" / "install.toml", record)
-    if case not in ("missing", "unknown"):
-        files.ensure_folder(Path(binary).parent)
-        files.write_text(Path(binary), "native cli", mode=0o755)
-
-    def verify(request):
-        checks.append((request.argv, list(panes.pane_calls), list(panes.runs)))
-        return (11 if case == "timeout" else 0), Result(1 if case == "failing" else 0)
-
-    rt.ports.proc.programs[harness] = verify
-    rt.ports.proc.programs[str(local_binary)] = verify
-    rt.ports.proc.programs[binary] = verify
     old_sid = "12345678-1234-4234-8234-123456789abc"
+    reason = {"missing": "binary-missing", "failing": "version-failed"}.get(case)
+    team.native_pilot_binary = create_autospec(lambda harness, record_path: None, return_value=binary,
+        side_effect=ValueError(f"{harness}-unavailable: {reason}") if reason else None)
+    team.native_launch_argv = create_autospec(lambda binary, folder, selection, thread_id=None: None, return_value={
+        ("agy", False): [binary, "--model", model],
+        ("agy", True): [binary, "--model", model, "--conversation", old_sid],
+        ("grok", False): [binary, "--model", model, "--cwd", str(session.cwd)],
+        ("grok", True): [binary, "--model", model, "--cwd", str(session.cwd), "--resume", old_sid],
+    }.get((harness, resume)))
     state = {"a": {"sid": old_sid}} if resume else {}
     mid = rt.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "First native task")
     started = rt.start(session, state, resume=resume)
@@ -99,19 +76,20 @@ def test_start_native(tmp_path, team_inputs, harness, model, case, resume):
         elif case == "route":
             assert f"{model} cannot run on {harness}" in fault.reason
         else:
-            reason = {"record-missing": "record-error", "record-invalid": "record-error",
-                      "disabled": "unrecorded", "enabled-no-path": "unrecorded",
-                      "missing": "binary-missing", "failing": "version-failed",
-                      "timeout": "version-failed"}[case]
             assert f"{harness}-unavailable: {reason}" in fault.reason
+            assert team.native_pilot_binary.call_count == 1
+        assert team.native_launch_argv.call_count == 0
         assert any(fault.reason in line for line in logs)
-        if case in ("failing", "timeout"):
-            assert checks == [((binary, "--version"), [], [])]
-        if case == "timeout":
-            assert rt.ports.proc.clock.monotonic() == 10
         return
     assert started is True
-    assert checks == [((binary, "--version"), [], [])]
+    assert team.native_pilot_binary.call_count == 1
+    pilot_harness, record_path = team.native_pilot_binary.call_args.args
+    assert pilot_harness.value == harness
+    assert record_path == home / ".codeteam" / "install.toml"
+    assert team.native_launch_argv.call_count == 1
+    argv_binary, folder, selection, *thread = team.native_launch_argv.call_args.args
+    assert (argv_binary, folder, selection.harness.value, selection.model) == (binary, str(session.cwd), harness, model)
+    assert thread == [old_sid if resume else None]
     assert len(panes.runs) == 1
     script = team.dir / "launch" / "a.sh"
     assert panes.runs[0][1] == f"bash {script}"
@@ -171,11 +149,11 @@ def test_native_first_turn(tmp_path, team_inputs, harness, selected, reported, e
     files.write_text(team.home / "roles" / "a.md", "synthetic role")
     home = tmp_path / "home"
     binary = str(home / ".local" / "bin" / harness)
-    files.ensure_folder(Path(binary).parent)
-    files.write_text(Path(binary), "native cli", mode=0o755)
-    files.ensure_folder(home / ".codeteam")
-    files.write_text(home / ".codeteam" / "install.toml",
-                     f'[harness.{harness}]\npath = "{binary}"\nversion = "1"\n')
+    team.native_pilot_binary = create_autospec(lambda harness, record_path: None, return_value=binary)
+    team.native_launch_argv = create_autospec(lambda binary, folder, selection, thread_id=None: None, return_value={
+        "agy": [binary, "--model", selected],
+        "grok": [binary, "--model", selected, "--cwd", str(session.cwd)],
+    }[harness])
     logs, panes, calls = [], FakeHerdr({}), []
     rt = make_runtime(team, log=logs.append, herdr=panes)
     rt.ports = replace(rt.ports, files=files, clock=team.ports.clock,
@@ -193,6 +171,8 @@ def test_native_first_turn(tmp_path, team_inputs, harness, selected, reported, e
     rt.ports.proc.programs[binary] = native_cli
     state = {}
     assert rt.start(session, state)
+    assert team.native_pilot_binary.call_count == 1
+    assert team.native_launch_argv.call_count == 1
     script = team.dir / "launch" / "a.sh"
     argv = shlex.split(files.read_text(script).split("\nexec ", 1)[1])
     sid = "12345678-1234-4234-8234-123456789abc"
@@ -223,7 +203,14 @@ def test_native_first_turn(tmp_path, team_inputs, harness, selected, reported, e
         return
     team.save_state(state)
     team.ports.clock.sleep(START_GRACE_S + 1)
+    team.native_launch_argv.return_value = {
+        "agy": [binary, "--model", selected, "--conversation", sid],
+        "grok": [binary, "--model", selected, "--cwd", str(session.cwd), "--resume", sid],
+    }[harness]
     assert rt.start(session, state, resume=True)
+    assert team.native_pilot_binary.call_count == 2
+    assert team.native_launch_argv.call_count == 2
+    assert team.native_launch_argv.call_args.args[3] == sid
     resumed = shlex.split(files.read_text(script).split("\nexec ", 1)[1])
     flag = "--conversation" if harness == "agy" else "--resume"
     assert resumed[resumed.index(flag) + 1] == sid

@@ -3,19 +3,19 @@ from dan.model.scheduler import READY
 from dan.model.team import Session
 from dan.policy.real_mail import real_mail
 
-from .codex_pane_transport import CodexPaneTransport
 from .own_paste_enter import own_paste_enter
 from .recover_codex_enter import recover_codex_enter
+from .runtime_seat_keys import exit_owed, seat_keys
 from .runtime_stop import OWN_EXIT, retry_exit
 from .screen_for_seat import screen_for_seat
 from .trust_prompt_held import trust_prompt_held
 
 
-def _exit_dialog(self, s, st, rec):
+def _exit_dialog(self, s, st, rec, explicit):
     if (rec.get("stopping_at") and not rec.get("exit_confirmed")
             or rec.get("dialog_checked") != rec.get("state_since")):
         try:
-            self.confirm_exit(s, st)
+            self.confirm_exit(s, st, explicit)
         except HerdrError as e:
             self.log(f"confirm exit {s.display}: {e}")
 
@@ -30,12 +30,12 @@ def _permission(self, s, st, rec, prompt):
     self.permission_no(s, st, prompt)
 
 
-def _escape_tasks(self, s, rec):
+def _escape_tasks(self, s, rec, explicit):
     try:
-        self.herdr.agent_send_keys(s.agent, "esc")
-        if not rec.get("tasklist_noted"):
-            self.log(f"{s.display}: keyboard was in its background-tasks list; Esc back to the input box")
-        rec["tasklist_noted"] = True
+        if seat_keys(self, s, rec, "esc", explicit=explicit):
+            if not rec.get("tasklist_noted"):
+                self.log(f"{s.display}: keyboard was in its background-tasks list; Esc back to the input box")
+            rec["tasklist_noted"] = True
     except HerdrError as e:
         self.log(f"{s.display}: Esc out of its tasks list: {e}")
 
@@ -101,7 +101,7 @@ def _input_hold(self, s, st, rec, text, view, listed, leave_view, own_paste):
         return mail[0]
 
     draft = screen_for_seat(self, s).draft(text) if text else None
-    own_exit = CodexPaneTransport.exit_pending(rec, draft)
+    own_exit = exit_owed(self, s, rec, text)
     typed = draft if getattr(self.team, "typing_guard", True) and not own_exit else None
     if draft == "":
         rec.pop("sent_text", None)
@@ -131,7 +131,7 @@ def screen_hold(self, s: Session, st, esc_ok=False, leave_view=False, own_paste=
     screen = screen_for_seat(self, s)
     if text and screen.exit_dialog(text):
         self.permission_no(s, st, None)
-        _exit_dialog(self, s, st, rec)
+        _exit_dialog(self, s, st, rec, own_paste == "asked")
         return "exit dialog"
     prompt = screen.permission_prompt(text)
     if prompt is not None:
@@ -142,7 +142,7 @@ def screen_hold(self, s: Session, st, esc_ok=False, leave_view=False, own_paste=
     focused = text and screen.task_list_focused(text)
     listed = bool(focused and not view)
     if listed and esc_ok:
-        _escape_tasks(self, s, rec)
+        _escape_tasks(self, s, rec, own_paste == "asked")
         return "task list"
     if not focused:
         rec["tasklist_noted"] = False

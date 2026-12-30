@@ -25,8 +25,12 @@ class CodexPaneTransport:
             super().__init__(code)
             self.pane = pane
 
+    class Deferred(Refused):
+        """Nothing was typed: the pane's refusal deadline has not passed."""
+
     herdr: _PaneTyping
     clock: Clock
+    deferred: bool = False
 
     @staticmethod
     def composer_ready(screen: Screen, text: str | None) -> bool:
@@ -44,24 +48,14 @@ class CodexPaneTransport:
         return "enter open" not in CodexPaneTransport._composer(screen, text)[1]
 
     @staticmethod
-    def exit_pending(rec: dict, draft: str | None) -> bool:
-        """True while draft is the /exit typed for this start whose Enter was refused. Any other draft, the empty
-        one included, or another start ends that pending exit; a screen with no composer leaves it."""
-        pending = rec.get("exit_pending")
-        if not pending:
-            return False
-        if pending["start"] == rec.get("starting_at") and draft in ("/exit", None):
-            return draft == "/exit"
-        del rec["exit_pending"]
-        return False
-
-    @staticmethod
     def _composer(screen: Screen, text: str) -> tuple[str, str]:
         lines = [screen.plain(line).strip() for line in text.splitlines()]
         at = max(i for i, line in enumerate(lines) if line.startswith("›"))
         return lines[at], "\n".join(lines[at + 1:])
 
     def deliver(self, agent_name: str, text: str) -> None:
+        if self.deferred:
+            raise self.Deferred("pane_deferred")
         try:
             pane = self.herdr.agent_type(agent_name, text)
         except HerdrError as e:
@@ -79,5 +73,5 @@ class CodexPaneTransport:
     def press_enter(self, pane: str) -> None:
         try:
             self.herdr.agent_send_keys(pane, "enter", by_pane=True)
-        except HerdrError as e:
-            raise self.EnterRefused(e.code, pane)
+        except (HerdrError, Refused) as e:
+            raise self.EnterRefused(e.code, pane) from e

@@ -21,7 +21,8 @@ from dan.ports.cli import CommandPorts
 from dan.team.agent_claude_source import agent_claude_source
 from dan.team.constants import CODETEAM2
 from dan.team.record_seat_fault import record_seat_fault
-from dan.team.team_crew_route import RouteRefusal, team_crew_route
+from dan.team.team_crew_route import team_crew_route
+from dan.team.team_route_refusal import RouteRefusal
 
 _AGENT_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
 _UNSAFE = re.compile(r"[^A-Za-z0-9_.()\[\]-]")

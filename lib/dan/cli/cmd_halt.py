@@ -3,6 +3,7 @@ import datetime as dt
 
 from dan.paths.env_name import env_name
 from dan.scheduler.identity_refused import identity_refused
+from dan.scheduler.runtime_seat_keys import pane_due, pane_retry_at
 from dan.scheduler.screen_for_seat import screen_for_seat
 from dan.scheduler.trust_prompt_held import trust_prompt_held
 from dan.team.constants import CT_HOME
@@ -25,8 +26,10 @@ def cmd_halt(ports, team, rt, a):
     ports.files.write_text(halted, a.reason or f"Halted by Bob {dt.datetime.fromtimestamp(ports.clock.now()):%Y-%m-%d %H:%M} (codeteam2 halt). "
                       "Remove this file, or run codeteam2 unhalt, to let the team start again.\n")
     ports.out(f"{team.product}: HALTED ({halted})")
+    st = team.load_state()
+    refused_before = {s.key: pane_retry_at(st.get(s.key, {})) for s in team.sessions()}
     cmd_down(ports, team, rt, SimpleNamespace(close=False))
-    start, nudged, reported = ports.clock.now(), set(), set()
+    start, nudged, answered, reported = ports.clock.now(), set(), set(), set()
     while True:
         ws = rt.workspace(create=False)
         obs = rt.observe(ws) if ws else {}
@@ -42,60 +45,79 @@ def cmd_halt(ports, team, rt, a):
             raise SystemExit(1)
         for s in left:
             if not _trust_held(ports, team, rt, s, reported):
-                _nudge(ports, team, rt, s, obs[s.key][0] == "working" and ports.clock.now() - start > a.grace, nudged)
+                overdue = obs[s.key][0] == "working" and ports.clock.now() - start > a.grace
+                _nudge(ports, team, rt, s, overdue, nudged, answered, refused_before[s.key])
         ports.clock.sleep(5)
 
 
 def _trust_held(ports, team, rt, s, reported):
     if getattr(screen_for_seat(rt, s), "trust_prompt", None) is None:
         return False
-    st = team.load_state()
-    base = copy.deepcopy(st)
-    rec = st.setdefault(s.key, {})
-    held = trust_prompt_held(rt, s, rec, lambda: rt.screen(s))
-    if rec != base.get(s.key, {}):
-        team.save_state(st, base)
+    held = _on_record(team, s, lambda rec: trust_prompt_held(rt, s, rec, lambda: rt.screen(s)))
     if held and s.key not in reported:
         reported.add(s.key)
         ports.out(f"{s.display}: Codex trust prompt on its screen; no key sent, not halted")
     return held
 
 
-def _nudge(ports, team, rt, s, overdue, nudged):
+def _nudge(ports, team, rt, s, overdue, nudged, answered, refused_before):
+    """One poll's keys to s. A first send may precede an older refusal's deadline; once a send of this halt, cmd_down's
+    included, is refused, every later one waits for the deadline."""
     try:
         screen = rt.herdr.agent_read(s.agent, lines=15)
     except Exception:
         screen = ""
+    unrefused = _on_record(team, s, lambda rec: pane_retry_at(rec) <= refused_before)
     if "Exit and stop tasks" in screen:
         if _owned(ports, team, rt, s, "not answered"):
-            rt.herdr.agent_send_keys(s.agent, "enter")
-            ports.out(f"{s.display}: background work stopped, exiting")
-    elif overdue and s.key not in nudged:
+            if _send(team, rt, s, "enter", explicit=unrefused and s.key not in answered):
+                ports.out(f"{s.display}: background work stopped, exiting")
+            answered.add(s.key)
+    elif overdue and s.key not in nudged and (unrefused or _on_record(team, s, lambda rec: pane_due(rt, rec))):
         nudged.add(s.key)
         if _owned(ports, team, rt, s, "not interrupted"):
-            _interrupt(ports, rt, s)
+            _interrupt(ports, team, rt, s)
+    else:
+        _on_record(team, s, lambda rec: rt.retry_exit(s, rec))
 
 
 def _owned(ports, team, rt, s, refused):
     """True when s's process is the one its start recorded (identity_refused). Otherwise no key may go to it:
     the record, now naming the unknown owner, is saved, "<display>: <unknown owner>; <refused>" is printed,
     and False."""
-    st = team.load_state()
-    base = copy.deepcopy(st)
-    owner = identity_refused(rt, s, st.setdefault(s.key, {}))
+    owner = _on_record(team, s, lambda rec: identity_refused(rt, s, rec))
     if not owner:
         return True
-    team.save_state(st, base)
     ports.out(f"{s.display}: {owner}; {refused}")
     return False
 
 
-def _interrupt(ports, rt, s):
-    """Esc, then /exit, to a session still mid-turn."""
-    rt.herdr.agent_send_keys(s.agent, "esc")
+def _on_record(team, s, act):
+    """act's answer for s's saved record, after saving what it changed."""
+    st = team.load_state()
+    base = copy.deepcopy(st)
+    rec = st.setdefault(s.key, {})
+    result = act(rec)
+    if rec != base.get(s.key, {}):
+        team.save_state(st, base)
+    return result
+
+
+def _send(team, rt, s, *keys, line=None, explicit=True):
+    return _on_record(team, s, lambda rec: rt.seat_keys(s, rec, *keys, line=line, explicit=explicit))
+
+
+def _interrupt(ports, team, rt, s):
+    """Esc, then /exit, to a session still mid-turn; neither when a person's unsent text is in its input box."""
+    if _on_record(team, s, lambda rec: rt.draft_held(s, rec)):
+        ports.out(f"{s.display}: unsent text in its input box; not interrupted")
+        return
+    if not _send(team, rt, s, "esc"):
+        return
     ports.clock.sleep(1)
     try:
-        rt.herdr.agent_prompt(s.agent, "/exit")
+        if not _send(team, rt, s, line="/exit"):
+            return
     except Exception:
         pass
     ports.out(f"{s.display}: interrupted mid-turn, exiting")

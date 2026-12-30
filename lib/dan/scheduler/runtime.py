@@ -41,6 +41,7 @@ from . import (
     runtime_run,
     runtime_screen,
     runtime_screen_hold,
+    runtime_seat_keys,
     runtime_show_in_herdr,
     runtime_start,
     runtime_starve,
@@ -71,7 +72,6 @@ class Runtime:
     observe = runtime_observe.observe
     _waits = runtime_waits._waits
 
-    # actions
     ensure_lane_rendered = runtime_ensure_lane_rendered.ensure_lane_rendered
     start = runtime_start.start
     screen = runtime_screen.screen
@@ -79,7 +79,10 @@ class Runtime:
     permission_no = runtime_permission_no.permission_no
     leave_view = runtime_leave_view.leave_view
     stop = runtime_stop.stop
+    retry_exit = runtime_stop.retry_exit
     confirm_exit = runtime_confirm_exit.confirm_exit
+    seat_keys = runtime_seat_keys.seat_keys
+    draft_held = runtime_seat_keys.draft_held
     transcript = runtime_transcript.transcript
     between_turns = runtime_between_turns.between_turns
     prompt_ran = runtime_prompt_ran.prompt_ran

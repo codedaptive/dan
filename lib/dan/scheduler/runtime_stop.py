@@ -8,12 +8,13 @@ from dan.team.record_seat_fault import record_seat_fault
 
 from .background_tasks import background_tasks
 from .codex_pane_transport import CodexPaneTransport
-from .codex_seat import codex_seat
 from .constants import STOP_RETRY_MAX_S, STOP_RETRY_S
 from .identity_refused import identity_refused
 from .orc_send import orc_send
 from .runtime_confirm_exit import BG_HOLD_S
-from .screen_for_seat import screen_for_seat
+from .runtime_seat_keys import (clear_owed, composer_takes, current_pane, exit_owed, exit_refused, owed_exit,
+                                pane_retry_at, pane_seat, pane_sent)
+from .trust_prompt_held import trust_prompt_held
 
 OWN_EXIT = "own exit"
 _STOP_FIELDS = ("stopping_at", "exit_confirmed", "stop_reason")
@@ -23,26 +24,30 @@ def _can_stop(self, s, rec, reason):
     rec.pop("stop_screen_hold", None)
     unasked = reason in ("sleep", "idle", "swap", "agents")
     episode = _refusal_episode(rec)
-    transport_due = episode["retry_at"] if episode else 0
-    if unasked and max(rec.get("stop_retry_at") or 0, transport_due) > self.clock.now():
+    agent_due = episode["retry_at"] if episode else 0
+    if unasked and max(rec.get("stop_retry_at") or 0, agent_due, pane_retry_at(rec)) > self.clock.now():
         return False
     refused = identity_refused(self, s, rec)
     if refused:
         rec["stop_refusals"] = (rec.get("stop_refusals") or 0) + 1
         rec["stop_retry_at"] = self.clock.now() + _retry_delay(rec["stop_refusals"])
-    if transport_due > self.clock.now():
-        rec["stop_retry_at"] = max(rec.get("stop_retry_at") or 0, transport_due)
+    if agent_due > self.clock.now():
+        rec["stop_retry_at"] = max(rec.get("stop_retry_at") or 0, agent_due)
     if refused:
         return False
     return not (unasked and _background_held(self, s, rec))
 
 
-def retry_exit(self, s: Session, rec: dict) -> None:
-    pending = rec["exit_pending"]
-    if not pending["pane"] or pending["retry_at"] > self.clock.now() or not codex_seat(self, s.key):
-        return
-    if _can_stop(self, s, rec, pending["reason"]):
-        _send_exit(self, s, rec, pending["reason"], None, pending["pane"])
+def retry_exit(self, s: Session, rec: dict) -> bool:
+    """The one decision to press Enter on an owed /exit, for the loop and halt alike. It is never an explicit
+    request, so it waits out the identity and refusal deadlines."""
+    owed = owed_exit(rec)
+    if not owed or max(rec.get("stop_retry_at") or 0, pane_retry_at(rec)) > self.clock.now():
+        return False
+    screen = self.screen(s)
+    if trust_prompt_held(self, s, rec, lambda: screen) or not exit_owed(self, s, rec, screen):
+        return False
+    return _can_stop(self, s, rec, owed["reason"]) and _send_exit(self, s, rec, owed["reason"], None, owed["pane"])
 
 
 def stop(self, s: Session, st, reason="asked") -> bool:
@@ -52,7 +57,8 @@ def stop(self, s: Session, st, reason="asked") -> bool:
         return False
     saved = _force(self, rec) if reason == "asked" else None
     try:
-        hold = self.screen_hold(s, st, esc_ok=rec.get("status") in READY, own_paste="key" if reason == "asked" else None)
+        hold = self.screen_hold(s, st, esc_ok=rec.get("status") in READY,
+                                own_paste="asked" if reason == "asked" else None)
     except Exception:
         _restore(rec, saved)
         raise
@@ -68,34 +74,43 @@ def stop(self, s: Session, st, reason="asked") -> bool:
         rec["stop_screen_hold"] = hold
         _restore(rec, saved)
         return False
-    pane = rec["exit_pending"]["pane"] if hold == OWN_EXIT else None
+    pane = owed_exit(rec)["pane"] if hold == OWN_EXIT else None
     return _send_exit(self, s, rec, reason, saved, pane)
 
 
 def _send_exit(self, s, rec, reason, saved, pane):
     """pane holds this start's typed /exit that still needs its Enter; None when /exit is still to be sent."""
-    codex = codex_seat(self, s.key)
-    ready = CodexPaneTransport.exit_ready if pane else CodexPaneTransport.composer_ready
-    if codex and not ready(screen_for_seat(self, s), self.screen(s)):
+    by_pane = pane_seat(self, s.key)
+    if by_pane and not composer_takes(self, s, rec, pane):
         _restore(rec, saved)
         return False
     try:
-        if codex:
+        if pane and current_pane(self, s) != pane:
+            _restore(rec, saved)
+            return False
+        if by_pane:
             CodexPaneTransport(herdr=self.herdr, clock=self.clock).send_exit(s.agent, pane)
         else:
             self.herdr.agent_prompt(s.agent, "/exit")
     except (HerdrError, Refused) as e:
         _restore(rec, saved)
-        _herdr_refused(self, s, rec, reason, e)
+        (_pane_exit_refused if by_pane else _herdr_refused)(self, s, rec, reason, e)
         return False
+    if by_pane:
+        pane_sent(self, rec)
     if rec.pop("stop_refused", None):
         rec["stop_retry_at"] = None
-    rec.pop("exit_pending", None)
+    clear_owed(rec, "exit")
     rec.update({"stopping_at": self.clock.now(), "exit_confirmed": False, "stop_reason": reason})
     if reason == "idle" and s.kind == "lane":
         rec["clean_on_exit"] = True
     self.log(f"stop {s.display} (/exit, {reason})")
     return True
+
+
+def _pane_exit_refused(self, s, rec, reason, error):
+    if exit_refused(self, s, rec, reason, error):
+        self.log(f"stop {s.display}: {error}")
 
 
 def _refusal_episode(rec):
@@ -108,14 +123,9 @@ def _herdr_refused(self, s, rec, reason, error):
     first = not episode
     if first:
         episode = rec["stop_refused"] = {"start": rec.get("starting_at"), "delays": 0, "retry_at": 0}
-    retry_at = 0
     if reason != "asked":
         episode["delays"] += 1
-        retry_at = self.clock.now() + _retry_delay(episode["delays"])
-        episode["retry_at"] = rec["stop_retry_at"] = retry_at
-    if isinstance(error, CodexPaneTransport.EnterRefused):
-        rec["exit_pending"] = {"pane": error.pane, "start": rec.get("starting_at"),
-                               "reason": reason, "retry_at": retry_at}
+        episode["retry_at"] = rec["stop_retry_at"] = self.clock.now() + _retry_delay(episode["delays"])
     if not first:
         return
     self.log(f"stop {s.display}: {error}")

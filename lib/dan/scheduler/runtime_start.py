@@ -12,8 +12,6 @@ from .codex_launch import codex_launch
 from .codex_seat import codex_seat
 from .constants import BUNDLE_MAX
 from .grok_launch import grok_launch
-from .native_launch_argv import native_launch_argv
-from .native_pilot_binary import native_pilot_binary
 from .native_stopped import native_stopped
 from .refuse_codex_launch import refuse_codex_launch
 from .refuse_unknown_harness import refuse_unknown_harness
@@ -31,8 +29,11 @@ def _first_mail(self, key, seat, refreshing):
 
 def _native(self, s, rec, harness):
     """The native CLI's command builder, or None when the seat must not start."""
+    def pilot_binary(harness, record_path, **_):
+        return self.team.native_pilot_binary(harness, record_path)
+
     try:
-        return _NATIVE[harness](self, s, native_pilot_binary, native_launch_argv)
+        return _NATIVE[harness](self, s, pilot_binary, self.team.native_launch_argv)
     except ValueError as exc:
         return refuse_codex_launch(self, s, rec, str(exc), f"{harness} launch")
 

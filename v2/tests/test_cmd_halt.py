@@ -82,6 +82,7 @@ def test_cmd_halt_codex_trust(halt_teams, tmp_path, monkeypatch, capsys):
     with pytest.raises(SystemExit):
         cmd_halt(replace(setup.commands, clock=clock), team, rt, SimpleNamespace(reason="test", wait=6, grace=0))
     assert rt.herdr.keys == []
+    assert rt.herdr.key_groups == []
     assert rt.herdr.prompts == []
     path = fault_log_path(rt.ports.child_env()["HOME"])
     assert rt.files.exists(path)
