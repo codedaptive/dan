@@ -21,7 +21,6 @@ def _codex_argv(argv: Sequence[str], stem: str) -> tuple[str, str] | None:
         return "override-flag", overrides[0]
     profiles = [(arg, following) for arg, following in zip(args, [*args[1:], ""])
                 if arg.startswith(("-p", "--profile"))]
-    flag, path = profiles[0] if profiles else ("", "")
-    if len(profiles) != 1 or flag != "-p" or not path.startswith("/") or not path.endswith(f"/{stem}.toml"):
-        return "profile-flag", f"expected one -p naming the absolute profile snapshot {stem}.toml, got {profiles}"
+    if profiles != [("-p", stem)]:
+        return "profile-flag", f"expected one -p naming the profile {stem}, got {profiles}"
     return None

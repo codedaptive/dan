@@ -6,6 +6,7 @@ from functools import partial
 from pathlib import Path
 
 from dan.manifest.check_codex_launch import check_codex_launch
+from dan.manifest.codex_profile_stem import codex_profile_stem
 from dan.manifest.codex_project_dirs import codex_project_dirs
 from dan.model.codex_launch_refused import CodexLaunchRefused
 from dan.model.errors import FileError
@@ -40,14 +41,16 @@ class LegacySeats:
     def check_codex_launch(self, display: str, argv: Sequence[str], env: Mapping[str, str], *, snapshot: str,
                            policy: str, team_config: str, seat: str, effort: str | None) -> None:
         read = partial(self._read_codex, seat)
-        check_codex_launch(self.session.product, seat, read(snapshot, "profile-missing"),
+        profile = read(snapshot, "profile-missing")
+        check_codex_launch(self.session.product, seat, profile,
                            read(team_config, "config-missing"), argv, policy=read(policy, "policy-missing"),
                            environ=self._v1.ports.env,
                            hooks_file=read(self._codex_hooks(seat), "codex-trust-stale", "; run the approval step"),
                            trusted_hooks_sha256=self._hooks_sha256, effort=effort,
                            project_dirs=self._project_dirs())
-        if ("-p", snapshot) not in zip(argv, argv[1:]):
-            raise CodexLaunchRefused(seat, "profile-flag", f"-p does not name the checked snapshot {snapshot}")
+        checked = self._codex_home / "profiles" / f"{codex_profile_stem(self.session.product, seat, profile)}.toml"
+        if snapshot != str(checked):
+            raise CodexLaunchRefused(seat, "profile-flag", f"snapshot {snapshot} is not the checked profile {checked}")
 
     def _project_dirs(self) -> frozenset[str]:
         t, lanes = self.session, self.team_json()["lanes"]
