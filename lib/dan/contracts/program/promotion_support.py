@@ -90,10 +90,37 @@ def _action_cases():
                 "children": [_child(producer), _child(child, state, (added,), (added,)), _child(other)],
                 "parent_ready": False}})
         cases.append(_action_case(name, seed, requests, answers))
-    for name in ("close-failure", "pending-cleanup", "resolve-cleanup"):
+    for name, zone_outcome, push_outcome, push_kind, push_revision, evidence, superseded, refusal in (
+        ("close-valid", "pass", "pass", "push-verified", "r1", ["zone", "push"], False, None),
+        ("close-missing", "pass", "pass", "push-verified", "r1", ["zone", "missing"], False, "close-evidence-unresolved"),
+        ("close-zone-fail", "fail", "pass", "push-verified", "r1", ["zone", "push"], False, "close-evidence-failed"),
+        ("close-push-fail", "pass", "fail", "push-verified", "r1", ["zone", "push"], False, "close-evidence-failed"),
+        ("close-held", "held", "pass", "push-verified", "r1", ["zone", "push"], False, "close-evidence-failed"),
+        ("close-wrong-kind", "pass", "pass", "approval", "r1", ["zone", "push"], False, "close-evidence-kind"),
+        ("close-revision", "pass", "pass", "push-verified", "r2", ["zone", "push"], False, "close-evidence-revision"),
+        ("close-superseded", "pass", "pass", "push-verified", "r1", ["zone", "push"], True, "close-evidence-superseded"),
+        ("close-failure", "pass", "pass", "push-verified", "r1", ["zone", "push"], False, None),
+        ("pending-cleanup", "pass", "pass", "push-verified", "r1", ["zone", "push"], False, None),
+        ("resolve-cleanup", "pass", "pass", "push-verified", "r1", ["zone", "push"], False, None),
+        ("close-removed", "pass", "pass", "push-verified", "r1", ["zone", "push"], False, None),
+    ):
         child = f"{name}-child"
+        results = [
+            {"operation": "result", "id": child, "result_id": result_id, "name": kind, "outcome": outcome,
+             "revision": revision, "scope": "lib", "at": f"2026-12-26T09:03:{second:02}Z",
+             "actor": "dan", "evidence": ["proof"]}
+            for result_id, kind, outcome, revision, second in (
+                ("zone", "zone-test", zone_outcome, "r1", 10),
+                ("push", push_kind, push_outcome, push_revision, 20))
+        ]
+        if superseded:
+            results.append({**results[0], "result_id": "replacement", "supersedes": "zone",
+                            "at": "2026-12-26T09:03:30Z"})
         close = {"operation": "close", "id": child, "clean_failed": "busy",
-                 "at": "2026-12-26T09:04:00Z", "actor": "dan", "evidence": ["close-evidence"]}
+                 "at": "2026-12-26T09:04:00Z", "actor": "dan", "evidence": evidence}
+        if name == "close-removed":
+            close.pop("clean_failed")
+            close["removal"] = "removed"
         pending = {"operation": "cleanup-pending"}
         resolved = {"operation": "cleanup-resolved", "id": child,
                     "at": "2026-12-26T09:05:00Z", "actor": "dan", "evidence": ["resolved-evidence"]}
@@ -108,12 +135,13 @@ def _action_cases():
             requests.insert(1, {"operation": "feature", "parent": f"parent-{name}"})
             answers.insert(1, {"exit_code": 0, "answer": {"ok": True, "parent": f"parent-{name}",
                                 "children": [view], "parent_ready": True}})
-        cases.append(_action_case(name, [("pushed", child, ())], requests, answers))
-    child = "close-removed-child"
-    cases.append(_action_case("close-removed", [("pushed", child, ())],
-                              [{"operation": "close", "id": child, "removal": "removed",
-                                "at": "2026-12-26T09:04:00Z", "actor": "dan", "evidence": ["close-evidence"]}],
-                              [_record(child, "closed")]))
+        if refusal:
+            requests = [close, {"operation": "feature", "parent": f"parent-{name}"}]
+            answers = [_record(child, "closed"), {"answer": {"ok": True, "parent": f"parent-{name}",
+                       "children": [_child(child, "pushed")], "parent_ready": False}}]
+        case = _action_case(name, [("pushed", child, ())], results + requests, [{} for _ in results] + answers)
+        case["close_refusal"] = refusal
+        cases.append(case)
     return cases
 
 

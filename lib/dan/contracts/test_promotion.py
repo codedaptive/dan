@@ -256,19 +256,32 @@ def test_add_dependency(promotion_policy, promotion_case, tmp_path):
     assert child.state == case["seed"][-1][0]
 
 
-@pytest.mark.parametrize("promotion_case", ["close-failure", "close-removed"], indirect=True)
+@pytest.mark.parametrize("promotion_case", [
+    "close-valid", "close-missing", "close-zone-fail", "close-push-fail", "close-held", "close-wrong-kind",
+    "close-revision", "close-superseded", "close-failure", "close-removed",
+], indirect=True)
 def test_close(promotion_policy, promotion_case, tmp_path):
-    policy, _ = promotion_policy
+    policy, snapshot = promotion_policy
     case = promotion_case
     store = tmp_path / "store"
-    step = case["request"][0]
-    record = policy.close(step["id"], store=store, clean_failed=step.get("clean_failed"),
-                          removed=step.get("removal") == "removed", at=step["at"],
-                          actor=step["actor"], evidence=tuple(step["evidence"]))
-    assert record["state"] == "closed"
-    if case["name"] == "close-failure":
+    step = next(step for step in case["request"] if step["operation"] == "close")
+    args = dict(store=store, clean_failed=step.get("clean_failed"), removed=step.get("removal") == "removed",
+                at=step["at"], actor=step["actor"], evidence=tuple(step["evidence"]))
+    if case["close_refusal"]:
+        before = snapshot()
+        with pytest.raises(PolicyFault) as error:
+            policy.close(step["id"], **args)
+        assert error.value.outcome == case["close_refusal"]
+        if before is not None:
+            assert snapshot() == before
         feature = policy.feature(f"parent-{case['name']}", store=store)
-        assert feature.children[0].cleanup_pending is True
+        assert feature.children[0].state == "pushed"
+    else:
+        record = policy.close(step["id"], **args)
+        assert record["state"] == "closed"
+        if case["name"] == "close-failure":
+            feature = policy.feature(f"parent-{case['name']}", store=store)
+            assert feature.children[0].cleanup_pending is True
 
 
 @pytest.mark.parametrize("promotion_case", ["pending-cleanup"], indirect=True)
@@ -277,7 +290,7 @@ def test_cleanup_pending(promotion_policy, promotion_case, tmp_path):
 
     policy, _ = promotion_policy
     store = tmp_path / "store"
-    step = promotion_case["request"][0]
+    step = next(step for step in promotion_case["request"] if step["operation"] == "close")
     policy.close(step["id"], store=store, clean_failed="busy", at=step["at"],
                  actor=step["actor"], evidence=tuple(step["evidence"]))
     assert policy.cleanup_pending(store=store) == (PendingCleanup(id=step["id"], group=step["id"].lower(), error="busy"),)
@@ -287,7 +300,8 @@ def test_cleanup_pending(promotion_policy, promotion_case, tmp_path):
 def test_cleanup_resolved(promotion_policy, promotion_case, tmp_path):
     policy, _ = promotion_policy
     store = tmp_path / "store"
-    close, _, resolved, _, _ = promotion_case["request"]
+    close = next(step for step in promotion_case["request"] if step["operation"] == "close")
+    resolved = next(step for step in promotion_case["request"] if step["operation"] == "cleanup-resolved")
     policy.close(close["id"], store=store, clean_failed="busy", at=close["at"],
                  actor=close["actor"], evidence=tuple(close["evidence"]))
     assert len(policy.cleanup_pending(store=store)) == 1

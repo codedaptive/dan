@@ -359,8 +359,20 @@ def test_add_dependency_argv(evidence, code, answer):
 ])
 def test_close_argv(removal, options, switches):
     policy, captured = _argv_probe({"ok": True, "record": {"id": "child", "state": "closed"}})
+    policy.files.ensure_folder(Path("/store"))
+    results = [PolicyResult(result_id, kind, "pass", "r1", "lib", "2026-12-26T09:00:00Z", "dan", ("proof",)).to_json()
+               for result_id, kind in (("e1", "zone-test"), ("e2", "push-verified"))]
+
+    def run(invocation):
+        captured.append(invocation.argv)
+        record = {"results": results} if invocation.argv[1] == "show" else {"id": "child", "state": "closed"}
+        return 0, Result(0, json.dumps({"ok": True, "record": record}).encode())
+
+    policy.proc.programs["ccwko"] = run
     policy.close("child", store="/store", at="2026-12-26T09:00:00Z", actor="dan", evidence=("e1", "e2"), **removal)
-    _assert_argv(captured, "close", "child", [("--store", "/store"), ("--at", "2026-12-26T09:00:00Z"),
+    assert len(captured) == 2
+    _assert_argv(captured[:1], "show", "child", [("--store", "/store")])
+    _assert_argv(captured[1:], "close", "child", [("--store", "/store"), ("--at", "2026-12-26T09:00:00Z"),
                  ("--actor", "dan"), ("--evidence", "e1"), ("--evidence", "e2"), *options], switches)
 
 
