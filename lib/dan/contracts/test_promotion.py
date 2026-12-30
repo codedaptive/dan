@@ -448,7 +448,7 @@ def _prepare_report(policy, case, store):
     _report_case("join"), _report_case("join", set_name="set-1"), _report_case("join", refused=True),
     _report_case("join", missing="at"), _report_case("join", missing="actor"),
 ], indirect=True, ids=lambda case: case["name"])
-def test_report_join(promotion_policy, promotion_case, tmp_path):
+def test_report_join(promotion_policy, promotion_case, tmp_path, capsys):
     policy, check_wire = promotion_policy
     store = tmp_path / "store"
     _prepare_report(policy, promotion_case, store)
@@ -467,6 +467,21 @@ def test_report_join(promotion_policy, promotion_case, tmp_path):
         assert policy.proc.argv == [policy.binary, "join", step["id"], "--revision", step["revision"],
                                     *(["--set", step["set"]] if step.get("set") else []),
                                     "--store", str(store), "--at", step["at"], "--actor", step["actor"], "--json"]
+        if promotion_case["refused"]:
+            result = policy.proc.run([policy.binary, "show", step["id"], "--store", str(store), "--json"])
+            assert result.returncode == 0, (result.stdout, result.stderr)
+            answer = json.loads(result.stdout)
+            assert answer["ok"] is True, answer
+            raw = answer["record"]
+            history = raw["history"]
+            joins = [event["step"]["join"] for entry in history
+                     if isinstance((event := entry.get("event")), dict)
+                     and "join" in event.get("step", {})]
+            assert raw["state"] == "joined", f"raw state/history: {raw['state']!r} {history!r}"
+            assert len(joins) == 1 and joins[0]["revision"] == "r1", (
+                f"raw state/history: {raw['state']!r} {history!r}")
+            with capsys.disabled():
+                print(f"join-refused: raw state={raw['state']!r}, join revision={joins[0]['revision']!r}", flush=True)
         if not promotion_case["refused"] and not promotion_case["missing"]:
             assert record == json.loads(policy.proc.result.stdout)["record"]
 
