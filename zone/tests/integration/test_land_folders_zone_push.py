@@ -18,6 +18,7 @@ from dan.testing.landing_folders import folder_case
     "landed", "uncontained", "unmatched", "replayed", "findings-held", "agent-clean", "agent-lookup-error", "agent-dirty",
     "agent-unique", "agent-unrecorded",
     "remove-fails", "unset", "unknown-remote", "mismatch", "missing-receipt", "stale-receipt", "close-refused",
+    "closed-order",
     "Authentication failed", "could not read from remote",
     "does not appear to be a git repository", "Permission denied", "other git failure",
 ])
@@ -67,7 +68,8 @@ def test_land_zone(case, capsys):
         return {}
 
     ports.promotion = SimpleNamespace(record_result=record_result, stored_results=stored_results)
-    ports.feature_policy = SimpleNamespace(close=close)
+    ports.feature_policy = SimpleNamespace(
+        close=close, order_state=lambda order, *, store: "closed" if case == "closed-order" and order == "one" else "open")
     ports.error = Mock()
     ports.here = Path("/tool/bin")
     ports.files.ensure_folder("/tool/zone")
@@ -174,14 +176,14 @@ def test_land_zone(case, capsys):
 
         git.remote_refs = remote_refs
     elif case not in ("landed", "uncontained", "unmatched", "replayed", "findings-held", "remove-fails",
-                       "missing-receipt", "stale-receipt", "close-refused") and not case.startswith("agent-"):
+                       "missing-receipt", "stale-receipt", "close-refused", "closed-order") and not case.startswith("agent-"):
         git.push_ref = Mock(side_effect=GitError(case))
     refused_evidence = case in ("missing-receipt", "stale-receipt", "close-refused")
-    landed = case in ("landed", "uncontained", "unmatched", "replayed", "findings-held", "remove-fails", "unset") or case.startswith("agent-")
+    landed = case in ("landed", "uncontained", "unmatched", "replayed", "findings-held", "remove-fails", "unset", "closed-order") or case.startswith("agent-")
     outcome = land_zone(ports, team, "app", commit)
     if not refused_evidence:
         assert outcome == (0 if landed else 7)
-    removed = {"two"} if case in ("remove-fails", "unmatched") else {"one", "two"} if landed and case != "unset" else set()
+    removed = {"two"} if case in ("remove-fails", "unmatched", "closed-order") else {"one", "two"} if landed and case != "unset" else set()
     if case.startswith("agent-"):
         live = team.wo_file(case)
         retired = live.with_suffix(".retired.json")
@@ -216,7 +218,8 @@ def test_land_zone(case, capsys):
                 if ports.files.exists(team.dir / "landed.log") else [])
         assert not any(json.loads(line).get("landed") in ("one", "two") for line in rows)
         if case in ("missing-receipt", "stale-receipt"):
-            assert not any(event[0] in ("record", "close") for event in events)
+            assert not any(event[0] == "close" or (event[0] == "record" and event[2].name == "zone-test")
+                           for event in events)
         else:
             assert any(event[0] == "close" for event in events)
     for order in removed | ({event[1] for event in events if event[0] == "close"} if case == "close-refused" else set()):
@@ -235,13 +238,16 @@ def test_land_zone(case, capsys):
         push_call = next(i for i, event in enumerate(events) if event[0] == "push")
         verified = next(i for i, event in enumerate(events) if event[0] == "remote-read"
                         and event[1].get("refs/heads/zone/2.x/app") == commit)
-        read = next(i for i, event in enumerate(events) if event == ("read", order))
+        pre_read = next(i for i, event in enumerate(events) if event == ("read", order) and verified < i < push_index)
+        read = next(i for i, event in enumerate(events) if event == ("read", order) and i > push_index)
         close_index = next(i for i, event in enumerate(events) if event[0] == "close" and event[1] == order)
-        assert test_index < push_call < verified < push_index < read < close_index
+        assert test_index < push_call < verified < pre_read < push_index < read < close_index
         assert set(events[close_index][2]) == {test_result.id, push_result.id}
         if order in removed:
             removal = next(i for i, event in enumerate(events) if event == ("remove", order))
             assert close_index < removal
+    if case == "closed-order":
+        assert not any(event[0] in ("record", "close") and event[1] == "one" for event in events)
     if case == "replayed":
         assert not git.refs(repo, ("refs/heads/req/app/one",))
     if case == "unmatched":

@@ -31,8 +31,9 @@ def land_zone(ports: LandingPorts, team: Team, zone: str, commit: str) -> int:
     """Land the zone's passing commit (SPEC v5.5 §30): push it to the team's remote, read it back, then remove every
     joined request of the zone and the zone's agent copies whose work it holds. A request's landed.log row is
     its only record. A request is removed only once record_zone_orders closes its order, else it is held. A feature
-    child whose removal fails closes with its cleanup pending, and a later pass removes it, or
-    resolves it when its folder is already gone (SPEC v5.5 §17A step 3). 0: landed, or [land] zone_remote is not set
+    child whose removal fails closes with its cleanup pending. A request whose order is already closed or withdrawn and
+    whose folder is still there waits for explicit cleanup, with no automatic close or folder retry; a pending cleanup
+    is resolved once the folder is gone (SPEC v5.5 §17A step 3). 0: landed, or [land] zone_remote is not set
     (reported once a zone, nothing removed). NOT_LANDED: the push or its read-back failed, nothing removed."""
     if not team.c("zone_remote", None):
         _report_unset(ports, team, zone)

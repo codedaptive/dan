@@ -58,6 +58,8 @@ def test_close_verified_order(case):
 
     def read_results(order, *, store):
         assert order == "order-a" and store == Path("team/ccwko/store")
+        if not promotion.record_result.called:
+            return SimpleNamespace(state="empty", results=())
         push = promotion.record_result.call_args.args[1]
         test = zone_result
         if case == "zone-failed":
@@ -112,11 +114,13 @@ def test_close_verified_order(case):
         feature_policy.close.assert_not_called()
         return
     assert "zone-test-id=test-id" in push.evidence
-    promotion.stored_results.assert_called_once_with("order-a", store=Path("team/ccwko/store"))
+    assert promotion.stored_results.call_count == 2
+    for call in promotion.stored_results.call_args_list:
+        assert call.args == ("order-a",) and call.kwargs == {"store": Path("team/ccwko/store")}
     if case != "success":
         assert closed is False
         feature_policy.close.assert_not_called()
-        assert [call[0] for call in events.mock_calls] == ["record", "read"]
+        assert [call[0] for call in events.mock_calls] == ["read", "record", "read"]
         return
     assert closed is True
     feature_policy.close.assert_called_once()
@@ -125,7 +129,52 @@ def test_close_verified_order(case):
     assert tuple(call.kwargs["evidence"]) == ("test-id", push.id)
     assert not call.kwargs.get("removed", False)
     assert not call.kwargs.get("kept") and call.kwargs.get("clean_failed") is None
-    assert [call[0] for call in events.mock_calls] == ["record", "read", "close"]
+    assert [call[0] for call in events.mock_calls] == ["read", "record", "read", "close"]
+
+
+@pytest.mark.parametrize("second_revision", ["rev-a", "rev-b"], ids=["same-revision", "new-revision"])
+def test_close_verified_order_after_explicit_retry(second_revision):
+    test_a = PolicyResult("test-a", "zone-test", "pass", "rev-a", "app", "2026-12-29T12:00:00Z",
+                          "land", ("receipt-a",))
+    test_b = PolicyResult("test-b", "zone-test", "pass", "rev-b", "app", "2026-12-29T12:01:00Z",
+                          "land", ("receipt-b",))
+    results, calls = [test_a, test_b], []
+
+    def record(order, result, *, store):
+        assert order == "order-a" and store == Path("team/ccwko/store")
+        results.append(result)
+        calls.append("record")
+
+    def read(order, *, store):
+        assert order == "order-a" and store == Path("team/ccwko/store")
+        calls.append("read")
+        if calls == ["read", "record", "read"]:
+            return SimpleNamespace(state="malformed", results=())
+        return SimpleNamespace(state="results", results=tuple(results))
+
+    close = Mock(return_value={})
+    ports = SimpleNamespace(promotion_store=Path("team/ccwko/store"), clock=SimpleNamespace(now=lambda: 0),
+                            actor="land", promotion=SimpleNamespace(record_result=record, stored_results=read),
+                            feature_policy=SimpleNamespace(close=close))
+    assert close_verified_order(ports, order="order-a", zone="app", revision="rev-a", zone_test_id="test-a",
+                                ref="refs/heads/app", sha="rev-a") is False
+    assert calls == ["read", "record", "read"] and len(results) == 3
+    close.assert_not_called()
+    previous = results[-1]
+    test_id = "test-a" if second_revision == "rev-a" else "test-b"
+    assert close_verified_order(ports, order="order-a", zone="app", revision=second_revision, zone_test_id=test_id,
+                                ref="refs/heads/app", sha=second_revision) is True
+    assert calls == ["read", "record", "read", "read", "record", "read"]
+    assert len(results) == 4
+    current = results[-1]
+    assert previous.name == current.name == "push-verified" and previous.id != current.id
+    assert current.supersedes == previous.id
+    assert current.revision == second_revision and f"zone-test-id={test_id}" in current.evidence
+    assert [result.id for result in (previous, current) if result.id != current.supersedes] == [current.id]
+    close.assert_called_once()
+    assert close.call_args.args == ("order-a",)
+    assert tuple(close.call_args.kwargs["evidence"]) == (test_id, current.id)
+    assert close.call_args.kwargs["store"] == Path("team/ccwko/store")
 
 
 @dataclass(frozen=True)
