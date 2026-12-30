@@ -5,7 +5,7 @@ from typing import Literal
 
 from dan.model.records import TranscriptRecord
 from dan.model.turn_evidence import TurnEvidence
-from dan.transcripts.record_text import record_text
+from dan.transcripts.record_text import blocks, blocks_text, record_text
 from dan.transcripts.state import LOCAL_COMMAND, turn_end
 from dan.transcripts.tail import decoded
 
@@ -26,14 +26,14 @@ class _Turn:
 def turn_evidence(
     transcript: bytes, *, since: datetime | None = None, delivery_id: str | None = None,
 ) -> TurnEvidence:
+    if (since is None) == (delivery_id is None):
+        raise ValueError("exactly one of since and delivery_id is required")
+    if since is not None and since.utcoffset() is None:
+        raise ValueError("since must be timezone-aware")
     turns = _turns(record for record in decoded(transcript.splitlines()) if isinstance(record, dict))
-    if since is not None and delivery_id is None:
-        if since.utcoffset() is None:
-            raise ValueError("since must be timezone-aware")
-        return _first_since(turns, since)
-    if delivery_id is not None and since is None:
+    if since is None:
         return _delivered(turns, delivery_id)
-    raise ValueError("exactly one of since and delivery_id is required")
+    return _first_since(turns, since)
 
 
 def _first_since(turns: Iterator[_Turn], since: datetime) -> TurnEvidence:
@@ -56,13 +56,14 @@ def _delivered(turns: Iterator[_Turn], delivery_id: str) -> TurnEvidence:
 def _turns(records: Iterator[dict]) -> Iterator[_Turn]:
     turn = None
     for record in records:
-        event, claude = _codex_event(record), _claude_event(record)
+        event, text = _codex_event(record), _prompt_text(record)
+        claude = _claude_event(record, text)
         codex = event.get("type") == "task_started"
         if codex or claude == "start":
             if turn:
                 yield turn
             turn = _Turn(record.get("timestamp"), codex, event.get("turn_id"),
-                         opening_text=None if codex else record_text(record), awaiting_opening=codex)
+                         opening_text=None if codex else text, awaiting_opening=codex)
         elif turn:
             _read_opening(turn, record)
             status = _codex_terminal(turn.turn_id, event) if turn.codex else claude
@@ -99,7 +100,18 @@ def _codex_terminal(turn_id: object, event: dict) -> Literal["completed", "abort
     return None
 
 
-def _claude_event(record: TranscriptRecord) -> Literal["start", "completed", "aborted"] | None:
+def _prompt_text(record: TranscriptRecord) -> str:
+    parts = [blocks_text([block]) for block in blocks(record, "text")] or [record_text(record)]
+    return "\n".join(part for part in parts if not _synthetic(part))
+
+
+def _synthetic(text: str) -> bool:
+    text = text.lstrip()
+    return (text.startswith(LOCAL_COMMAND)
+            or text.removeprefix(SYSTEM_NOTICE).lstrip().startswith("<task-notification>"))
+
+
+def _claude_event(record: TranscriptRecord, text: str) -> Literal["start", "completed", "aborted"] | None:
     if record.get("isSidechain"):
         return None
     if turn_end(record):
@@ -108,18 +120,11 @@ def _claude_event(record: TranscriptRecord) -> Literal["start", "completed", "ab
         case "assistant" if record.get("isApiErrorMessage") is True:
             return "completed"
         case "user":
-            text = record_text(record)
             if text.startswith(INTERRUPT):
                 return "aborted"
-            if _opens_turn(record, text.lstrip()):
+            if text.strip() and not record.get("isMeta") and record.get("isCompactSummary") is not True:
                 return "start"
     return None
-
-
-def _opens_turn(record: TranscriptRecord, text: str) -> bool:
-    return (bool(text) and not text.startswith(LOCAL_COMMAND)
-            and not text.removeprefix(SYSTEM_NOTICE).lstrip().startswith("<task-notification>")
-            and not record.get("isMeta") and record.get("isCompactSummary") is not True)
 
 
 def _aware(timestamp: object) -> datetime | None:
