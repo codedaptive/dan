@@ -45,10 +45,12 @@ def _evaluate_orders(
 ) -> Evaluation:
     rules = policy(team.integration, team.m.get("base", "main"))
     answers, faults = [], []
+    store = getattr(ports, "promotion_store", None) if orders else None
+    named = {} if store is None else {"store": store}
     for order in orders or (None,):
         try:
             answers.append(
-                ports.promotion.evaluate(transition, parent, revision, scope, rules, results, order=order))
+                ports.promotion.evaluate(transition, parent, revision, scope, rules, results, order=order, **named))
         except PolicyFault as fault:
             faults.append(fault)
         except OSError as error:
