@@ -20,6 +20,7 @@ from dan.testing.landing_folders import folder_case
     "landed", "uncontained", "unmatched", "replayed", "findings-held", "agent-clean", "agent-lookup-error", "agent-dirty",
     "agent-unique", "agent-unrecorded",
     "remove-fails", "unset", "unknown-remote", "mismatch", "missing-receipt", "stale-receipt", "close-refused",
+    "ordinary-checkpoint-no-store",
     "closed-order",
     "Authentication failed", "could not read from remote",
     "does not appear to be a git repository", "Permission denied", "other git failure",
@@ -57,7 +58,7 @@ def test_land_zone(case, capsys, monkeypatch):
         team.log({"time": "now", "zit": "zone/app", "commit": base if case == "stale-receipt" else commit,
                   "result_ids": [receipt], "passed": True, "exit": 0})
     events, stored = [], {}
-    ports.promotion_store = team.root / "ccwko/store"
+    ports.promotion_store = None if case == "ordinary-checkpoint-no-store" else team.root / "ccwko/store"
     ports.actor = "land"
 
     def record_result(order, result, *, store):
@@ -76,7 +77,7 @@ def test_land_zone(case, capsys, monkeypatch):
         assert is_dataclass(disposition) and type(disposition).__name__ == "CloseDisposition"
         assert disposition.kept == ()
         events.append(("close", order, tuple(evidence), disposition.kind, disposition.error))
-        if case == "close-refused":
+        if case == "close-refused" and order in ("one", "two"):
             raise PolicyFault("close-refused")
         return {}
 
@@ -87,7 +88,8 @@ def test_land_zone(case, capsys, monkeypatch):
 
     ports.promotion = SimpleNamespace(record_result=record_result, stored_results=stored_results)
     ports.feature_policy = SimpleNamespace(
-        close=close, order_state=lambda order, *, store: "closed" if case == "closed-order" and order == "one" else "open",
+        close=close, order_state=Mock(side_effect=lambda order, *, store: (
+            "closed" if case == "closed-order" and order == "one" else "open")),
         lifecycle_facts=lambda order, *, store: tuple(lifecycle.get(order, ())),
         report_join=lambda order, *, store, revision, set: report(order, "join", revision=revision, set=set),
         report_zone_test=lambda order, *, store, revision: report(order, "zone-test-pass", revision=revision, outcome="passed"),
@@ -164,6 +166,7 @@ def test_land_zone(case, capsys, monkeypatch):
     read_remote = git.remote_refs
     push_ref = git.push_ref
     reads = 0
+    retry = False
 
     def observe_push(*args, **kwargs):
         events.append(("push",))
@@ -174,7 +177,7 @@ def test_land_zone(case, capsys, monkeypatch):
     def observe_remote(*args, **kwargs):
         nonlocal reads
         reads += 1
-        if reads > 1:
+        if reads > 1 and not retry:
             assert all(ports.files.exists(team.wo_file(wo)) for wo, _, _ in records)
             if case.startswith("agent-") and case != "agent-unrecorded":
                 assert ports.files.exists(team.wo_file(case))
@@ -199,7 +202,8 @@ def test_land_zone(case, capsys, monkeypatch):
 
         git.remote_refs = remote_refs
     elif case not in ("landed", "uncontained", "unmatched", "replayed", "findings-held", "remove-fails",
-                       "missing-receipt", "stale-receipt", "close-refused", "closed-order") and not case.startswith("agent-"):
+                       "missing-receipt", "stale-receipt", "close-refused", "closed-order",
+                       "ordinary-checkpoint-no-store") and not case.startswith("agent-"):
         git.push_ref = Mock(side_effect=GitError(case))
     refused_evidence = case in ("missing-receipt", "stale-receipt", "close-refused")
     landed = case in ("landed", "uncontained", "unmatched", "replayed", "findings-held", "remove-fails", "unset", "closed-order") or case.startswith("agent-")
@@ -213,6 +217,19 @@ def test_land_zone(case, capsys, monkeypatch):
         ports.history.remove_folder.assert_not_called()
         return
     outcome = land_zone(ports, team, "app", commit)
+    if case == "ordinary-checkpoint-no-store":
+        assert outcome == 0
+        assert sum(event[0] == "push" for event in events) == 1
+        assert any(event[0] == "remote-read" and event[1].get("refs/heads/zone/2.x/app") == commit
+                   for event in events)
+        assert not any(event[0] in ("record", "read", "close", "remove") for event in events)
+        assert lifecycle == {}
+        ports.feature_policy.order_state.assert_not_called()
+        ports.history.remove_folder.assert_not_called()
+        for wo in ("one", "two"):
+            assert ports.files.exists(team.wo_file(wo))
+            assert ports.files.exists(team.root / "wo/app" / wo)
+        return
     if not refused_evidence:
         assert outcome == (0 if landed else 7)
     removed = {"two"} if case in ("remove-fails", "unmatched", "closed-order") else {"one", "two"} if landed and case != "unset" else set()
@@ -288,6 +305,42 @@ def test_land_zone(case, capsys, monkeypatch):
             assert ports.files.exists(team.wo_file(order))
             branch = f"refs/heads/req/app/{order}"
             assert git.refs(repo, (branch,)) == {branch: base}
+        assert set(refused) == {"one", "two"}
+        saved = {order: team.wo(order)["verified_close"] for order in refused}
+        for order in refused:
+            assert saved[order]["kind"] == "removed"
+            assert saved[order]["ids"] == [result.id for result in stored[order]]
+        newer = git.commit(repo, "new independent work", allow_empty=True)
+        tree = team.root / "wo/app/three"
+        ports.files.ensure_folder(tree)
+        ports.files.write_text(tree / ".git", "worktree")
+        team.save_wo({"wo": "three", "zone": "app", "workspace": "three", "tree": str(tree), "joined": "joined",
+                      "join_receipt": {"revision": newer, "set": None}})
+        git.update_ref(repo, "refs/heads/req/app/three", newer)
+        team.log({"time": "now", "zit": "zone/app", "commit": newer, "result_ids": ["new-receipt"],
+                  "passed": True, "exit": 0})
+        events.clear()
+        ports.history.remove_folder.reset_mock()
+        retry = True
+        assert land_zone(ports, team, "app", newer) == 0
+        assert sum(event[0] == "push" for event in events) == 1
+        assert any(event[0] == "remote-read" and event[1].get("refs/heads/zone/2.x/app") == newer
+                   for event in events)
+        assert [event for event in events if event[0] == "remove"] == [("remove", "three")]
+        assert [event[1] for event in events if event[0] == "record"] == ["three", "three"]
+        assert [(result.name, result.revision, result.evidence) for result in stored["three"][:1]] == [
+            ("zone-test", newer, ("new-receipt",))]
+        assert (stored["three"][1].name, stored["three"][1].revision) == ("push-verified", newer)
+        for order in refused:
+            assert team.wo(order)["verified_close"] == saved[order]
+            assert len(stored[order]) == 2
+        assert not ports.files.exists(team.wo_file("three"))
+        assert not ports.files.exists(tree)
+        rows = [json.loads(line) for line in ports.files.read_text(team.dir / "landed.log").splitlines()]
+        landed_three = [row for row in rows if row.get("landed") == "three"]
+        assert len(landed_three) == 1
+        assert tuple(landed_three[0][key] for key in ("zone", "commit", "ref", "sha")) == (
+            "app", newer, "refs/heads/zone/2.x/app", newer)
     if case == "remove-fails":
         failure_close = next(event for event in events if event[:2] == ("close", "one"))
         assert failure_close[3:] == ("clean-failed", "cannot remove one")
