@@ -377,7 +377,7 @@ REPORT_CASE = {
     "request": [
         {"operation": "cut", "id": "report-child", "group": "lib", "goal": "fixture", "done_when": "done",
          "at": "2026-12-26T09:00:00Z", "actor": "dan"},
-        {"operation": "join", "id": "report-child", "revision": "r1", "set": "set-1",
+        {"operation": "join", "id": "report-child", "revision": "r1",
          "at": "2026-12-26T09:01:00Z", "actor": "dan"},
         {"operation": "zone-test-pass", "id": "report-child", "revision": "r1",
          "at": "2026-12-26T09:02:00Z", "actor": "dan"},
@@ -415,9 +415,7 @@ def _report_case(kind, *, set_name=None, refused=False, missing=None):
     if missing:
         target = next(step for step in case["request"] if step["operation"] == kind)
         target[missing] = ""
-    if set_name is None:
-        case["request"][1].pop("set")
-    else:
+    if set_name is not None:
         case["request"][1]["set"] = set_name
     if refused:
         target = next(step for step in case["request"] if step["operation"] == kind).copy()
@@ -453,6 +451,14 @@ def test_report_join(promotion_policy, promotion_case, tmp_path, capsys):
     store = tmp_path / "store"
     _prepare_report(policy, promotion_case, store)
     step = promotion_case["request"][-1 if promotion_case["refused"] else 1]
+    if check_wire and step.get("set"):
+        policy.cut("report-peer", store=store, group="other", goal="fixture", done_when="done",
+                   at="2026-12-26T09:00:00Z", actor="dan")
+        result = policy.proc.run([policy.binary, "set-name", step["set"], "--member", "lib/report-child",
+                                  "--member", "other/report-peer", "--at", "2026-12-26T09:00:30Z",
+                                  "--store", str(store), "--json"])
+        assert result.returncode == 0, (result.stdout, result.stderr)
+        assert json.loads(result.stdout)["ok"] is True
     before = len(policy.proc.calls) if check_wire else 0
     args = dict(store=store, at=step["at"], actor=step["actor"], revision=step["revision"], set=step.get("set"))
     if promotion_case["refused"] or promotion_case["missing"]:
@@ -560,7 +566,7 @@ def test_lifecycle_facts(promotion_policy, promotion_case, tmp_path):
                       done_when=cut["done_when"], at=cut["at"], actor=cut["actor"])["id"] == "report-child"
     join, zone, push = promotion_case["request"][1:4]
     policy.report_join(join["id"], store=store, at=join["at"], actor=join["actor"],
-                       revision=join["revision"], set=join["set"])
+                       revision=join["revision"], set=join.get("set"))
     policy.report_zone_test(zone["id"], store=store, at=zone["at"], actor=zone["actor"], revision=zone["revision"])
     policy.report_push_verified(push["id"], store=store, at=push["at"], actor=push["actor"],
                                 pushed=push["pushed"], remote=push["remote"])
@@ -577,6 +583,6 @@ def test_lifecycle_facts(promotion_policy, promotion_case, tmp_path):
     facts = policy.lifecycle_facts("report-child", store=store)
     assert {path: path.read_bytes() for path in store.rglob("*") if path.is_file()} == before
     assert tuple(fact.kind for fact in facts) == ("join", "zone-test-pass", "push-verified")
-    assert (facts[0].revision, facts[0].set) == ("r1", "set-1")
+    assert (facts[0].revision, facts[0].set) == ("r1", None)
     assert (facts[1].revision, facts[1].outcome) == ("r1", "passed")
     assert (facts[2].pushed, facts[2].remote) == ("r1", "r1")

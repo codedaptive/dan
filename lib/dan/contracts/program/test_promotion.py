@@ -282,13 +282,15 @@ def promotion_policy(request, promotion_case, tmp_path):
             history = json.loads(result.stdout)["record"]["history"]
             steps = [event.get("step", {}) for entry in history
                      if isinstance((event := entry.get("event")), dict)]
-            expected = {"join": {"revision": "r1", "set": "set-1"},
+            expected = {"join": {"revision": "r1"},
                         "zone_test_pass": {"revision": "r1", "outcome": "passed"},
                         "push_verified": {"pushed": "r1", "remote": "r1"}}
             for name, fields in expected.items():
                 matches = [step[name] for step in steps if name in step]
                 assert len(matches) == 1, f"missing or differently named {name}: {steps!r}"
                 assert isinstance(matches[0], dict), f"malformed {name}: {matches[0]!r}"
+                if name == "join":
+                    assert matches[0].get("set") is None
                 for key, value in fields.items():
                     assert key in matches[0] and matches[0][key] == value, (
                         f"missing or different {name}.{key}: expected {value!r}; payload {matches[0]!r}")
