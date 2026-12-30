@@ -25,6 +25,20 @@ def record_calls(observer, target, name: str) -> list:
     return calls
 
 
+def attribute_commands(setup: SimpleNamespace, monkeypatch) -> None:
+    original = setup.command
+
+    def command(*args):
+        if args[0] not in ("join", "zit"):
+            return original(*args)
+        with monkeypatch.context() as context:
+            context.setenv("CODETEAM_SESSION", "join-performer" if args[0] == "join" else "test-performer")
+            context.setattr(setup.ports.clock, "now", lambda: 1735689600.0 if args[0] == "join" else 1735776000.0)
+            return original(*args)
+
+    setup.command = command
+
+
 def advance_and_close(setup: SimpleNamespace, tree: Path, *, tmp_path: Path, monkeypatch, capsys, kind: str) -> None:
     ports, policy = setup.ports, setup.ports.feature_policy
     store = Path(ports.promotion_store)

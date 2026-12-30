@@ -21,11 +21,11 @@ ORDERS, ACTOR = ("R", "S"), "codeteam-land"
 
 class RecordedPromotion:
     def __init__(self, store, events, binary=None):
-        self.store, self.events, self.binary, self.succeeded = store, events, binary, []
+        self.store, self.events, self.binary, self.succeeded, self.received = store, events, binary, [], []
 
     def evaluate(self, *args, **kwargs):
-        kwargs.setdefault("store", self.store)
-        return (self.binary or FakePolicy(())).evaluate(*args, **kwargs)
+        self.received.append(kwargs.pop("store", None))
+        return (self.binary or FakePolicy(())).evaluate(*args, store=self.store, **kwargs)
 
     def record_result(self, order, result):
         entry = (order, result.name, result.outcome, result.revision, result.scope)
@@ -36,9 +36,9 @@ class RecordedPromotion:
         self.succeeded.append(entry)
 
 
-def _promotion(case, tmp_path, events):
+def _promotion(case, events):
     binary = os.environ.get("CCWKO_FEATURE_BINARY")
-    store = str(tmp_path / "ccwko-store")
+    store = case.ports.promotion_store
     if not binary:
         return RecordedPromotion(store, events)
     assert Path(binary).is_absolute() and Path(binary).is_file(), "CCWKO_FEATURE_BINARY must name a file"
@@ -104,7 +104,7 @@ def test_land_ccwko_switch(tmp_path, monkeypatch, request, site, name, scope):
     case = real_join_case(tmp_path, monkeypatch, request.addfinalizer,
                           jin=2 if site == "jin-publish" else 0, indexed=False)
     wuji, events = case.ports.history.wuji, []
-    case.ports.promotion = promotion = _promotion(case, tmp_path, events)
+    case.ports.promotion = promotion = _promotion(case, events)
     warnings.warn(f"ccwko backend: {promotion.binary.binary if promotion.binary else 'shared FakePolicy'}")
     squash, change = _approved_squash(case, tmp_path)
     commit = squash
@@ -117,6 +117,7 @@ def test_land_ccwko_switch(tmp_path, monkeypatch, request, site, name, scope):
     write = ("wuji", name, commit, ACTOR)
     assert events == ([*attempts, write] if site == "merge" else [write, *attempts])
     assert promotion.succeeded == attempts
+    assert promotion.received and set(promotion.received) == {promotion.store}
 
 
 @pytest.mark.parametrize("missing", [

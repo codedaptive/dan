@@ -1,17 +1,21 @@
 # codechi:test zit
 import json
 import shlex
+from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
 
 from dan.landing.cases.pinned_ccwko import pinned_ccwko
 from dan.landing.cases.real_join_case import real_join_case
+from test_land_feature_close_support import attribute_commands
 
 
 def test_publish_files_fix_forwards_and_notifies_designer(tmp_path, monkeypatch, request):
-    setup = real_join_case(tmp_path, monkeypatch, request.addfinalizer, feature=True)
+    setup = real_join_case(tmp_path, monkeypatch, request.addfinalizer, feature=True, native_receipts=True)
     pinned_ccwko(tmp_path / "home")
+    Path(setup.ports.promotion_store).mkdir(parents=True, exist_ok=True)
+    attribute_commands(setup, monkeypatch)
     setup.manifest.write_text(setup.manifest.read_text() +
                               '\n[[assistants]]\nname = "Designer"\nrole = "designer"\ntier = "design"\n')
     command, git, repo = setup.command, setup.git, setup.repo
