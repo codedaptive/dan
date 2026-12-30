@@ -83,3 +83,19 @@ def test_feature_policy_order_signature():
     assert params["store"].kind == Parameter.KEYWORD_ONLY
     assert params["store"].default is Parameter.empty
     assert get_type_hints(method) == {"order": str, "store": FilePath, "return": OrderIdentity | None}
+
+
+@pytest.mark.parametrize("name,names,optional", [
+    pytest.param("report_join", ("self", "order", "store", "revision", "set"), "set", id="report-join"),
+    pytest.param("report_zone_test", ("self", "order", "store", "revision"), None, id="report-zone-test"),
+    pytest.param("report_push_verified", ("self", "order", "store", "pushed", "remote"), None,
+                 id="report-push-verified"),
+    pytest.param("lifecycle_facts", ("self", "order", "store"), None, id="lifecycle-facts"),
+])
+def test_feature_policy_lifecycle_signatures(name, names, optional):
+    params = signature(getattr(FeaturePolicy, name)).parameters
+    assert tuple(params) == names
+    assert params["order"].kind == Parameter.POSITIONAL_OR_KEYWORD
+    for param in names[2:]:
+        assert params[param].kind == Parameter.KEYWORD_ONLY
+        assert params[param].default is (None if param == optional else Parameter.empty)

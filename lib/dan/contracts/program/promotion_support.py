@@ -15,6 +15,103 @@ def _order_state_case(state, parent):
             "state": state, "parent": parent, "policy": {}, "results": [], "request": requests, "expected": expected}
 
 
+REPORT_CASE = {
+    "name": "reports-through-close", "report_case": True, "policy": {}, "results": [],
+    "request": [
+        {"operation": "cut", "id": "report-child", "group": "lib", "goal": "fixture", "done_when": "done",
+         "at": "2026-12-26T09:00:00Z", "actor": "dan"},
+        {"operation": "join", "id": "report-child", "revision": "r1", "set": "set-1"},
+        {"operation": "zone-test-pass", "id": "report-child", "revision": "r1"},
+        {"operation": "push-verified", "id": "report-child", "pushed": "r1", "remote": "r1"},
+        *[{"operation": "result", "id": "report-child", "result_id": ident, "name": kind, "outcome": "pass",
+           "revision": "r1", "scope": "lib", "at": f"2026-12-26T09:03:{second}Z", "actor": "dan",
+           "evidence": ["proof"]} for ident, kind, second in
+          (("zone", "zone-test", "10"), ("push", "push-verified", "20"))],
+        {"operation": "close", "id": "report-child", "at": "2026-12-26T09:04:00Z", "actor": "dan",
+         "evidence": ["zone", "push"], "removal": "removed"},
+        {"operation": "order", "id": "report-child"},
+    ],
+    "expected": [
+        {"record": {"id": "report-child", "state": "cut"}},
+        {"record": {"id": "report-child", "state": "joined"}},
+        {"record": {"id": "report-child", "state": "zone_tested"}},
+        {"record": {"id": "report-child", "state": "pushed"}}, {}, {},
+        {"record": {"id": "report-child", "state": "closed"}},
+        {"record": {"history": [
+            {"event": "cut"},
+            {"event": {"step": {"join": {"revision": "r1", "set": "set-1"}}}},
+            {"event": {"step": {"zone_test_pass": {"revision": "r1", "outcome": "passed"}}}},
+            {"event": {"step": {"push_verified": {"pushed": "r1", "remote": "r1"}}}},
+            {"event": {"step": {"close": {}}}},
+        ], "results": [{"name": "zone-test", "revision": "other-revision", "outcome": "fail"}]}},
+    ],
+}
+
+
+FACT_ABSENT_CASE = {"name": "lifecycle-absent", "report_case": True, "absent": True, "policy": {}, "results": [],
+                    "request": [{"operation": "order", "id": "absent-child"}],
+                    "expected": [{"record": None}]}
+
+
+def _report_case(kind, *, set_name=None, refused=False):
+    import copy
+
+    case = copy.deepcopy(REPORT_CASE)
+    case.update(name=f"{kind}-{'refused' if refused else set_name or 'success'}", report_target=kind,
+                refused=refused)
+    if set_name is None:
+        case["request"][1].pop("set")
+    else:
+        case["request"][1]["set"] = set_name
+    if refused:
+        target = next(step for step in case["request"] if step["operation"] == kind).copy()
+        target["revision" if kind != "push-verified" else "pushed"] = "r2"
+        if kind == "push-verified":
+            target["remote"] = "r2"
+        case["request"].append(target)
+        case["expected"].append({"rule": "already-joined" if kind == "join" else "transition-not-allowed"})
+    return case
+
+
+def _prepare_report(policy, case, store):
+    cut = case["request"][0]
+    policy.cut(cut["id"], store=store, group=cut["group"], goal=cut["goal"], done_when=cut["done_when"],
+               at=cut["at"], actor=cut["actor"])
+    target = {"join": 1, "zone-test-pass": 2, "push-verified": 3}[case["report_target"]]
+    end = (2 if case["report_target"] == "join" else 1) if case["refused"] else target
+    for step in case["request"][1:end]:
+        if step["operation"] == "join":
+            policy.report_join(step["id"], store=store, revision=step["revision"], set=step.get("set"))
+        else:
+            policy.report_zone_test(step["id"], store=store, revision=step["revision"])
+
+
+def _seed_fixture(name, children, *, state_order=False):
+    steps, answers = [], []
+    for state, child, dependencies in children:
+        if state not in ("pushed", "closed"):
+            continue
+        cut = {"operation": "cut", "id": child, "group": "lib" if state_order else child.lower(),
+               "goal": "fixture", "done_when": "done", "at": "2026-12-26T09:00:00Z", "actor": "dan",
+               "evidence": ["seed-evidence"]}
+        if not state_order:
+            cut.update(parent=f"parent-{name}", depends_on=list(dependencies))
+        steps.extend([cut, {"operation": "join", "id": child, "revision": "r1"},
+                      {"operation": "zone-test-pass", "id": child, "revision": "r1"},
+                      {"operation": "push-verified", "id": child, "pushed": "r1", "remote": "r1"}])
+        answers.extend({"record": {"id": child}} for _ in range(4))
+        if state == "closed" and not state_order:
+            for ident, kind, second in (("zone", "zone-test", "10"), ("push", "push-verified", "20")):
+                steps.append({"operation": "result", "id": child, "result_id": ident, "name": kind,
+                              "outcome": "pass", "revision": "r1", "scope": child.lower(),
+                              "at": f"2026-12-26T09:03:{second}Z", "actor": "dan", "evidence": ["proof"]})
+                answers.append({})
+            steps.append({"operation": "close", "id": child, "at": "2026-12-26T09:04:00Z", "actor": "dan",
+                          "evidence": ["zone", "push"], "removal": "removed"})
+            answers.append({"record": {"id": child, "state": "closed"}})
+    return {"name": f"seed-{name}", "policy": {}, "results": [], "request": steps, "expected": answers}
+
+
 ORDER_STATE_CASES = [_order_state_case(state, parent) for state in ("open", "closed", "withdrawn", "absent")
                      for parent in (False, True)] + [_order_state_case(state, False) for state in ("missing", "unknown")]
 

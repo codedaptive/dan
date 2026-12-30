@@ -4,6 +4,7 @@ import json
 import pytest
 
 from dan.contracts.cut_replay_cases import CUT_REPLAY_CASES
+from dan.contracts.program.promotion_support import FACT_ABSENT_CASE, REPORT_CASE, _prepare_report, _report_case
 from dan.model.policy_fault import PolicyFault
 from dan.model.policy_result import PolicyResult
 
@@ -370,3 +371,116 @@ def test_cleanup_resolved(promotion_policy, promotion_case, tmp_path):
     assert record["state"] == "closed"
     assert policy.cleanup_pending(store=store) == ()
     assert policy.cleanup_resolved(resolved["id"], **args) == record
+
+
+@pytest.mark.parametrize("promotion_case", [
+    _report_case("join"), _report_case("join", set_name="set-1"), _report_case("join", refused=True),
+], indirect=True, ids=lambda case: case["name"])
+def test_report_join(promotion_policy, promotion_case, tmp_path):
+    policy, check_wire = promotion_policy
+    store = tmp_path / "store"
+    _prepare_report(policy, promotion_case, store)
+    step = promotion_case["request"][-1 if promotion_case["refused"] else 1]
+    before = len(policy.proc.calls) if check_wire else 0
+    args = dict(store=store, revision=step["revision"], set=step.get("set"))
+    if promotion_case["refused"]:
+        with pytest.raises(PolicyFault) as fault:
+            policy.report_join(step["id"], **args)
+        assert fault.value.outcome == "already-joined"
+    else:
+        record = policy.report_join(step["id"], **args)
+        assert (record["id"], record["state"]) == ("report-child", "joined")
+    if check_wire:
+        assert len(policy.proc.calls) == before + 1
+        assert policy.proc.argv == [policy.binary, "join", step["id"], "--revision", step["revision"],
+                                    *(["--set", step["set"]] if step.get("set") else []),
+                                    "--store", str(store), "--json"]
+        if not promotion_case["refused"]:
+            assert record == json.loads(policy.proc.result.stdout)["record"]
+
+
+@pytest.mark.parametrize("promotion_case", [
+    _report_case("zone-test-pass"), _report_case("zone-test-pass", refused=True),
+], indirect=True, ids=lambda case: case["name"])
+def test_report_zone_test(promotion_policy, promotion_case, tmp_path):
+    policy, check_wire = promotion_policy
+    store = tmp_path / "store"
+    _prepare_report(policy, promotion_case, store)
+    step = promotion_case["request"][-1 if promotion_case["refused"] else 2]
+    before = len(policy.proc.calls) if check_wire else 0
+    if promotion_case["refused"]:
+        with pytest.raises(PolicyFault) as fault:
+            policy.report_zone_test(step["id"], store=store, revision=step["revision"])
+        assert fault.value.outcome == "transition-not-allowed"
+    else:
+        record = policy.report_zone_test(step["id"], store=store, revision=step["revision"])
+        assert (record["id"], record["state"]) == ("report-child", "zone_tested")
+    if check_wire:
+        assert len(policy.proc.calls) == before + 1
+        assert policy.proc.argv == [policy.binary, "zone-test-pass", step["id"], "--revision", step["revision"],
+                                    "--outcome", "passed", "--store", str(store), "--json"]
+        if not promotion_case["refused"]:
+            assert record == json.loads(policy.proc.result.stdout)["record"]
+
+
+@pytest.mark.parametrize("promotion_case", [
+    _report_case("push-verified"), _report_case("push-verified", refused=True),
+], indirect=True, ids=lambda case: case["name"])
+def test_report_push_verified(promotion_policy, promotion_case, tmp_path):
+    policy, check_wire = promotion_policy
+    store = tmp_path / "store"
+    _prepare_report(policy, promotion_case, store)
+    step = promotion_case["request"][-1 if promotion_case["refused"] else 3]
+    before = len(policy.proc.calls) if check_wire else 0
+    if promotion_case["refused"]:
+        with pytest.raises(PolicyFault) as fault:
+            policy.report_push_verified(step["id"], store=store, pushed=step["pushed"], remote=step["remote"])
+        assert fault.value.outcome == "transition-not-allowed"
+    else:
+        record = policy.report_push_verified(step["id"], store=store, pushed=step["pushed"], remote=step["remote"])
+        assert (record["id"], record["state"]) == ("report-child", "pushed")
+    if check_wire:
+        assert len(policy.proc.calls) == before + 1
+        assert policy.proc.argv == [policy.binary, "push-verified", step["id"], "--pushed", step["pushed"],
+                                    "--remote", step["remote"], "--store", str(store), "--json"]
+        if not promotion_case["refused"]:
+            assert record == json.loads(policy.proc.result.stdout)["record"]
+
+
+@pytest.mark.parametrize("promotion_case", [REPORT_CASE, FACT_ABSENT_CASE],
+                         indirect=True, ids=lambda case: case["name"])
+def test_lifecycle_facts(promotion_policy, promotion_case, tmp_path):
+    from dan.model.close_disposition import CloseDisposition
+
+    policy, check_wire = promotion_policy
+    store = tmp_path / "store"
+    if promotion_case.get("absent"):
+        store.mkdir()
+        before = {path: path.read_bytes() for path in store.rglob("*") if path.is_file()}
+        with pytest.raises(PolicyFault) as fault:
+            policy.lifecycle_facts("absent-child", store=store)
+        assert fault.value.outcome == "absent"
+        assert {path: path.read_bytes() for path in store.rglob("*") if path.is_file()} == before
+        return
+    cut = promotion_case["request"][0]
+    assert policy.cut(cut["id"], store=store, group=cut["group"], goal=cut["goal"],
+                      done_when=cut["done_when"], at=cut["at"], actor=cut["actor"])["id"] == "report-child"
+    policy.report_join("report-child", store=store, revision="r1", set="set-1")
+    policy.report_zone_test("report-child", store=store, revision="r1")
+    policy.report_push_verified("report-child", store=store, pushed="r1", remote="r1")
+    if check_wire:
+        check_wire()
+    for step in promotion_case["request"][4:6]:
+        assert policy.record_result(step["id"], PolicyResult(step["result_id"], step["name"], step["outcome"],
+                                    step["revision"], step["scope"], step["at"], step["actor"],
+                                    tuple(step["evidence"])), store=store) is None
+    close = policy.close("report-child", store=store, at="2026-12-26T09:04:00Z", actor="dan",
+                         evidence=("zone", "push"), disposition=CloseDisposition("removed"))
+    assert close["state"] == "closed"
+    before = {path: path.read_bytes() for path in store.rglob("*") if path.is_file()}
+    facts = policy.lifecycle_facts("report-child", store=store)
+    assert {path: path.read_bytes() for path in store.rglob("*") if path.is_file()} == before
+    assert tuple(fact.kind for fact in facts) == ("join", "zone-test-pass", "push-verified")
+    assert (facts[0].revision, facts[0].set) == ("r1", "set-1")
+    assert (facts[1].revision, facts[1].outcome) == ("r1", "passed")
+    assert (facts[2].pushed, facts[2].remote) == ("r1", "r1")

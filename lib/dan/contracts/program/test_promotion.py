@@ -13,6 +13,7 @@ from dan.adapters.proc import ProcAdapter
 from dan.contracts.program.correction_cases import CORRECTION_CASES
 from dan.contracts.program.promotion_support import (
     ACTION_CASES, CLOSE_EVIDENCE_CASES, FEATURE_CASES, ORDER_STATE_CASES, STORED_RESULTS_CASE, _feature_fixture,
+    _seed_fixture,
 )
 from dan.contracts.program.seed_cut_replay import seed_cut_replay
 from dan.fakes.promotion import FakePolicy
@@ -102,6 +103,7 @@ class _RecordingProc(ProcAdapter):
     def run(self, argv, **options):
         if argv[1] == "correction":
             self.correction_input = json.loads(Path(argv[3]).read_bytes())
+        self.calls = getattr(self, "calls", []) + [argv]
         self.argv, self.result = argv, super().run(argv, **options)
         return self.result
 
@@ -120,45 +122,57 @@ def _require(binary, verb):
 
 
 def seed_feature(policy, case, store, *, requires_feature=True):
-    if isinstance(policy, FakePolicy):
-        return
     name, children, _, _ = case
-    binary = policy.binary
-    if requires_feature:
-        _require(binary, "feature")
-    _require(binary, "cut")
-    for state, _, _ in children:
-        for verb in ({"pushed": ("join", "zone-test-pass", "push-verified"),
-                      "closed": ("join", "zone-test-pass", "push-verified", "close"),
-                      "withdrawn": ("withdraw",)}.get(state, ())):
-            _require(binary, verb)
-    def execute(*args, at="2026-12-26T09:00:00Z"):
-        result = _command(binary, *args, "--store", str(store), "--at", at, "--actor", "dan", "--json")
-        output = (result.stdout + result.stderr).lower()
-        if "--parent" in args and result.returncode and any(word in output for word in (
-            "unknown flag", "unknown option", "unrecognized flag", "unrecognized option", "flag provided but not defined",
-            "this command does not take --parent"
-        )) and "parent" in output:
-            pytest.skip("ccwko cut lacks --parent")
-        assert result.returncode == 0, (args, result.stdout, result.stderr)
-
     parent = f"parent-{name}"
-    execute("cut", parent, "--group", "lib", "--goal", "fixture", "--done-when", "done")
-    for state, child, dependencies in sorted(children, key=lambda row: len(row[2])):
-        args = ["cut", child, "--parent", parent, "--group", child.lower(), "--goal", "fixture", "--done-when", "done",
-                "--evidence", "seed-evidence"]
-        for dependency in dependencies:
-            args.extend(("--depends-on", dependency))
-        execute(*args)
+    if isinstance(policy, FakePolicy):
+        for state, child, dependencies in children:
+            if state in ("pushed", "closed"):
+                policy.cut(child, store=store, parent=parent, group=child.lower(), goal="fixture", done_when="done",
+                           depends_on=dependencies, at="2026-12-26T09:00:00Z", actor="dan",
+                           evidence=("seed-evidence",))
+    else:
+        binary = policy.binary
+        if requires_feature:
+            _require(binary, "feature")
+        _require(binary, "cut")
+        for state, _, _ in children:
+            for verb in ({"pushed": ("join", "zone-test-pass", "push-verified"),
+                          "closed": ("join", "zone-test-pass", "push-verified", "close"),
+                          "withdrawn": ("withdraw",)}.get(state, ())):
+                _require(binary, verb)
+
+        def execute(*args, at="2026-12-26T09:00:00Z"):
+            result = _command(binary, *args, "--store", str(store), "--at", at, "--actor", "dan", "--json")
+            output = (result.stdout + result.stderr).lower()
+            if "--parent" in args and result.returncode and any(word in output for word in (
+                "unknown flag", "unknown option", "unrecognized flag", "unrecognized option",
+                "flag provided but not defined", "this command does not take --parent"
+            )) and "parent" in output:
+                pytest.skip("ccwko cut lacks --parent")
+            assert result.returncode == 0, (args, result.stdout, result.stderr)
+
+        execute("cut", parent, "--group", "lib", "--goal", "fixture", "--done-when", "done")
+        for state, child, dependencies in sorted(children, key=lambda row: len(row[2])):
+            args = ["cut", child, "--parent", parent, "--group", child.lower(), "--goal", "fixture",
+                    "--done-when", "done", "--evidence", "seed-evidence"]
+            for dependency in dependencies:
+                args.extend(("--depends-on", dependency))
+            execute(*args)
     for state, child, _ in children:
-        if state == "withdrawn":
+        if state == "withdrawn" and not isinstance(policy, FakePolicy):
             execute("withdraw", child, "--reason", "fixture", at="2026-12-26T09:01:00Z")
         if state in ("pushed", "closed"):
-            execute("join", child, "--revision", "r1", at="2026-12-26T09:01:00Z")
-            execute("zone-test-pass", child, "--revision", "r1", "--outcome", "passed", at="2026-12-26T09:02:00Z")
-            execute("push-verified", child, "--pushed", "r1", "--remote", "r1", at="2026-12-26T09:03:00Z")
+            policy.report_join(child, store=store, revision="r1")
+            policy.report_zone_test(child, store=store, revision="r1")
+            policy.report_push_verified(child, store=store, pushed="r1", remote="r1")
             if state == "closed":
-                execute("close", child, "--removed", at="2026-12-26T09:04:00Z")
+                from dan.model.close_disposition import CloseDisposition
+
+                for result_id, kind, second in (("zone", "zone-test", "10"), ("push", "push-verified", "20")):
+                    policy.record_result(child, PolicyResult(result_id, kind, "pass", "r1", child.lower(),
+                                         f"2026-12-26T09:03:{second}Z", "dan", ("proof",)), store=store)
+                policy.close(child, store=store, at="2026-12-26T09:04:00Z", actor="dan",
+                             evidence=("zone", "push"), disposition=CloseDisposition("removed"))
 
 
 def seed_action(policy, case, store, *verbs):
@@ -192,13 +206,13 @@ def seed_order_state(policy, case, store):
                     "--evidence", "seed-evidence", *parent)
         if state == "withdrawn":
             execute("withdraw", "state-child", "--reason", "fixture", at="2026-12-26T09:01:00Z")
-        if state == "closed":
-            execute("join", "state-child", "--revision", "r1", at="2026-12-26T09:01:00Z")
-            execute("zone-test-pass", "state-child", "--revision", "r1", "--outcome", "passed",
-                    at="2026-12-26T09:02:00Z")
-            execute("push-verified", "state-child", "--pushed", "r1", "--remote", "r1",
-                    at="2026-12-26T09:03:00Z")
     if state == "closed":
+        if isinstance(policy, FakePolicy):
+            policy.cut("state-child", store=store, group="lib", goal="fixture", done_when="done",
+                       at="2026-12-26T09:00:00Z", actor="dan", evidence=("seed-evidence",))
+        policy.report_join("state-child", store=store, revision="r1")
+        policy.report_zone_test("state-child", store=store, revision="r1")
+        policy.report_push_verified("state-child", store=store, pushed="r1", remote="r1")
         for step in case["request"][:2]:
             assert policy.record_result("state-child", PolicyResult(step["result_id"], step["name"], step["outcome"],
                                         step["revision"], step["scope"], step["at"], step["actor"],
@@ -230,9 +244,16 @@ def promotion_policy(request, promotion_case, tmp_path):
     else:
         fixture = case
     if request.param == "fake":
-        policy = FakePolicy([fixture] if isinstance(case, tuple) or "seed" in case or case.get("order_state_case") or case.get("cut_replay")
-                            or case.get("stored_results") or fixture["request"][0]["operation"] == "correction"
-                            else _fixtures, stores=(tmp_path / "empty-store",))
+        fixtures = ([fixture] if isinstance(case, tuple) or "seed" in case or case.get("order_state_case")
+                    or case.get("cut_replay") or case.get("stored_results") or case.get("report_case")
+                    or fixture["request"][0]["operation"] == "correction" else _fixtures)
+        if isinstance(case, tuple):
+            fixtures = [*fixtures, _seed_fixture(case[0], case[1])]
+        elif "seed" in case:
+            fixtures = [*fixtures, _seed_fixture(case["name"], case["seed"])]
+        elif case.get("order_state_case") and case["state"] == "closed":
+            fixtures = [*fixtures, _seed_fixture(case["name"], [("pushed", "state-child", ())], state_order=True)]
+        policy = FakePolicy(fixtures, stores=(tmp_path / "empty-store",))
     else:
         binary = os.environ.get("CCWKO_BINARY", local_binary(os.path.expanduser, os.path.exists, "ccwko"))
         available = (os.path.isfile(binary) and os.access(binary, os.X_OK)) if os.path.isabs(binary) else shutil.which(binary)
@@ -244,6 +265,28 @@ def promotion_policy(request, promotion_case, tmp_path):
     store = tmp_path / "store"
     if isinstance(case, dict) and case.get("order_state_case"):
         return policy, lambda: seed_order_state(policy, case, store)
+    if isinstance(case, dict) and case.get("report_case"):
+        if request.param == "fake":
+            return policy, None
+
+        def check_wire():
+            result = _command(binary, "show", "report-child", "--store", str(store), "--json")
+            assert result.returncode == 0, (result.stdout, result.stderr)
+            history = json.loads(result.stdout)["record"]["history"]
+            steps = [event.get("step", {}) for entry in history
+                     if isinstance((event := entry.get("event")), dict)]
+            expected = {"join": {"revision": "r1", "set": "set-1"},
+                        "zone_test_pass": {"revision": "r1", "outcome": "passed"},
+                        "push_verified": {"pushed": "r1", "remote": "r1"}}
+            for name, fields in expected.items():
+                matches = [step[name] for step in steps if name in step]
+                assert len(matches) == 1, f"missing or differently named {name}: {steps!r}"
+                assert isinstance(matches[0], dict), f"malformed {name}: {matches[0]!r}"
+                for key, value in fields.items():
+                    assert key in matches[0] and matches[0][key] == value, (
+                        f"missing or different {name}.{key}: expected {value!r}; payload {matches[0]!r}")
+
+        return policy, check_wire
     if isinstance(case, dict) and case.get("stored_results"):
         (tmp_path / "empty-store").mkdir()
         return policy, case
@@ -306,7 +349,13 @@ def promotion_policy(request, promotion_case, tmp_path):
         return answer
 
     def lifecycle(step, expected):
-        if step["operation"] != "result":
+        if step["operation"] == "join":
+            policy.report_join(step["id"], store=store, revision=step["revision"], set=step.get("set"))
+        elif step["operation"] == "zone-test-pass":
+            policy.report_zone_test(step["id"], store=store, revision=step["revision"])
+        elif step["operation"] == "push-verified":
+            policy.report_push_verified(step["id"], store=store, pushed=step["pushed"], remote=step["remote"])
+        elif step["operation"] != "result":
             words = [step["operation"]]
             if "id" in step:
                 words.append(step["id"])
