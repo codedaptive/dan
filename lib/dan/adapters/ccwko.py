@@ -11,6 +11,8 @@ from dan.model.errors import ProcessError
 from dan.model.feature import Feature
 from dan.model.files import FilePath
 from dan.model.order_identity import OrderIdentity
+from dan.model.order_state import OrderState
+from dan.model.parse_order_state import parse_order_state
 from dan.model.pending_cleanup import PendingCleanup
 from dan.model.policy_fault import PolicyFault
 from dan.model.policy_result import PolicyResult
@@ -108,6 +110,10 @@ class Ccwko:
     def order(self, order: str, *, store: FilePath) -> OrderIdentity | None:
         return self._ask(["show", order, "--store", str(store), "--json"],
                          lambda answer: OrderIdentity.from_answer(_record(answer)), absent=(4, "not-found"))
+
+    def order_state(self, order: str, *, store: FilePath) -> OrderState:
+        return self._ask(["show", order, "--store", str(store), "--json"],
+                         lambda answer: parse_order_state(_record(answer)), absent=(4, "not-found")) or "absent"
 
     def stored_results(self, order: str, *, store: FilePath) -> StoredResults:
         try:

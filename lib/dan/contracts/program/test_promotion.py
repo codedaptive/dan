@@ -11,7 +11,9 @@ from dan.adapters.ccwko import Ccwko
 from dan.adapters.files import LocalFiles
 from dan.adapters.proc import ProcAdapter
 from dan.contracts.program.correction_cases import CORRECTION_CASES
-from dan.contracts.program.promotion_support import ACTION_CASES, FEATURE_CASES, STORED_RESULTS_CASE, _feature_fixture
+from dan.contracts.program.promotion_support import (
+    ACTION_CASES, FEATURE_CASES, ORDER_STATE_CASES, STORED_RESULTS_CASE, _feature_fixture,
+)
 from dan.contracts.program.seed_cut_replay import seed_cut_replay
 from dan.fakes.promotion import FakePolicy
 from dan.fakes.promotion_cases import promotion_cases
@@ -98,6 +100,8 @@ _fixtures.extend([
 
 class _RecordingProc(ProcAdapter):
     def run(self, argv, **options):
+        if argv[1] == "correction":
+            self.correction_input = json.loads(Path(argv[3]).read_bytes())
         self.argv, self.result = argv, super().run(argv, **options)
         return self.result
 
@@ -238,9 +242,17 @@ def promotion_policy(request, promotion_case, tmp_path):
             seed_cut_replay(binary, policy, case, store, _command, _require, seed_feature)
         return policy, None
     if not isinstance(case, tuple) and case["request"][0]["operation"] == "correction":
-        if request.param == "ccwko":
-            _require(binary, "correction")
-        return policy, None
+        if request.param == "fake":
+            return policy, None
+        _require(binary, "correction")
+
+        def check_invocation(value, expected):
+            words = policy.proc.argv
+            assert words == [binary, "correction", "--input", words[3], "--json"]
+            assert policy.proc.correction_input == value
+            assert policy.proc.result.returncode == expected.get("exit_code", 0), expected.get("spec")
+
+        return policy, check_invocation
     if isinstance(case, tuple):
         seed_feature(policy, case, store)
     elif "seed" in case:
@@ -317,6 +329,6 @@ def promotion_case(request):
     if request.param == "stored-results":
         return copy.deepcopy(STORED_RESULTS_CASE)
     if isinstance(request.param, str):
-        return copy.deepcopy(next(case for case in (*FEATURE_CASES, *ACTION_CASES, *CORRECTION_CASES)
+        return copy.deepcopy(next(case for case in (*FEATURE_CASES, *ACTION_CASES, *CORRECTION_CASES, *ORDER_STATE_CASES)
                     if (case[0] if isinstance(case, tuple) else case["name"]) == request.param))
     return copy.deepcopy(request.param)

@@ -4,6 +4,7 @@ from typing import Protocol
 from dan.model.feature import Feature
 from dan.model.files import FilePath
 from dan.model.order_identity import OrderIdentity
+from dan.model.order_state import OrderState
 from dan.model.pending_cleanup import PendingCleanup
 
 
@@ -13,6 +14,8 @@ class FeaturePolicy(Protocol):
             evidence: Sequence[str] = (), attempt_of: str | None = None) -> Mapping: ...
 
     def order(self, order: str, *, store: FilePath) -> OrderIdentity | None: ...
+
+    def order_state(self, order: str, *, store: FilePath) -> OrderState: ...
 
     def feature(self, parent: str, *, store: FilePath) -> Feature: ...
 

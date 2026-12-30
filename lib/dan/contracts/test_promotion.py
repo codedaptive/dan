@@ -4,7 +4,6 @@ import json
 import pytest
 
 from dan.contracts.cut_replay_cases import CUT_REPLAY_CASES
-from dan.contracts.program.promotion_support import ORDER_STATE_CASES
 from dan.model.policy_fault import PolicyFault
 from dan.model.policy_result import PolicyResult
 
@@ -73,11 +72,10 @@ def test_evaluate(promotion_policy, promotion_case, tmp_path, record_as_path):
                                             "correction-revision-refusal", "correction-feature-part",
                                             "correction-three-digits"], indirect=True)
 def test_correction(promotion_policy, promotion_case):
-    from dan.adapters.ccwko import Ccwko
     from dan.model.correction_input import CorrectionInput
     from dan.model.rejection import Rejection
 
-    policy, _ = promotion_policy
+    policy, check_invocation = promotion_policy
     for step, expected in zip(promotion_case["request"], promotion_case["expected"], strict=True):
         value = step["input"]
         history = tuple(Rejection(value["root"], item["submission_id"], item["revision"], tuple(item["evidence"]),
@@ -94,10 +92,8 @@ def test_correction(promotion_policy, promotion_case):
             answer = expected["answer"]
             assert (result.number, result.successor, result.disposition, result.replay) == (
                 answer["number"], answer["successor"], answer["disposition"], answer["replay"])
-        if isinstance(policy, Ccwko):
-            words = policy.proc.argv
-            assert words == [policy.binary, "correction", "--input", words[3], "--json"]
-            assert policy.proc.result.returncode == expected.get("exit_code", 0), expected.get("spec")
+        if check_invocation is not None:
+            check_invocation(value, expected)
 
 
 @pytest.mark.parametrize("promotion_case", ["empty", "unmet", "producer-closed", "closed", "withdrawn",
@@ -161,21 +157,21 @@ def test_stored_results(promotion_policy, promotion_case, tmp_path, order, state
         assert not target.exists()
 
 
-@pytest.mark.parametrize("promotion_case", ORDER_STATE_CASES, indirect=True, ids=lambda case: case["name"])
+@pytest.mark.parametrize("promotion_case", [
+    "order-state-open-root", "order-state-open-parent", "order-state-closed-root", "order-state-closed-parent",
+    "order-state-withdrawn-root", "order-state-withdrawn-parent", "order-state-absent-root", "order-state-absent-parent",
+    "order-state-missing-root", "order-state-unknown-root",
+], indirect=True)
 def test_order_state(promotion_policy, promotion_case, tmp_path):
     policy, seed = promotion_policy
     raw = seed()
-    read_state = policy.order_state
     expected = promotion_case["state"]
-    if expected == "absent":
-        assert read_state("state-child", store=tmp_path / "store") == "absent"
-        return
-    if raw.get("state") not in ("open", "closed", "withdrawn", "absent"):
+    if expected in ("missing", "unknown"):
         with pytest.raises(PolicyFault) as error:
-            read_state("state-child", store=tmp_path / "store")
+            policy.order_state("state-child", store=tmp_path / "store")
         assert error.value.outcome == "unreadable-json"
         return
-    assert read_state("state-child", store=tmp_path / "store") == expected, f"raw record: {raw!r}"
+    assert policy.order_state("state-child", store=tmp_path / "store") == expected, f"raw record: {raw!r}"
 
 
 @pytest.mark.parametrize("promotion_case", CUT_REPLAY_CASES, indirect=True, ids=lambda case: case["name"])

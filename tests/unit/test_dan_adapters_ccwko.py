@@ -233,13 +233,13 @@ def test_order_argv(code, answer, expected, store):
 
 
 @pytest.mark.parametrize("code,answer,expected", [
-    (0, {"ok": True, "record": {"state": "open"}}, "open"),
+    (0, {"ok": True, "record": {"state": "cut"}}, "open"),
     (0, {"ok": True, "record": {"state": "closed"}}, "closed"),
     (0, {"ok": True, "record": {"state": "withdrawn"}}, "withdrawn"),
-    (0, {"ok": True, "record": {"state": "absent"}}, "absent"),
     (4, {"ok": False, "error": "not-found"}, "absent"),
     (0, {"ok": True, "record": {"id": "child"}}, "fault"),
-    (0, {"ok": True, "record": {"state": "cut"}}, "fault"),
+    (0, {"ok": True, "record": {"state": "open"}}, "fault"),
+    (0, {"ok": True, "record": {"state": "absent"}}, "fault"),
 ])
 @pytest.mark.parametrize("store", ["private-store", Path("private-store")], ids=["str", "path"])
 def test_order_state_argv(code, answer, expected, store):

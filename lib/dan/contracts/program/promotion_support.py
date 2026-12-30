@@ -1,6 +1,7 @@
 def _order_state_case(state, parent):
     child = "state-child"
-    record = None if state == "absent" else ({} if state == "missing" else {"state": "cut" if state == "unknown" else state})
+    raw_state = {"open": "cut", "unknown": "open"}.get(state, state)
+    record = None if state == "absent" else ({} if state == "missing" else {"state": raw_state})
     results = [{"operation": "result", "id": child, "result_id": ident, "name": kind, "outcome": "pass",
                 "revision": "r1", "scope": "lib", "at": f"2026-12-26T09:03:{second}Z", "actor": "dan",
                 "evidence": ["proof"]} for ident, kind, second in
