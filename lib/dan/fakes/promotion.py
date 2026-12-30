@@ -10,6 +10,7 @@ from dan.model.feature import Feature
 from dan.model.files import FilePath
 from dan.model.order_identity import OrderIdentity
 from dan.model.order_state import OrderState
+from dan.model.parse_close_evidence import parse_close_evidence
 from dan.model.parse_order_state import parse_order_state
 from dan.model.pending_cleanup import PendingCleanup
 from dan.model.policy_fault import PolicyFault
@@ -117,6 +118,9 @@ class FakePolicy:
     def order_state(self, order: str, *, store: FilePath) -> OrderState:
         record = self._replay("order", id=order)["record"]
         return "absent" if record is None else parse_order_state(record)
+
+    def close_evidence(self, order: str, *, store: FilePath) -> tuple[str, ...]:
+        return parse_close_evidence(self._replay("order", id=order)["record"])
 
     def feature(self, parent: str, *, store: FilePath) -> Feature:
         return Feature.from_answer(self._replay("feature", parent=parent)["answer"])

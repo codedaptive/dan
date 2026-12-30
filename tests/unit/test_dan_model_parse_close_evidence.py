@@ -18,6 +18,8 @@ from dan.model.policy_fault import PolicyFault
     pytest.param({"history": [{"event": {"step": {"close": {}}}}]}, "malformed", id="missing-evidence"),
     pytest.param({"history": [{"event": {"step": {"close": {}}}, "evidence": "one"}]},
                  "malformed", id="non-list"),
+    pytest.param({"history": [{"event": {"step": {"close": {}}}, "evidence": ("one",)}]},
+                 "malformed", id="tuple-of-strings"),
     pytest.param({"history": [{"event": {"step": {"close": {}}}, "evidence": ["one", 2]}]},
                  "malformed", id="mixed-types"),
     pytest.param({"history": [{"event": {"step": {"close": {}}}, "evidence": []}]},

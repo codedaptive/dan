@@ -12,6 +12,7 @@ from dan.model.feature import Feature
 from dan.model.files import FilePath
 from dan.model.order_identity import OrderIdentity
 from dan.model.order_state import OrderState
+from dan.model.parse_close_evidence import parse_close_evidence
 from dan.model.parse_order_state import parse_order_state
 from dan.model.pending_cleanup import PendingCleanup
 from dan.model.policy_fault import PolicyFault
@@ -114,6 +115,10 @@ class Ccwko:
     def order_state(self, order: str, *, store: FilePath) -> OrderState:
         return self._ask(["show", order, "--store", str(store), "--json"],
                          lambda answer: parse_order_state(_record(answer)), absent=(4, "not-found")) or "absent"
+
+    def close_evidence(self, order: str, *, store: FilePath) -> tuple[str, ...]:
+        return parse_close_evidence(self._ask(["show", order, "--store", str(store), "--json"], _record,
+                                              absent=(4, "not-found")))
 
     def stored_results(self, order: str, *, store: FilePath) -> StoredResults:
         try:
