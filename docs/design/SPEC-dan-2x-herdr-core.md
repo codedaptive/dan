@@ -954,7 +954,9 @@ landed in squash `xwupwuxxqynsznsqzunkwxmuurqsysqy`, except for the `/clear` ses
          `api_error`. Only a later model reply in the same turn (a retry that succeeded) clears it. Synthetic assistant
          text that is not an API error message (Claude's `<synthetic>` model) never clears it, with or without a
          command context (Coord-shared #23146).
-       - *Claude aborted:* a `user` record that begins `[Request interrupted by user`.
+       - *Claude aborted:* a `user` record that begins `[Request interrupted by user`. An interruption after an API
+         error and a later model reply still makes that turn `aborted`; the retry does not prove recovery. This reader
+         behavior landed in squash `ornkrwrmwtsvzqlooowxmzskvnlpvzrv`.
        - A local slash command is not a turn. Harness-generated notices and local command output inside a `user`
          record are not submitted user text either, and never open a turn (Coord-shared #22816).
        - *Codex:* `task_complete` is completed, with or without an error. `turn_aborted` is aborted.
