@@ -327,6 +327,7 @@ def test_set_refresh_and_restore_hold_one_lock(monkeypatch, result, jin, capsys,
     ("pass", None, True), ("fail", 3, False), ("refused", 5, True),
     ("moved", None, True), ("jin-moved", None, True), ("carried", None, True), ("set", None, False),
     pytest.param("saved-close-retry", None, True, id="saved-close-retry"),
+    pytest.param("saved-close-unreadable-authority", 3, True, id="saved-close-unreadable-authority"),
     pytest.param("lifecycle-interrupted", None, True, id="lifecycle-interrupted"),
     pytest.param("multi-lifecycle-interrupted", None, True, id="multi-lifecycle-interrupted"),
     pytest.param("removal-interrupted", 3, True, id="removal-interrupted"),
@@ -381,7 +382,8 @@ def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, ca
         return 0, Result(0)
 
     ports.proc.programs["git"] = git_command
-    if case in ("saved-close-retry", "lifecycle-interrupted", "multi-lifecycle-interrupted", "removal-interrupted"):
+    if case in ("saved-close-retry", "saved-close-unreadable-authority", "lifecycle-interrupted",
+                "multi-lifecycle-interrupted", "removal-interrupted"):
         team.m["land"]["jin"] = 2
         team.m["env"] = {"TMPDIR": str(tmp_path)}
         prove = Mock(return_value={"exit": 0, "tests": [{"result_id": "zit-receipt", "answered": True}]})
@@ -396,7 +398,8 @@ def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, ca
             stored_results=lambda order, **kwargs: SimpleNamespace(state="results" if stored[order] else "empty",
                                                                    results=tuple(stored[order])),
         )
-        close = Mock(side_effect=PolicyFault("close interrupted") if case == "saved-close-retry" else None)
+        close = Mock(side_effect=PolicyFault("close interrupted") if case in (
+            "saved-close-retry", "saved-close-unreadable-authority") else None)
         lifecycle = {order: [] for order in orders}
 
         def join_report(order, *, store, revision, set):
@@ -453,8 +456,9 @@ def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, ca
             except SystemExit:
                 pass
         saved = {order: team.wo(order)["verified_close"] for order in orders}
-        assert saved["one"]["kind"] == {"saved-close-retry": "removed", "lifecycle-interrupted": "reporting",
-                                        "multi-lifecycle-interrupted": "reporting", "removal-interrupted": "removing"}[case]
+        assert saved["one"]["kind"] == {"saved-close-retry": "removed", "saved-close-unreadable-authority": "removed",
+                                        "lifecycle-interrupted": "reporting", "multi-lifecycle-interrupted": "reporting",
+                                        "removal-interrupted": "removing"}[case]
         for order in orders:
             assert (saved[order]["revision"], saved[order]["ref"], saved[order]["sha"]) == (
                 tip, "refs/heads/zone/2.x/app", tip)
@@ -464,6 +468,9 @@ def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, ca
         assert (prove.call_count, push.call_count, ports.history.remove_folder.call_count) == (
             1, 1, 0 if case in ("lifecycle-interrupted", "multi-lifecycle-interrupted") else 1)
         close.reset_mock(side_effect=True)
+        report_counts = (report_join.call_count, report_test.call_count, report_verified.call_count)
+        if case == "saved-close-unreadable-authority":
+            ports.feature_policy.order_state = Mock(side_effect=PolicyFault("unreadable-json"))
         actual = None
         try:
             zit.cmd_zit(ports, team, args)
@@ -475,6 +482,12 @@ def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, ca
         assert (prove.call_count, push.call_count, ports.history.remove_folder.call_count) == (1, 1, len(orders))
         assert {call.args[1] for call in ports.history.remove_folder.call_args_list} == set(orders)
         assert all(len(stored[order]) == 2 for order in orders)
+        if case == "saved-close-unreadable-authority":
+            ports.feature_policy.order_state.assert_called()
+            assert (report_join.call_count, report_test.call_count, report_verified.call_count) == report_counts
+            close.assert_not_called()
+            assert team.wo("one")["verified_close"] == saved["one"]
+            return
         if case != "removal-interrupted":
             assert report_join.call_count == report_test.call_count == report_verified.call_count == len(orders)
             assert close.call_count == len(orders)

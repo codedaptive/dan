@@ -17,6 +17,7 @@ from dan.testing.landing_jobs import isolate
     "zone,members,partners,changed,expected_exit,expected_locks,expected_with",
     [
         ("app", None, [], None, None, ["zone/app"], ()),
+        ("app", None, [], "old-receipt", None, ["zone/app"], ()),
         ("app", None, [], "paused", 2, ["zone/app"], ()),
         ("web", ["web", "app", "db"], ["app/wo2", "db"], None, None,
          ["zone/app", "zone/db", "zone/web"], ("app/rwt-wo2", "db")),
@@ -24,7 +25,7 @@ from dan.testing.landing_jobs import isolate
         ("app", ["app", "web"], ["web"], "ended", 3, ["zone/app", "zone/web"], None),
         ("app", ["app", "web"], ["web"], "renamed", 3, ["zone/app", "zone/web"], None),
     ],
-    ids=["no-set-no-partners", "paused-join", "member-and-partner-order", "set-changed-mid-join",
+    ids=["no-set-no-partners", "fresh-join-replaces-old-receipt", "paused-join", "member-and-partner-order", "set-changed-mid-join",
          "set-ended-mid-join", "set-renamed-mid-join"],
 )
 def test_join_lock_order(tmp_path, monkeypatch, zone, members, partners, changed,
@@ -33,7 +34,8 @@ def test_join_lock_order(tmp_path, monkeypatch, zone, members, partners, changed
     team = RequestTeam(ports, tmp_path)
     team.m["land"] = {"enabled": True}
     team.save_wo({"wo": "wo1", "zone": zone, "tree": str(tmp_path / "tree"),
-                  "workspace": "wo1", "bookmark": f"zone/{zone}", "partners": partners})
+                  "workspace": "wo1", "bookmark": f"zone/{zone}", "partners": partners,
+                  **({"join_receipt": {"revision": "old", "set": "old-set"}} if changed == "old-receipt" else {})})
     sets_file = team.dir / "sets.json"
 
     def write_set(zones, name="set1"):
