@@ -169,17 +169,32 @@ def _assert_argv(captured, verb, order, options, switches=("--json",)):
     assert Counter(zip(argv[::2], argv[1::2], strict=True)) == Counter(options)
 
 
-@pytest.mark.parametrize("parent,dependencies,evidence", [
-    pytest.param("parent", ("producer-a", "producer-b"), ("e1", "e2"), id="repeated-flags"),
-    pytest.param(None, (), (), id="ordinary-cut"),
+@pytest.mark.parametrize("group,parent,dependencies,evidence,attempt_of,refusal", [
+    pytest.param("lib", "parent", ("producer-a", "producer-b"), ("e1", "e2"), None, None, id="repeated-flags"),
+    pytest.param("lib", None, (), (), None, None, id="ordinary-cut"),
+    pytest.param("lib", "parent", (), (), "child-01", None, id="successor"),
+    pytest.param(None, None, (), (), None, None, id="groupless-parent"),
+    pytest.param(None, "parent", (), (), None, "group-required", id="groupless-child-refused"),
 ])
-def test_cut_argv(parent, dependencies, evidence):
+def test_cut_argv(group, parent, dependencies, evidence, attempt_of, refusal):
     policy, captured = _argv_probe({"ok": True, "record": {"id": "child", "state": "cut"}})
-    policy.cut("child", store="/store", group="lib", goal="goal", done_when="done",
-               at="2026-12-26T09:00:00Z", actor="dan", parent=parent, depends_on=dependencies, evidence=evidence)
-    options = [("--store", "/store"), ("--group", "lib"), ("--goal", "goal"), ("--done-when", "done"),
+    kwargs = dict(store="/store", group=group, goal="goal", done_when="done",
+                  at="2026-12-26T09:00:00Z", actor="dan", parent=parent, depends_on=dependencies,
+                  evidence=evidence, **({"attempt_of": attempt_of} if attempt_of else {}))
+    if refusal:
+        try:
+            with pytest.raises(PolicyFault) as error:
+                policy.cut("child", **kwargs)
+        finally:
+            assert captured == []
+        assert error.value.outcome == refusal
+        return
+    assert policy.cut("child", **kwargs) == {"id": "child", "state": "cut"}
+    options = [("--store", "/store"), ("--goal", "goal"), ("--done-when", "done"),
                ("--at", "2026-12-26T09:00:00Z"), ("--actor", "dan")]
+    options += [("--group", group)] if group is not None else []
     options += [("--parent", parent)] if parent else []
+    options += [("--attempt-of", attempt_of)] if attempt_of else []
     options += [("--depends-on", item) for item in dependencies]
     options += [("--evidence", item) for item in evidence]
     _assert_argv(captured, "cut", "child", options)
@@ -196,6 +211,180 @@ def test_cut_refusal(code, answer, outcome, raw):
                    at="2026-12-26T09:00:00Z", actor="dan", parent="parent")
     assert error.value.outcome == outcome
     assert raw in error.value.detail
+
+
+@pytest.mark.parametrize("code,answer,expected", [
+    pytest.param(0, {"ok": True, "record": {"id": "child", "group": "lib", "parent": "feature",
+                 "goal": "ship", "done_when": "done", "attempt_of": "previous",
+                 "dependencies": ["one", "two"]}},
+                 ("child", "lib", "feature", "ship", "done", "previous", ("one", "two")), id="all-fields"),
+    pytest.param(0, {"ok": True, "record": {"id": "child", "group": "lib", "parent": None,
+                 "goal": "ship", "done_when": "done", "attempt_of": None, "dependencies": []}},
+                 ("child", "lib", None, "ship", "done", None, ()), id="null-optionals"),
+    pytest.param(0, {"ok": True, "record": {"id": "child", "group": "lib", "goal": "ship", "done_when": "done"}},
+                 ("child", "lib", None, "ship", "done", None, ()), id="absent-optionals"),
+    pytest.param(4, {"ok": False, "error": "not-found"}, None, id="not-found"),
+    pytest.param(5, {"ok": False, "error": "store-unavailable"}, "fault", id="store-fault"),
+    pytest.param(0, {"ok": True, "record": {"id": "child"}}, "fault", id="malformed-record"),
+    pytest.param(0, "not-an-object", "fault", id="malformed-answer"),
+])
+@pytest.mark.parametrize("store", ["private-store", Path("private-store")], ids=["str", "path"])
+def test_order_argv(code, answer, expected, store):
+    from dan.model.order_identity import OrderIdentity
+
+    policy, captured = _argv_probe(answer, code)
+    if expected == "fault":
+        with pytest.raises(PolicyFault):
+            policy.order("child", store=store)
+    elif expected is None:
+        assert policy.order("child", store=store) is None
+    else:
+        assert policy.order("child", store=store) == OrderIdentity(*expected)
+    assert captured == [("ccwko", "show", "child", "--store", "private-store", "--json")]
+
+
+@pytest.mark.parametrize("code,answer,expected", [
+    (0, {"ok": True, "record": {"state": "cut"}}, "open"),
+    (0, {"ok": True, "record": {"state": "closed"}}, "closed"),
+    (0, {"ok": True, "record": {"state": "withdrawn"}}, "withdrawn"),
+    (4, {"ok": False, "error": "not-found"}, "absent"),
+    (0, {"ok": True, "record": {"id": "child"}}, "fault"),
+    (0, {"ok": True, "record": {"state": "open"}}, "fault"),
+    (0, {"ok": True, "record": {"state": "absent"}}, "fault"),
+])
+@pytest.mark.parametrize("store", ["private-store", Path("private-store")], ids=["str", "path"])
+def test_order_state_argv(code, answer, expected, store):
+    policy, captured = _argv_probe(answer, code)
+    if expected == "fault":
+        with pytest.raises(PolicyFault) as error:
+            policy.order_state("child", store=store)
+        assert error.value.outcome == "unreadable-json"
+    else:
+        assert policy.order_state("child", store=store) == expected
+    assert captured == [("ccwko", "show", "child", "--store", "private-store", "--json")]
+
+
+@pytest.mark.parametrize("code,answer,expected", [
+    pytest.param(0, {"ok": True, "record": {"evidence": ["seed", "b", "a"], "history": [
+        {"event": {"step": {"cut": {}}}, "evidence": ["seed"]},
+        {"event": {"step": {"close": {}}}, "evidence": ["b", "a"]},
+    ]}}, ("b", "a"), id="closed"),
+    pytest.param(4, {"ok": False, "error": "not-found"}, "absent", id="absent"),
+    pytest.param(0, {"ok": True, "record": {"history": []}}, "no-close", id="no-close"),
+    pytest.param(0, {"ok": True, "record": {"history": [
+        {"event": {"step": {"close": {}}}, "evidence": ["a"]},
+        {"event": {"step": {"close": {}}}, "evidence": ["b"]},
+    ]}}, "ambiguous-close", id="ambiguous"),
+    pytest.param(0, {"ok": True, "record": {"history": [
+        {"event": {"step": {"close": {}}}, "evidence": ["a", 2]},
+    ]}}, "malformed", id="malformed"),
+])
+@pytest.mark.parametrize("store", ["private-store", Path("private-store")], ids=["str", "path"])
+def test_close_evidence_argv(code, answer, expected, store):
+    policy, captured = _argv_probe(answer, code)
+    if isinstance(expected, str):
+        with pytest.raises(PolicyFault) as error:
+            policy.close_evidence("child", store=store)
+        assert error.value.outcome == expected
+    else:
+        assert policy.close_evidence("child", store=store) == expected
+    assert captured == [("ccwko", "show", "child", "--store", "private-store", "--json")]
+
+
+@pytest.mark.parametrize("kind,code,stdout,expected", [
+    pytest.param("folder", 0, b"not json", "malformed", id="invalid-json"),
+    pytest.param("folder", 0, b'{"ok":true,"record":{}}', "malformed", id="missing-results"),
+    pytest.param("folder", 0, b'{"ok":true,"record":{"results":{}}}', "malformed", id="results-not-list"),
+    pytest.param("folder", 0, b'{"ok":true,"record":{"results":[{"id":"incomplete"}]}}',
+                 "malformed", id="incomplete-result"),
+    pytest.param("folder", 0, b"{}", "malformed", id="malformed-envelope"),
+    pytest.param("folder", 0, b'{"ok":false,"error":"torn"}', "torn", id="exit-zero-refusal"),
+    pytest.param("missing", 0, b"", "missing-store", id="missing-folder"),
+    pytest.param("folder", 5, b'{"ok":false,"error":"access","reason":"permission denied"}',
+                 "access", id="access-denied"),
+    pytest.param("file", 5, b'{"ok":false,"error":"access","reason":"not a directory"}',
+                 "access", id="wrong-kind"),
+    pytest.param("folder", 5, b'{"ok":false,"error":"torn"}', "torn", id="torn"),
+    pytest.param("folder", 5, b'{"ok":false,"error":"io"}', "io", id="io"),
+    pytest.param("folder", 5, b'{"ok":false,"error":"access","reason":"store missing"}',
+                 "access", id="misleading-access-reason"),
+])
+def test_stored_results_adapter(kind, code, stdout, expected):
+    clock = FakeClock()
+    files = FakeFiles(clock=clock)
+    proc = FakeProc(clock)
+    captured = []
+    store = Path("private-store")
+    if kind == "folder":
+        files.ensure_folder(store)
+    elif kind == "file":
+        files.write_text(store, "not a directory")
+
+    def run(invocation):
+        captured.append(invocation.argv)
+        return 0, Result(code, stdout)
+
+    proc.programs["ccwko"] = run
+    policy = Ccwko(proc, files, "ccwko")
+    if expected in ("access", "torn", "io"):
+        with pytest.raises(PolicyFault) as fault:
+            policy.stored_results("child", store=store)
+        assert fault.value.outcome == expected
+    else:
+        answer = policy.stored_results("child", store=store)
+        from dan.model.stored_results import StoredResults
+
+        assert isinstance(answer, StoredResults)
+        assert answer.state == expected
+        assert answer.results == ()
+        assert answer.detail
+    assert captured == ([] if kind == "missing" else [
+        ("ccwko", "show", "child", "--store", "private-store", "--json")])
+    if kind == "missing":
+        assert not files.exists(store)
+
+
+@pytest.mark.parametrize("answer,expected", [
+    pytest.param({"ok": True, "number": 2, "successor": "part-02", "disposition": "issue", "replay": True},
+                 (2, "part-02", "issue", True), id="saved-outcome"),
+    pytest.param({"ok": True, "number": "2", "successor": "part-02", "disposition": "issue", "replay": True},
+                 None, id="malformed-number"),
+    pytest.param({"ok": True, "number": 2, "successor": "part-02", "disposition": "issue"},
+                 None, id="missing-replay"),
+])
+def test_correction_argv(answer, expected):
+    from dan.model.correction_input import CorrectionInput
+    from dan.model.rejection import Rejection
+
+    clock = FakeClock()
+    files = FakeFiles(clock=clock)
+    proc = FakeProc(clock)
+    calls = []
+
+    def run(invocation):
+        argv = invocation.argv
+        calls.append((argv, json.loads(files.read_text(argv[argv.index("--input") + 1]))))
+        return 0, Result(0, json.dumps(answer).encode())
+
+    proc.programs["ccwko"] = run
+    rejection = Rejection("part-01", "submission-1", "rev-1", ("proof",), "2026-12-26T09:00:00Z",
+                          number=2, disposition="issue")
+    correction = CorrectionInput("part", "submission-1", "part-01", "rev-1", 2, (rejection,))
+    if expected is None:
+        with pytest.raises(PolicyFault) as error:
+            Ccwko(proc, files, "ccwko").correction(correction)
+        assert error.value.outcome == "unreadable-json"
+    else:
+        result = Ccwko(proc, files, "ccwko").correction(correction)
+        assert (result.number, result.successor, result.disposition, result.replay) == expected
+    assert len(calls) == 1
+    argv, payload = calls[0]
+    assert argv[:2] == ("ccwko", "correction")
+    assert len(argv) == 5 and argv[2] == "--input" and argv[4] == "--json"
+    assert payload == {"root": "part", "submission_id": "submission-1", "attempt_of": "part-01",
+                       "revision": "rev-1", "threshold": 2, "history": [
+                           {"submission_id": "submission-1", "revision": "rev-1", "evidence": ["proof"],
+                            "at": "2026-12-26T09:00:00Z", "number": 2, "disposition": "issue"}]}
 
 
 def test_feature_argv():
@@ -222,16 +411,40 @@ def test_add_dependency_argv(evidence, code, answer):
         ("--actor", "dan"), *(("--evidence", item) for item in evidence)])
 
 
-@pytest.mark.parametrize("removal,options,switches", [
-    pytest.param({"clean_failed": "busy"}, [("--clean-failed", "busy")], ("--json",), id="failed-cleanup"),
-    pytest.param({"removed": True}, [], ("--json", "--removed"), id="removed"),
-    pytest.param({"kept": ("one", "two")}, [("--kept", "one"), ("--kept", "two")], ("--json",), id="kept"),
+@pytest.mark.parametrize("kind,error,kept,evidence,words,refusal", [
+    pytest.param("removed", "", (), ("e1", "e2"), ("--removed",), None, id="removed"),
+    pytest.param("kept", "", ("local.txt", "scratch.db"), ("e1", "e2"),
+                 ("--kept", "local.txt", "--kept", "scratch.db"), None, id="kept-in-order"),
+    pytest.param("clean-failed", "busy", (), ("e1", "e2"), ("--clean-failed", "busy"), None, id="failed-cleanup"),
+    pytest.param("removed", "", (), ("e1", "missing"), (), "close-evidence-unresolved", id="evidence-guard-first"),
 ])
-def test_close_argv(removal, options, switches):
+def test_close_argv(kind, error, kept, evidence, words, refusal):
     policy, captured = _argv_probe({"ok": True, "record": {"id": "child", "state": "closed"}})
-    policy.close("child", store="/store", at="2026-12-26T09:00:00Z", actor="dan", evidence=("e1", "e2"), **removal)
-    _assert_argv(captured, "close", "child", [("--store", "/store"), ("--at", "2026-12-26T09:00:00Z"),
-                 ("--actor", "dan"), ("--evidence", "e1"), ("--evidence", "e2"), *options], switches)
+    from dan.model.close_disposition import CloseDisposition
+
+    policy.files.ensure_folder(Path("/store"))
+    results = [PolicyResult(result_id, name, "pass", "r1", "lib", "2026-12-26T09:00:00Z", "dan", ("proof",)).to_json()
+               for result_id, name in (("e1", "zone-test"), ("e2", "push-verified"))]
+
+    def run(invocation):
+        captured.append(invocation.argv)
+        record = {"results": results} if invocation.argv[1] == "show" else {"id": "child", "state": "closed"}
+        return 0, Result(0, json.dumps({"ok": True, "record": record}).encode())
+
+    policy.proc.programs["ccwko"] = run
+    args = dict(store="/store", at="2026-12-26T09:00:00Z", actor="dan", evidence=evidence)
+    if refusal:
+        with pytest.raises(PolicyFault) as fault:
+            policy.close("child", disposition=CloseDisposition(kind, error, kept), **args)
+        assert fault.value.outcome == refusal
+        assert captured == [("ccwko", "show", "child", "--store", "/store", "--json")]
+    else:
+        policy.close("child", disposition=CloseDisposition(kind, error, kept), **args)
+        assert captured == [
+            ("ccwko", "show", "child", "--store", "/store", "--json"),
+            ("ccwko", "close", "child", *words, "--store", "/store", "--at", "2026-12-26T09:00:00Z",
+             "--actor", "dan", "--evidence", "e1", "--evidence", "e2", "--json"),
+        ]
 
 
 def test_cleanup_pending_argv():
@@ -245,3 +458,118 @@ def test_cleanup_resolved_argv():
     policy.cleanup_resolved("child", store="/store", at="2026-12-26T09:00:00Z", actor="dan", evidence=("e1", "e2"))
     _assert_argv(captured, "cleanup-resolved", "child", [("--store", "/store"), ("--at", "2026-12-26T09:00:00Z"),
                  ("--actor", "dan"), ("--evidence", "e1"), ("--evidence", "e2")])
+
+
+@pytest.mark.parametrize("set_name,rule", [
+    pytest.param(None, None, id="join-without-set"),
+    pytest.param("batch-1", None, id="join-with-set"),
+    pytest.param(None, "transition-not-allowed", id="join-refused"),
+])
+def test_report_join_argv(set_name, rule):
+    record = {"id": "child", "state": "joined"}
+    policy, captured = _argv_probe({"ok": False, "rule": rule} if rule else {"ok": True, "record": record},
+                                   3 if rule else 0)
+    if rule:
+        with pytest.raises(PolicyFault) as fault:
+            policy.report_join("child", store="/store", at="2026-12-26T09:00:00Z", actor="dan", revision="rev-1", set=set_name)
+        assert fault.value.outcome == rule
+    else:
+        assert policy.report_join("child", store="/store", at="2026-12-26T09:00:00Z", actor="dan", revision="rev-1", set=set_name) == record
+    assert captured == [("ccwko", "join", "child", "--revision", "rev-1",
+                         *(("--set", set_name) if set_name is not None else ()), "--store", "/store",
+                         "--at", "2026-12-26T09:00:00Z", "--actor", "dan", "--json")]
+
+
+@pytest.mark.parametrize("rule", [
+    pytest.param(None, id="zone-test-passed"),
+    pytest.param("transition-not-allowed", id="zone-test-refused"),
+])
+def test_report_zone_test_argv(rule):
+    record = {"id": "child", "state": "zone_tested"}
+    policy, captured = _argv_probe({"ok": False, "rule": rule} if rule else {"ok": True, "record": record},
+                                   3 if rule else 0)
+    if rule:
+        with pytest.raises(PolicyFault) as fault:
+            policy.report_zone_test("child", store="/store", at="2026-12-26T09:00:00Z", actor="dan", revision="rev-1")
+        assert fault.value.outcome == rule
+    else:
+        assert policy.report_zone_test("child", store="/store", at="2026-12-26T09:00:00Z", actor="dan", revision="rev-1") == record
+    assert captured == [("ccwko", "zone-test-pass", "child", "--revision", "rev-1", "--outcome", "passed",
+                         "--store", "/store", "--at", "2026-12-26T09:00:00Z", "--actor", "dan", "--json")]
+
+
+@pytest.mark.parametrize("rule", [
+    pytest.param(None, id="push-verified"),
+    pytest.param("transition-not-allowed", id="push-refused"),
+])
+def test_report_push_verified_argv(rule):
+    record = {"id": "child", "state": "pushed"}
+    policy, captured = _argv_probe({"ok": False, "rule": rule} if rule else {"ok": True, "record": record},
+                                   3 if rule else 0)
+    if rule:
+        with pytest.raises(PolicyFault) as fault:
+            policy.report_push_verified("child", store="/store", at="2026-12-26T09:00:00Z", actor="dan",
+                                        pushed="rev-1", remote="origin")
+        assert fault.value.outcome == rule
+    else:
+        assert policy.report_push_verified("child", store="/store", at="2026-12-26T09:00:00Z", actor="dan",
+                                        pushed="rev-1", remote="origin") == record
+    assert captured == [("ccwko", "push-verified", "child", "--pushed", "rev-1", "--remote", "origin",
+                         "--store", "/store", "--at", "2026-12-26T09:00:00Z", "--actor", "dan", "--json")]
+
+
+@pytest.mark.parametrize("code,answer,expected,fault", [
+    pytest.param(0, {"ok": True, "record": {"history": [
+        {"event": {"step": {"cut": {}}}},
+        {"event": {"step": {"join": {"revision": "rev-1", "set": "batch-1"}}}},
+        {"event": {"step": {"zone_test_pass": {"revision": "rev-1", "outcome": "passed"}}}},
+        {"event": {"step": {"push_verified": {"pushed": "rev-1", "remote": "origin"}}}},
+    ]}}, (("join", {"revision": "rev-1", "set": "batch-1"}),
+          ("zone-test-pass", {"revision": "rev-1", "outcome": "passed"}),
+          ("push-verified", {"pushed": "rev-1", "remote": "origin"})), None, id="history-order-and-filter"),
+    pytest.param(0, {"ok": True, "record": {"history": [
+        {"event": {"step": {"join": {"revision": "rev-1"}}}}]}},
+        (("join", {"revision": "rev-1", "set": None}),), None, id="join-omitted-set"),
+    pytest.param(0, {"ok": True, "record": {"history": [
+        {"event": {"step": {"zone_test_pass": {"revision": "rev-1"}}}}]}},
+        (("zone-test-pass", {"revision": "rev-1", "outcome": None}),), None, id="test-omitted-outcome"),
+    pytest.param(0, {"ok": True, "record": {"history": [
+        {"event": {"step": {"push_verified": {"pushed": "rev-1"}}}}]}},
+        (("push-verified", {"pushed": "rev-1", "remote": None}),), None, id="push-omitted-remote"),
+    pytest.param(0, {"ok": True, "record": {"history": [
+        {"event": {"step": {"join": {"revision": "good"}}}},
+        {"id": "bad-entry", "event": {"step": {"join": {"set": "batch-1"}}}}]}},
+        None, "malformed", id="join-missing-revision"),
+    pytest.param(0, {"ok": True, "record": {"history": [
+        {"event": {"step": {"join": {"revision": "good"}}}},
+        {"id": "bad-entry", "event": {"step": {"zone_test_pass": {"outcome": "passed"}}}}]}},
+        None, "malformed", id="test-missing-revision"),
+    pytest.param(0, {"ok": True, "record": {"history": [
+        {"event": {"step": {"join": {"revision": "good"}}}},
+        {"id": "bad-entry", "event": {"step": {"push_verified": {"remote": "origin"}}}}]}},
+        None, "malformed", id="push-missing-pushed"),
+    pytest.param(4, {"ok": False, "error": "not-found"}, None, "absent", id="absent-order"),
+    pytest.param(0, None, None, "unreadable-json", id="unreadable-json"),
+    pytest.param(0, {"ok": True, "record": {"history": [
+        {"event": {"step": {"join": {"revision": "good"}}}},
+        {"id": "bad-entry", "event": {"step": {"join": "broken"}}}]}},
+        None, "malformed", id="malformed-entry"),
+])
+def test_lifecycle_facts_argv(code, answer, expected, fault):
+    policy, captured = _argv_probe(answer, code)
+    if answer is None:
+        def run(invocation):
+            captured.append(invocation.argv)
+            return 0, Result(0, b"not json")
+        policy.proc.programs["ccwko"] = run
+    if fault:
+        with pytest.raises(PolicyFault) as error:
+            policy.lifecycle_facts("child", store="/store")
+        assert error.value.outcome == fault
+        if fault == "malformed":
+            assert "bad-entry" in error.value.detail
+    else:
+        facts = policy.lifecycle_facts("child", store="/store")
+        from dan.model.lifecycle_fact import LifecycleFact
+        assert facts == tuple(LifecycleFact(kind=kind, **values) for kind, values in expected)
+    assert captured == [("ccwko", "show", "child", "--store", "/store", "--json")]

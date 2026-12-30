@@ -1,5 +1,85 @@
+_ORDER_STATES = (
+    ("open", "cut", "open", (False, True)),
+    ("joined", "joined", "open", (False, True)),
+    ("zone_tested", "zone_tested", "open", (False, True)),
+    ("pushed", "pushed", "open", (False, True)),
+    ("closed", "closed", "closed", (False, True)),
+    ("withdrawn", "withdrawn", "withdrawn", (False, True)),
+    ("absent", None, "absent", (False, True)),
+    ("missing", None, None, (False,)),
+    ("unknown", "open", None, (False,)),
+)
+
+
+def _order_state_case(state, parent, *, clean_failed=False):
+    child = "state-child"
+    _, raw_state, public_state, _ = next(row for row in _ORDER_STATES if row[0] == state)
+    record = None if state == "absent" else ({} if state == "missing" else {"state": raw_state})
+    results = [{"operation": "result", "id": child, "result_id": ident, "name": kind, "outcome": "pass",
+                "revision": "r1", "scope": "lib", "at": f"2026-12-26T09:03:{second}Z", "actor": "dan",
+                "evidence": ["proof"]} for ident, kind, second in
+               (("zone", "zone-test", "10"), ("push", "push-verified", "20"))] if state == "closed" else []
+    close = {"operation": "close", "id": child, "at": "2026-12-26T09:04:00Z", "actor": "dan",
+             "evidence": ["zone", "push"], **({"clean_failed": "busy"} if clean_failed else {"removal": "removed"})}
+    requests = [*results, *([close] if results else []), {"operation": "order", "id": child}]
+    expected = ([{"exit_code": 0}] * len(results) + ([{"record": {"state": "closed"}}] if results else [])
+                + [{"record": record}])
+    return {"name": f"order-state-{state}{'-clean-failed' if clean_failed else ''}-{'parent' if parent else 'root'}",
+            "order_state_case": True,
+            "state": state, "raw_state": raw_state, "public_state": public_state, "parent": parent,
+            "policy": {}, "results": [], "request": requests, "expected": expected}
+
+
+def _seed_fixture(name, children, *, state_order=False):
+    steps, answers = [], []
+    for state, child, dependencies in children:
+        if state not in ("pushed", "closed"):
+            continue
+        cut = {"operation": "cut", "id": child, "group": "lib" if state_order else child.lower(),
+               "goal": "fixture", "done_when": "done", "at": "2026-12-26T09:00:00Z", "actor": "dan",
+               "evidence": ["seed-evidence"]}
+        if not state_order:
+            cut.update(parent=f"parent-{name}", depends_on=list(dependencies))
+        steps.extend([cut, {"operation": "join", "id": child, "revision": "r1",
+                            "at": "2026-12-26T09:01:00Z", "actor": "dan"},
+                      {"operation": "zone-test-pass", "id": child, "revision": "r1",
+                       "at": "2026-12-26T09:02:00Z", "actor": "dan"},
+                      {"operation": "push-verified", "id": child, "pushed": "r1", "remote": "r1",
+                       "at": "2026-12-26T09:03:00Z", "actor": "dan"}])
+        answers.extend({"record": {"id": child}} for _ in range(4))
+        if state == "closed" and not state_order:
+            for ident, kind, second in (("zone", "zone-test", "10"), ("push", "push-verified", "20")):
+                steps.append({"operation": "result", "id": child, "result_id": ident, "name": kind,
+                              "outcome": "pass", "revision": "r1", "scope": child.lower(),
+                              "at": f"2026-12-26T09:03:{second}Z", "actor": "dan", "evidence": ["proof"]})
+                answers.append({})
+            steps.append({"operation": "close", "id": child, "at": "2026-12-26T09:04:00Z", "actor": "dan",
+                          "evidence": ["zone", "push"], "removal": "removed"})
+            answers.append({"record": {"id": child, "state": "closed"}})
+    return {"name": f"seed-{name}", "policy": {}, "results": [], "request": steps, "expected": answers}
+
+
+ORDER_STATE_CASES = [_order_state_case(state, parent) for state, _, _, parents in _ORDER_STATES for parent in parents]
+ORDER_STATE_CASES.append(_order_state_case("closed", True, clean_failed=True))
+
+
+def _close_evidence_case(state):
+    case = _order_state_case(state, False)
+    case["name"] = f"close-evidence-{state}"
+    case["close_evidence_case"] = True
+    if state != "absent":
+        history = [{"event": {"step": {"cut": {}}}, "evidence": ["seed-evidence"]}]
+        if state == "closed":
+            history.append({"event": {"step": {"close": {}}}, "evidence": ["zone", "push"]})
+        case["expected"][-1]["record"] = {"history": history, "evidence": ["seed-evidence", "zone", "push"]}
+    return case
+
+
+CLOSE_EVIDENCE_CASES = [_close_evidence_case(state) for state in ("closed", "absent", "open")]
+
+
 def _child(name, state="cut", dependencies=(), unmet=()):
-    return {"id": name, "group": "lib", "state": state, "dependencies": list(dependencies),
+    return {"id": name, "group": name.lower(), "state": state, "dependencies": list(dependencies),
             "unmet_dependencies": list(unmet), "cleanup_pending": False}
 
 
@@ -25,7 +105,7 @@ def _action_case(name, seed, requests, expected):
 
 
 def _cut_step(name, child, dependencies=()):
-    return {"operation": "cut", "id": child, "parent": f"parent-{name}", "group": "lib",
+    return {"operation": "cut", "id": child, "parent": f"parent-{name}", "group": child.lower(),
             "goal": "fixture", "done_when": "done", "depends_on": list(dependencies),
             "at": "2026-12-26T09:00:00Z", "actor": "dan", "evidence": ["seed-evidence"]}
 
@@ -57,6 +137,22 @@ def _action_cases():
                             "children": [_child(producer), _child(child, dependencies=(producer,), unmet=(producer,))],
                             "parent_ready": False}})
         cases.append(_action_case(name, seed, requests, answers))
+    predecessor, successor = "cut-successor-a", "cut-successor-a-01"
+    step = _cut_step("cut-successor", successor)
+    step.update(group=predecessor, attempt_of=predecessor)
+    old = _child(predecessor, "closed")
+    new = _child(successor)
+    new.update(group=predecessor, attempt_of=predecessor)
+    cases.append(_action_case("cut-successor", [("closed", predecessor, ())],
+                              [step, {"operation": "feature", "parent": "parent-cut-successor"}],
+                              [_record(successor), {"answer": {"ok": True, "parent": "parent-cut-successor",
+                               "children": [old, new], "parent_ready": False}}]))
+    name = "admission-not-closed"
+    holder = f"{name}-a"
+    step = _cut_step(name, f"{name}-b")
+    step.update(group=holder, attempt_of=holder)
+    refusal = {"exit_code": 3, "rule": "attempt-still-open", "spec": "SPEC-promotion-client §3.2(4)"}
+    cases.append(_action_case(name, [("cut", holder, ())], [step], [refusal]))
     for state, operation, expected_rule in (("cut", "new", None), ("closed", "repeat", None),
                                              ("withdrawn", "repeat", None),
                                              ("closed", "new", "transition-not-allowed"),
@@ -74,34 +170,94 @@ def _action_cases():
                 "children": [_child(producer), _child(child, state, (added,), (added,)), _child(other)],
                 "parent_ready": False}})
         cases.append(_action_case(name, seed, requests, answers))
-    for name in ("close-failure", "pending-cleanup", "resolve-cleanup"):
+    for name, zone_outcome, push_outcome, push_kind, push_revision, evidence, superseded, refusal in (
+        ("close-valid", "pass", "pass", "push-verified", "r1", ["zone", "push"], False, None),
+        ("close-missing", "pass", "pass", "push-verified", "r1", ["zone", "missing"], False, "close-evidence-unresolved"),
+        ("close-zone-fail", "fail", "pass", "push-verified", "r1", ["zone", "push"], False, "close-evidence-failed"),
+        ("close-push-fail", "pass", "fail", "push-verified", "r1", ["zone", "push"], False, "close-evidence-failed"),
+        ("close-held", "held", "pass", "push-verified", "r1", ["zone", "push"], False, "close-evidence-failed"),
+        ("close-wrong-kind", "pass", "pass", "approval", "r1", ["zone", "push"], False, "close-evidence-kind"),
+        ("close-revision", "pass", "pass", "push-verified", "r2", ["zone", "push"], False, "close-evidence-revision"),
+        ("close-superseded", "pass", "pass", "push-verified", "r1", ["zone", "push"], True, "close-evidence-superseded"),
+        ("close-failure", "pass", "pass", "push-verified", "r1", ["zone", "push"], False, None),
+        ("pending-cleanup", "pass", "pass", "push-verified", "r1", ["zone", "push"], False, None),
+        ("resolve-cleanup", "pass", "pass", "push-verified", "r1", ["zone", "push"], False, None),
+        ("close-removed", "pass", "pass", "push-verified", "r1", ["zone", "push"], False, None),
+        ("close-kept", "pass", "pass", "push-verified", "r1", ["zone", "push"], False, None),
+    ):
         child = f"{name}-child"
+        results = [
+            {"operation": "result", "id": child, "result_id": result_id, "name": kind, "outcome": outcome,
+             "revision": revision, "scope": "lib", "at": f"2026-12-26T09:03:{second:02}Z",
+             "actor": "dan", "evidence": ["proof"]}
+            for result_id, kind, outcome, revision, second in (
+                ("zone", "zone-test", zone_outcome, "r1", 10),
+                ("push", push_kind, push_outcome, push_revision, 20))
+        ]
+        if superseded:
+            results.append({**results[0], "result_id": "replacement", "supersedes": "zone",
+                            "at": "2026-12-26T09:03:30Z"})
         close = {"operation": "close", "id": child, "clean_failed": "busy",
-                 "at": "2026-12-26T09:04:00Z", "actor": "dan", "evidence": ["close-evidence"]}
+                 "at": "2026-12-26T09:04:00Z", "actor": "dan", "evidence": evidence}
+        if name in ("close-removed", "close-kept"):
+            close.pop("clean_failed")
+            if name == "close-removed":
+                close["removal"] = "removed"
+            else:
+                close["kept"] = ["local.txt", "scratch.db"]
         pending = {"operation": "cleanup-pending"}
         resolved = {"operation": "cleanup-resolved", "id": child,
                     "at": "2026-12-26T09:05:00Z", "actor": "dan", "evidence": ["resolved-evidence"]}
         debt = {"exit_code": 0, "answer": {"ok": True, "pending": [
-            {"id": child, "group": "lib", "error": "busy"}]}}
+            {"id": child, "group": child.lower(), "error": "busy"}]}}
         empty = {"exit_code": 0, "answer": {"ok": True, "pending": []}}
         requests = [close, pending, resolved, pending, resolved]
         answers = [_record(child, "closed"), debt, _record(child, "closed"), empty, _record(child, "closed")]
+        if name in ("close-removed", "close-kept"):
+            removal = close.get("removal") or {"kept": close["kept"]}
+            answers[0]["record"]["history"].append({"event": {"step": {"close": {"removal": removal}}}})
         if name == "close-failure":
             view = _child(child, "closed")
             view["cleanup_pending"] = True
             requests.insert(1, {"operation": "feature", "parent": f"parent-{name}"})
             answers.insert(1, {"exit_code": 0, "answer": {"ok": True, "parent": f"parent-{name}",
                                 "children": [view], "parent_ready": True}})
-        cases.append(_action_case(name, [("pushed", child, ())], requests, answers))
-    child = "close-removed-child"
-    cases.append(_action_case("close-removed", [("pushed", child, ())],
-                              [{"operation": "close", "id": child, "removal": "removed",
-                                "at": "2026-12-26T09:04:00Z", "actor": "dan", "evidence": ["close-evidence"]}],
-                              [_record(child, "closed")]))
+        if refusal:
+            requests = [close, {"operation": "feature", "parent": f"parent-{name}"}]
+            answers = [_record(child, "closed"), {"answer": {"ok": True, "parent": f"parent-{name}",
+                       "children": [_child(child, "pushed")], "parent_ready": False}}]
+        case = _action_case(name, [("pushed", child, ())], results + requests, [{} for _ in results] + answers)
+        case["close_refusal"] = refusal
+        cases.append(case)
     return cases
 
 
 ACTION_CASES = _action_cases()
+
+STORED_RESULTS_CASE = {
+    "name": "stored-results",
+    "stored_results": True,
+    "policy": {},
+    "results": [],
+    "request": [
+        {"operation": "cut", "id": "results-order", "group": "lib", "goal": "fixture",
+         "done_when": "done", "at": "2026-12-26T09:00:00Z", "actor": "dan"},
+        {"operation": "cut", "id": "empty-order", "group": "lib", "goal": "fixture",
+         "done_when": "done", "at": "2026-12-26T09:01:00Z", "actor": "dan"},
+        {"operation": "result", "id": "results-order", "result_id": "z-first", "name": "zone-test",
+         "outcome": "held", "revision": "r1", "scope": "lib", "at": "2026-12-26T10:00:00Z",
+         "actor": "dan", "evidence": ["z-proof", "a-proof"]},
+        {"operation": "result", "id": "results-order", "result_id": "a-second", "name": "zone-test",
+         "outcome": "fail", "revision": "r2", "scope": "lib", "at": "2026-12-26T11:00:00Z",
+         "actor": "reviewer", "evidence": ["second-proof"], "supersedes": "z-first"},
+    ],
+    "expected": [
+        {"record": {"id": "results-order", "state": "cut"}},
+        {"record": {"id": "empty-order", "state": "cut"}},
+        {},
+        {},
+    ],
+}
 
 
 def _feature_fixture(case):

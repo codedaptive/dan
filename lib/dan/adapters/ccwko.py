@@ -1,16 +1,27 @@
+import errno
 import json
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import TypeVar
 
+from dan.model.close_disposition import CloseDisposition
+from dan.model.close_refusal import close_refusal
+from dan.model.correction_input import CorrectionInput
+from dan.model.correction_result import CorrectionResult
 from dan.model.errors import ProcessError
 from dan.model.feature import Feature
 from dan.model.files import FilePath
+from dan.model.lifecycle_fact import LifecycleFact
+from dan.model.order_identity import OrderIdentity
+from dan.model.order_state import OrderState
+from dan.model.parse_close_evidence import parse_close_evidence
+from dan.model.parse_order_state import parse_order_state
 from dan.model.pending_cleanup import PendingCleanup
 from dan.model.policy_fault import PolicyFault
 from dan.model.policy_result import PolicyResult
 from dan.model.process import Result
 from dan.model.promotion import Evaluation
+from dan.model.stored_results import StoredResults
 from dan.ports.files import Files
 from dan.ports.proc import Proc
 
@@ -79,14 +90,67 @@ class Ccwko:
             words.extend(["--supersedes", result.supersedes])
         self._ask_promotion(words, store, lambda answer: None)
 
-    def cut(self, child: str, *, store: FilePath, group: str, goal: str, done_when: str, at: str, actor: str,
+    def correction(self, input: CorrectionInput) -> CorrectionResult:
+        folder = self.files.temporary_folder(prefix="ccwko-")
+        try:
+            path = Path(folder) / "input.json"
+            self.files.write_text(path, json.dumps(input.to_json()))
+            return self._ask_promotion(["correction", "--input", str(path)], None, CorrectionResult.from_answer)
+        finally:
+            self.files.discard_folder(folder)
+
+    def cut(self, child: str, *, store: FilePath, group: str | None, goal: str, done_when: str, at: str, actor: str,
             parent: str | None = None, depends_on: Sequence[str] = (),
-            evidence: Sequence[str] = ()) -> dict:
-        words = ["cut", child, "--group", group, "--goal", goal, "--done-when", done_when]
+            evidence: Sequence[str] = (), attempt_of: str | None = None) -> dict:
+        OrderIdentity.require_group(group, parent)
+        words = ["cut", child, *([] if group is None else ["--group", group]), "--goal", goal,
+                 "--done-when", done_when]
         if parent is not None:
             words.extend(["--parent", parent])
+        if attempt_of is not None:
+            words.extend(["--attempt-of", attempt_of])
         words.extend(_repeated("--depends-on", depends_on))
         return self._change(words, store, at, actor, evidence)
+
+    def order(self, order: str, *, store: FilePath) -> OrderIdentity | None:
+        return self._ask(["show", order, "--store", str(store), "--json"],
+                         lambda answer: OrderIdentity.from_answer(_record(answer)), absent=(4, "not-found"))
+
+    def order_state(self, order: str, *, store: FilePath) -> OrderState:
+        return self._ask(["show", order, "--store", str(store), "--json"],
+                         lambda answer: parse_order_state(_record(answer)), absent=(4, "not-found")) or "absent"
+
+    def close_evidence(self, order: str, *, store: FilePath) -> tuple[str, ...]:
+        return parse_close_evidence(self._ask(["show", order, "--store", str(store), "--json"], _record,
+                                              absent=(4, "not-found")))
+
+    def lifecycle_facts(self, order: str, *, store: FilePath) -> tuple[LifecycleFact, ...]:
+        return LifecycleFact.from_history(self._ask(["show", order, "--store", str(store), "--json"], _record,
+                                                    absent=(4, "not-found")))
+
+    def report_join(self, order: str, *, store: FilePath, at: str, actor: str, revision: str,
+                    set: str | None = None) -> dict:
+        joined = [] if set is None else ["--set", set]
+        return self._change(["join", order, "--revision", revision, *joined], store, at, actor, ())
+
+    def report_zone_test(self, order: str, *, store: FilePath, at: str, actor: str, revision: str) -> dict:
+        return self._change(["zone-test-pass", order, "--revision", revision, "--outcome", "passed"],
+                            store, at, actor, ())
+
+    def report_push_verified(self, order: str, *, store: FilePath, at: str, actor: str, pushed: str,
+                             remote: str) -> dict:
+        return self._change(["push-verified", order, "--pushed", pushed, "--remote", remote], store, at, actor, ())
+
+    def stored_results(self, order: str, *, store: FilePath) -> StoredResults:
+        try:
+            self.files.info(store)
+        except OSError as error:
+            if error.errno == errno.ENOENT:
+                return StoredResults("missing-store", detail=f"no store folder: {store}")
+        stored = self._ask(["show", order, "--store", str(store), "--json"],
+                           lambda answer: StoredResults.from_record(_record(answer)), absent=(4, "not-found"),
+                           malformed=lambda fault: StoredResults("malformed", detail=fault.detail))
+        return stored or StoredResults("absent-order", detail=f"order not found: {order}")
 
     def feature(self, parent: str, *, store: FilePath) -> Feature:
         return self._ask(["feature", parent, "--store", str(store), "--json"], Feature.from_answer)
@@ -95,14 +159,18 @@ class Ccwko:
                        evidence: Sequence[str] = ()) -> dict:
         return self._change(["add-dependency", child, "--depends-on", producer], store, at, actor, evidence)
 
-    def close(self, child: str, *, store: FilePath, at: str, actor: str, evidence: Sequence[str] = (),
-              clean_failed: str | None = None, removed: bool = False, kept: Sequence[str] = ()) -> dict:
-        words = ["close", child, *_repeated("--kept", kept)]
-        if removed:
-            words.append("--removed")
-        if clean_failed is not None:
-            words.extend(["--clean-failed", clean_failed])
-        return self._change(words, store, at, actor, evidence)
+    def close(self, child: str, *, store: FilePath, at: str, actor: str, disposition: CloseDisposition,
+              evidence: Sequence[str] = ()) -> dict:
+        if refusal := close_refusal(evidence, self.stored_results(child, store=store)):
+            raise PolicyFault(refusal)
+        match disposition.kind:
+            case "removed":
+                words = ["--removed"]
+            case "kept":
+                words = _repeated("--kept", disposition.kept)
+            case "clean-failed":
+                words = ["--clean-failed", disposition.error]
+        return self._change(["close", child, *words], store, at, actor, evidence)
 
     def cleanup_pending(self, *, store: FilePath) -> tuple[PendingCleanup, ...]:
         return self._ask(["cleanup-pending", "--store", str(store), "--json"], PendingCleanup.from_answer)
@@ -120,7 +188,9 @@ class Ccwko:
         place = [] if store is None else ["--store", str(store)]
         return self._ask([*words, *place, "--json"], parse, exit_only=(4, 5))
 
-    def _ask(self, words: Sequence[str], parse: Callable[[dict], _T], exit_only: tuple[int, ...] = ()) -> _T:
+    def _ask(self, words: Sequence[str], parse: Callable[[dict], _T], exit_only: tuple[int, ...] = (),
+             absent: tuple[int, str] | None = None,
+             malformed: Callable[[PolicyFault], _T] | None = None) -> _T | None:
         try:
             result = self.proc.run([self.binary, *words], capture="both", stdin=b"")
         except ProcessError as error:
@@ -128,5 +198,9 @@ class Ccwko:
         try:
             return parse(_answer(result, exit_only))
         except PolicyFault as error:
+            if (result.returncode, error.outcome) == absent:
+                return None
             error.detail = "\n".join(text for text in (result.text().strip(), result.error_text().strip()) if text)
+            if malformed is not None and result.returncode == 0 and error.outcome in ("unreadable-json", "ok-false"):
+                return malformed(error)
             raise
