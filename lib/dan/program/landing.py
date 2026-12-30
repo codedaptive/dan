@@ -93,6 +93,8 @@ from dan.landing.moves.publish import moves_after_lock
 from dan.landing.moves.retry import retry_gates_open, retry_zone_moves
 from dan.landing.publication.followups import close_published_fixes, commit_header
 from dan.landing.publication.rows import published_row
+from dan.landing.review.findings_local import LocalFindings
+from dan.landing.review.findings_store import FindingsPort
 from dan.landing.shared.commands import (
     LAND_TOOL_ENV,
     tool_path,
@@ -137,6 +139,10 @@ class LocalLanding(LocalServices, LandingPorts):
     features = property(attrgetter("_manifests.current.features"),
                         lambda self, value: setattr(self._manifests.current, "features", value))
     feature_results = property(attrgetter("_manifests.current.feature_results"))
+
+    @cached_property
+    def findings_store(self) -> FindingsPort:
+        return LocalFindings(self)
 
     @cached_property
     def _exclusions(self):
