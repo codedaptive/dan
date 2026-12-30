@@ -11,7 +11,7 @@ def ting_reason_unreadable(reason: dict, files: set[str], tracked: Callable[[], 
         return _not_indexed_unreadable(detail, files)
     if kind == "unresolved":
         return _unresolved_unreadable(detail, tracked)
-    return None
+    return f"{kind}: {detail}"
 
 
 def _not_indexed_unreadable(detail: str, files: set[str]) -> str | None:

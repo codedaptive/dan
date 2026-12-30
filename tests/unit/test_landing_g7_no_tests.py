@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from dan.landing.checks.g7_no_tests import g7_no_tests
+from dan.landing.checks.g7_empty_selection import g7_empty_selection
 
 
 @pytest.mark.parametrize(
@@ -21,7 +21,7 @@ def test_g7_no_tests(outcome, text):
     ports = SimpleNamespace(tree_files=Mock(side_effect=AssertionError("unexpected tree lookup")))
     result = {"name": "tests app (.)", "outcome": outcome, "tail": ["existing tail"], "text": text}
 
-    g7_no_tests(ports, object(), Path("/integration"), result)
+    g7_empty_selection(ports, object(), Path("/integration"), result)
 
     assert result["outcome"] == outcome
     assert result["tail"] == ["existing tail"]

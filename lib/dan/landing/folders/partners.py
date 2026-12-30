@@ -1,11 +1,8 @@
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 
-import dan.landing.folders.sets as folders_sets
-from dan.landing.folders.commit_objects import commit_objects
 from dan.landing.folders.wuji_status import wuji_status
 from dan.landing.shared.commands import git
 from dan.model.history import JoinResult
@@ -56,40 +53,6 @@ def wuji_base_reason(ports: LandingPorts, tree: Path | str) -> tuple[str | None,
     return None, "ccwuji status returned no base"
 
 
-def own_zone_work(ports: LandingPorts, team: Team, zone: str, word: str, branch: str | None = None) -> list[str]:
-    """Partner-side request saves of zone outside branch's history (zone/<zone> unless given) and its published squash
-    sources."""
-    fields = (
-        "%H%x00%(trailers:key=Wuji-Zone,valueonly,separator=%x1f)"
-        "%x00%(trailers:key=Wuji-Request,valueonly,separator=%x1f)"
-    )
-    branch = branch or f"refs/heads/zone/{zone}"
-    log = git(
-        ports,
-        team.repo,
-        "log",
-        f"--format={fields}",
-        folders_sets.partner_side(ports, team, word),
-        "--not",
-        branch,
-        *_squash_sources(ports, team, team.repo, branch),
-        "--",
-    )
-    commits = []
-    for row in log.stdout.splitlines():
-        commit, zones, requests = row.split("\x00")
-        if requests and zone in zones.split("\x1f"):
-            commits.append(commit)
-    return commits
-
-
-def _squash_sources(ports: LandingPorts, team: Team, repo: Path, branch: str) -> list[str]:
-    """Keep only squash tips still available as commits, even after Git has pruned old history."""
-    history = git(ports, repo, "log", "--format=%(trailers:key=Wuji-Squash-Of,valueonly)", branch, "--")
-    tips = {line for line in history.stdout.splitlines() if re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", line)}
-    return commit_objects(ports, team, repo, list(tips), branch)
-
-
 def open_request(ports: LandingPorts, record: dict, zone: str) -> bool:
     """An unjoined request of this zone with its folder still present."""
     return (
@@ -100,39 +63,8 @@ def open_request(ports: LandingPorts, record: dict, zone: str) -> bool:
     )
 
 
-def set_partners(
-    ports: LandingPorts, team: Team, zone: str, members: list[dict], partners: list[str], *, joining: bool
-) -> list[str]:
-    requests = {member["zone"]: member["wo"] for member in members}
-    if not joining:
-        words = [member_word(ports, team, word, requests[word]) if word in requests else word for word in partners]
-        named = {word.partition("/")[0] for word in words}
-        return words + [
-            member_word(ports, team, other, wo) for other, wo in requests.items() if other not in named | {zone}
-        ]
-    words = []
-    named = {zone}
-    for word in partners:
-        partner, _, request = word.partition("/")
-        if request or partner not in requests:
-            words.append(word)
-            named.add(partner)
-    for other, wo in requests.items():
-        if other not in named:
-            word = member_word(ports, team, other, wo)
-            words.append(other if own_zone_work(ports, team, zone, word) else word)
-    return words
-
-
 def member_word(ports: LandingPorts, team: Team, zone: str, wo: str) -> str:
     path = team.wo_file(wo)
     if ports.files.exists(path) and open_request(ports, json.loads(ports.files.read_text(path)), zone):
         return f"{zone}/{wo}"
     return zone
-
-
-def wuji_partner(word: str) -> str:
-    """The name ccwuji's --with takes for one of land's partner words (request_partners): Wuji knows a request by its
-    workspace name, rwt-<wo>, so ZONE/REQUEST becomes ZONE/rwt-REQUEST; a ZONE word is unchanged."""
-    zone, slash, wo = word.partition("/")
-    return f"{zone}/rwt-{wo}" if slash else word

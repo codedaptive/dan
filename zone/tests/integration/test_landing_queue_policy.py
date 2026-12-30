@@ -9,7 +9,7 @@ from unittest.mock import Mock
 
 import pytest
 from dan.integration.zone_steps import zone_steps
-from dan.landing.queue import entries, merge, plan, steps
+from dan.landing.queue import entries, members, plan, steps
 from dan.landing.queue.submit import cmd_land
 from dan.landing.recheck import advance, results
 from dan.landing.recheck.commands import cmd_land_one, revert_args
@@ -53,6 +53,17 @@ def test_legacy_land_commands_refuse_before_work(team, capsys, command, v55, lab
     ports.land_one.assert_not_called()
     team.notify.assert_not_called()
     team.log.assert_not_called()
+
+
+@pytest.mark.parametrize("owners,zones", [(["B"], ["B"]), (["B", "C"], ["B", "C"]), ([], ["A"])],
+                         ids=["one-owner", "tied-owners", "own-zone"])
+def test_owe_member_moves(owners, zones):
+    path = "A/tests/integration/test_x.py"
+    move = {"path": path, "from": "A/tests/unit/test_x.py", "to": path, "group": "integration"}
+    entry = {"zones": [], "files": []}
+    owner = SimpleNamespace(zones={name: ["A/tests"] for name in owners})
+    members.owe_member_moves(owner, entry, {"zone": "A"}, [move], ports=queue_ports())
+    assert entry["zones"] == zones and entry["files"] == [path]
 
 
 @pytest.mark.parametrize("key", ["wo", "tip", "base", "zones", "review"])
@@ -118,22 +129,6 @@ def test_ready_batch_runs_outside_lock_and_legacy_entry_lands_alone(team, monkey
     else:
         land.assert_not_called()
         ports.queue_batch.assert_called_once()
-
-
-def test_lone_member_uses_own_base_for_both_reach_and_check(team, monkeypatch):
-    ports = queue_ports()
-    rec = {"tree": "/tree", "branch": "wo/A/x", "zone": "A"}
-    changed = Mock(return_value=["Cargo.lock"])
-    check = Mock(return_value=["A"])
-    reach = Mock(return_value=["A", "B"])
-    monkeypatch.setattr(merge, "own_base", Mock(return_value="own"))
-    monkeypatch.setattr(merge, "changed_files", changed)
-    monkeypatch.setattr(merge, "check_integration", check)
-    monkeypatch.setattr(merge, "reach", reach)
-    assert merge.check_combined_members(team, [(rec, None)], "other", ports=ports) == (["A"], ["A", "B"])
-    changed.assert_called_once_with(ports, "/tree", "own")
-    check.assert_called_once_with(team, rec, False, files=["Cargo.lock"], base="own", ports=ports)
-    reach.assert_called_once_with(ports, team, "/tree", ["Cargo.lock"], base="own")
 
 
 def test_stage_two_reaches_from_supplied_base(team, monkeypatch):

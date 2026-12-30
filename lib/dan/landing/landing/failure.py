@@ -15,6 +15,7 @@ import dan.landing.publication.reset as publication_reset
 from dan.landing.landing.held_out import held_out
 from dan.landing.landing.send_back import send_back
 from dan.landing.owners.paths import specific_owner
+from dan.landing.records.record_failure import record_failure
 from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -114,11 +115,11 @@ def fail_landing(ports: LandingPorts, team: Team, rec: dict, folder: Path, failu
         return
     position = publication_reset.reset_landing(ports, team, rec, folder)
     approval_storage.drop_approval(ports, team, rec["zone"], rec["commit"])
-    team.notify(
-        folders_coordinators.zone_coordinator(team, rec["zone"]),
-        "REQUEST",
+    reason = (
         f"{rec['change_id']} failed: {'; '.join(owned[rec['change_id']])}; it comes back to the zone with the "
-        "same change ID to fix and squash again",
+        "same change ID to fix and squash again"
     )
+    team.notify(folders_coordinators.zone_coordinator(team, rec["zone"]), "REQUEST", reason)
+    record_failure(ports, team, [rec], "combined-tests", reason, owned[rec["change_id"]])
     ports.emit(f"failed {rec['change_id']}: integration back on {position}; back to zone/{rec['zone']}")
     checks_owed.file_placeless(ports, team, rec)

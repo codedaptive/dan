@@ -365,7 +365,14 @@ def test_publish_batch_sends_partners_out(landing_case, monkeypatch, how):
     monkeypatch.setattr(batch.landing_unapproved, "reland_rest",
                         lambda p, t, rest, step: relanded.append([m["change_id"] for m in rest]) or True)
     emitted = []
-    ports.emit = emitted.append
+
+    def emit(text, *, file=None):
+        if file is None:
+            emitted.append(text)
+        else:
+            print(text, file=file)
+
+    ports.emit = emit
     batch.publish_batch(ports, team, rec, team.repo)
     notes = [text for to, kind, text in team.notifications if to == "Coord-bravo" and kind == "NOTE"]
     if how == "sets-file":
@@ -429,19 +436,6 @@ def test_move_during_admission_restores_record(landing_case, monkeypatch, previo
     assert error.value.code == 5
     evidence.assert_called_once_with(ports, team, "approval", "old")
     assert (json.loads(ports.files.read_text(path)) if ports.files.exists(path) else None) == previous
-
-
-@pytest.mark.parametrize("zones", [["app"], ["app", "app"], ["bad", "web"], ["app", "web"]])
-def test_set_zone_guards(landing_case, zones):
-    from dan.landing.folders.set_command import _check_zones
-
-    ports, team = landing_case
-    team.zones = {"app": [], "web": []}
-    sets = {"pair": {"members": [{"zone": "app"}, {"zone": "web"}]}}
-    with pytest.raises(SystemExit) as error:
-        _check_zones(ports, team, "new", zones, sets)
-    assert error.value.code == 2
-    _check_zones(ports, team, "pair", ["app", "web"], sets)
 
 
 @pytest.mark.parametrize("approved,kept", [(None, None), ("old", None), ("old", ("re-record", "old"))])
@@ -648,6 +642,8 @@ def test_g8_waits_for_reach_answer(landing_case, unplaced, answer, second_passed
     from dan.model.process import Result
 
     ports, team = landing_case
+    team.local_only = True
+    team.m["local_only"] = True
     ports.proc.programs["git"] = lambda call: (0, Result(0, ports.history.wuji.integration.encode() + b"\n"))
     ports.landing_members = lambda rec: rec["batch"]
     ports.git_history.worktrees = lambda repo: []

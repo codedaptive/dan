@@ -7,7 +7,7 @@ from unittest.mock import Mock
 import pytest
 from dan.fakes.team import RequestTeam
 from dan.landing.folders.paths import zone_folder_paths
-from dan.landing.queue import commands, merge
+from dan.landing.queue import commands
 from dan.landing.shared.records import read_record, save_record
 from dan.model.errors import FileError
 from dan.testing.landing_folders import folder_case
@@ -21,38 +21,6 @@ def case():
     ports.git_history.worktrees = Mock(return_value=[])
     ports.files.ensure_folder(team.dir / "queue")
     return team, ports
-
-
-@pytest.mark.parametrize("state,restore", [
-    ("branch", False), ("top", False), ("moved", False), ("dirty", False),
-    ("merging", False), ("own", True), ("merge", True),
-])
-def test_restore_only_clean_detached_tip_or_its_set_merge(case, monkeypatch, capsys, state, restore):
-    team, ports = case
-    rec = dict(tree=str(team.repo), wo="w", branch="wo/z/w")
-    checked = []
-
-    def git(p, tree, op, *words, **kw):
-        if op == "checkout":
-            checked.append(words)
-            return
-        ref = words[-1]
-        if op == "symbolic-ref":
-            return SimpleNamespace(returncode=int(state != "branch"))
-        if ref == "MERGE_HEAD":
-            return SimpleNamespace(returncode=int(state != "merging"))
-        return SimpleNamespace(stdout="tip" if ref != "HEAD" or state == "own" else "head")
-
-    def out(p, tree, op, *words):
-        if op == "status":
-            return "M file" if state == "dirty" else ""
-        return {"top": "head tip", "moved": "head old partner"}.get(state, "head tip partner")
-
-    monkeypatch.setattr(merge, "git", git)
-    monkeypatch.setattr(merge, "out", out)
-    merge.put_back_set_merge(rec, ports=ports)
-    assert checked == ([("-q", "wo/z/w")] if restore else [])
-    assert ("put back on wo/z/w" in capsys.readouterr().out) == restore
 
 
 @pytest.mark.parametrize("state", ["unknown", "plain", "worktree"])

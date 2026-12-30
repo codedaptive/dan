@@ -9,6 +9,7 @@ import dan.landing.landing.holds as landing_holds
 import dan.landing.landing.integration as landing_integration
 from dan.landing.documents.squash import request_squash_ref
 from dan.landing.folders.retired_zone_set import retired_zone_set
+from dan.landing.landing.feature_places import feature_places
 from dan.landing.landing.left_out import left_out
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -16,12 +17,13 @@ from dan.ports.team import LandingTeam as Team
 
 def batch_queue(ports: LandingPorts, team: Team) -> dict[str, str]:
     """Return {change_id: zone or docs key} in standing approval order, ties by change ID (SPEC v5.5 §8, G6).
-    Sets queue whole in member order at the last approval. The first group takes each real zone, including a
-    docs key's ref zone. Print why each approved squash was left out: held, approval stale, set incomplete
-    (naming missing members), zone taken, no squash out or divergent. A set-zone squash naming none of the
-    set's requests stages alone with a line."""
+    Sets queue whole in member order at the last approval, and a ready feature whole, producers first
+    (feature_places). The first group takes each real zone, including a docs key's ref zone. Print why each approved
+    squash was left out: held, approval stale, set incomplete (naming missing members), feature waiting, zone taken,
+    no squash out or divergent. A set-zone squash naming none of the set's requests stages alone with a line."""
     approved = _approved(ports, team)
     places, alone = _places(ports, team, approved)
+    places = feature_places(ports, team, approved, places)
     queue, taken = {}, set()
     for zones in sorted(places, key=places.__getitem__):
         real = {_real_zone(ports, team, zone) for zone in zones}

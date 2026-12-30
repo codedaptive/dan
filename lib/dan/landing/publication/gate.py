@@ -91,7 +91,7 @@ def publish(ports, team, rec, folder, expected, *, recheck, passed, comments, no
             target = ports.history.publish(folder, base, team.integration, expected)
         except PublishRefused as refusal:
             return [], refusal, None
-    push_heads(ports, team, base, target)
+    push_heads(ports, team, base, target, verify_origin=True)
     return [], None, target
 
 

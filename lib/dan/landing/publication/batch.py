@@ -12,13 +12,14 @@ import dan.landing.publication.followups as publication_followups
 import dan.landing.publication.journal as publication_journal
 import dan.landing.publication.reset as publication_reset
 import dan.landing.publication.single as publication_single
-from dan.landing.folders.partners_out import partners_out
 from dan.landing.land_files import LANDING_FILE
+from dan.landing.landing.returning_partners import returning_partners
 from dan.landing.positions.guard import record_positions
 from dan.landing.positions.recorded_base import recorded_base
 from dan.landing.publication import gate
 from dan.landing.publication.close_docs_after_publish import close_docs_after_publish
 from dan.landing.publication.publish_refused_text import publish_refused_text
+from dan.landing.records.record_failure import record_failure
 from dan.landing.shared.commands import GATE, die
 from dan.landing.shared.records import save_record
 from dan.landing.validation.checkout import move_live_checkout
@@ -41,7 +42,7 @@ def publish_batch(
     base has moved), the review is read again and, when no member left it, base moves once, to integration, only if
     it is still where this tool recorded it; nothing else runs under the lock. When a member was sent back, withdrawn
     or reworked after it landed (unapproved_members), base does not move; once the lock is released that member and
-    its partners (sets and head partners, transitively) leave (_without) and the rest land again from G6
+    its partners (sets, head partners and feature consumers, transitively) leave (_without) and the rest land again from G6
     (reland_rest: they wait for a second G7), or, with no rest or none of it landing again, the publish refuses
     (exit 3). Each member
     zone is marked published in the moves record
@@ -100,11 +101,9 @@ def publish_batch(
     if refused:
         position = publication_reset.reset_landing(ports, team, rec, folder, origin=refused.position, step=step)
         checks_owed.file_placeless(ports, team, rec)
-        die(
-            ports,
-            publish_refused_text(refused, position, base, "land the batch again from G6: land-change --all"),
-            GATE,
-        )
+        reason = publish_refused_text(refused, position, base, "land the batch again from G6: land-change --all")
+        record_failure(ports, team, landing_membership.landing_members(rec), "publish", reason, [str(refused)])
+        die(ports, reason, GATE)
     members = landing_membership.landing_members(rec)
     record_positions(ports, team, {base_ref: target}, "publish")
     moves_records.mark_published_moves(ports, team, [member["zone"] for member in members])
@@ -156,7 +155,7 @@ def _publish_members(
 def _without(
     ports: LandingPorts, team: Team, rec: dict, left: list[dict], folder: Path, expected: str | None, step: str
 ) -> None:
-    """The members in left and their partners (sets and head partners, transitively)
+    """The members in left and their partners (sets, head partners and feature consumers, transitively)
     leave the batch: integration goes back to the recorded base (reset_landing, which owes rec's "g7_placeless" in
     OWED_FILE first), each leaving member's zone is told (_told) and one line printed per member, then the rest
     land again from G6 (reland_rest, under step) and wait for a second G7 on their new tip
@@ -165,17 +164,20 @@ def _without(
     nothing left to publish."""
     members = landing_membership.landing_members(rec)
     sent = {member["change_id"] for member in left}
-    partners = partners_out(ports, team, members, sent)
+    partners = returning_partners(ports, team, members, sent)
     leaving = sent | partners.keys()
     position = publication_reset.reset_landing(ports, team, rec, folder, origin=expected or None, step=step)
     for member in members:
         cid = member["change_id"]
         if cid not in leaving:
             continue
-        team.notify(folders_coordinators.zone_coordinator(team, member["zone"]), "NOTE", _told(cid, partners.get(cid)))
+        reason = _told(cid, partners.get(cid))
+        team.notify(folders_coordinators.zone_coordinator(team, member["zone"]), "NOTE", reason)
         ports.emit(
             f"not published {member['change_id']}: integration back on {position}; back to zone/{member['zone']}"
         )
+        record_failure(ports, team, [member], "publish", reason, sorted(sent),
+                       report_fault=cid == left[0]["change_id"])
     rest = [member for member in members if member["change_id"] not in leaving]
     if rest and landing_unapproved.reland_rest(ports, team, rest, step=step):
         return

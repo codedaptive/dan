@@ -8,8 +8,8 @@ from typing import cast
 import dan.landing.checks.owners as checks_owners
 from dan.failures.integration import step_failed
 from dan.landing.checks.copy_unplaced import copy_unplaced
+from dan.landing.checks.g7_empty_selection import g7_empty_selection
 from dan.landing.checks.g7_kept_records import g7_kept_records
-from dan.landing.checks.g7_no_tests import g7_no_tests
 from dan.landing.checks.g7_record import g7_record
 from dan.landing.checks.g7_step import g7_step
 from dan.landing.checks.held_notices import HeldNotices
@@ -153,10 +153,10 @@ def _read(ports: LandingPorts, team: Team) -> dict:
 
 
 def _judge_and_print(ports: LandingPorts, team: Team, folder: Path, result: dict) -> None:
-    """Judge one finished step by its zone's tests in folder (g7_no_tests), then print its lines at once, so a long
+    """Judge one finished step by its zone's tests in folder (g7_empty_selection), then print its lines at once, so a long
     run shows each step as it ends: a failed step with its whole output (result["text"], kept by keep_text), not
     step_lines' last 30 lines."""
-    g7_no_tests(ports, team, folder, result)
+    g7_empty_selection(ports, team, folder, result)
     lines = step_lines(result)
     if step_failed(result["outcome"]):
         lines = lines[:1] + [f"  | {line}" for line in result["text"].splitlines()]

@@ -48,7 +48,8 @@ def real_case(tmp_path, monkeypatch):
     ports.docs_queue = lambda: SimpleNamespace(append_docs_job=lambda *job: docs_jobs.append(job))
     team = RequestTeam(ports, root=tmp_path)
     team.lab = False
-    team.m = {"base": "develop-1.x", "land": {"jin": 2}}
+    team.m = {"base": "develop-1.x", "land": {"jin": 2}, "local_only": True}
+    team.local_only = True
 
     def git(*args):
         return subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", *args],

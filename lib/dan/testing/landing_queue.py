@@ -18,3 +18,15 @@ def queue_ports(*folders, tool=Path("/bin/zone-tool")):
         zone_ports=lambda: SimpleNamespace(files=files),
         home=Path("/home/test"), pid=101,
     )
+
+
+def feature_children(scenario=None):
+    return tuple(
+        SimpleNamespace(
+            id=f"wo-{name}", group=name.upper(), dependencies=deps, cleanup_pending=False,
+            state="withdrawn" if (scenario, name) in (("withdrawn", "a"), ("withdrawn-child", "c")) else "closed",
+            unmet_dependencies=("wo-a",) if (scenario, name) == ("withdrawn", "b") else (),
+        )
+        for name, deps in (("a", ()), ("b", ("wo-a",)), ("c", ()), ("d", ("wo-b",)))
+        if name != "c" or scenario in (None, "withdrawn-child")
+    )

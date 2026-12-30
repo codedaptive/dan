@@ -4,10 +4,12 @@ import json
 from pathlib import Path
 
 import dan.landing.landing.failure as landing_failure
+import dan.landing.landing.membership as landing_membership
 from dan.landing.checks.tool_fault import ToolFault
 from dan.landing.land_files import LANDING_FILE
 from dan.landing.positions.guard import record_positions
 from dan.landing.publication.reset import reset_onto
+from dan.landing.records.record_failure import record_failure
 from dan.landing.shared.commands import REFUSED, die
 from dan.landing.validation.tool_fault_notice import tool_fault_notice
 from dan.ports.landing import LandingPorts
@@ -32,4 +34,7 @@ def fail_tool_fault(
             record_positions(ports, team, {f"refs/heads/{team.integration}": position}, "land-verdict")
             ports.files.write(path, text)
         tool_fault_notice(ports, team, waiting["position"], str(fault), tool="G7 rerun")
-        die(ports, f"{what} fail: G7 rerun tool fault: {fault}; the landing still waits for a verdict", REFUSED)
+        reason = f"{what} fail: G7 rerun tool fault: {fault}; the landing still waits for a verdict"
+        members = landing_membership.landing_members(waiting)
+        record_failure(ports, team, members, "combined-tests", reason, [str(fault)], report_fault=False)
+        die(ports, reason, REFUSED)

@@ -22,8 +22,8 @@ def end_landed_sets(
         set_record = read_record(ports.files, team.dir / SETS_FILE, {}).get(name)
         if set_record is None or not member_zones(set_record["members"]) <= zones:
             continue
-        if end_set(ports, team, name) is not None:
-            names.append(name)
+        end_set(ports, team, name)
+        names.append(name)
     if record is not None:
         ended = record.get("ended_sets", []) + names
         if ended:

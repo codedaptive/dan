@@ -17,6 +17,7 @@ from dan.landing.land_files import (
     LANDING_FILE,
     POSITIONS_FILE,
 )
+from dan.landing.landing.feature_queue import feature_queue
 from dan.landing.landing.workspace import Lock
 from dan.landing.positions.guard import (
     positions_hold,
@@ -41,6 +42,9 @@ def cmd_land_change(ports: LandingPorts, team, a):
     below), every member's squash out is approved and none is held; otherwise it is refused, exit 5, naming the
     change no longer out or the member that waits (a held one with its hold's reason and release command), and
     nothing lands or is recorded.
+
+    A change whose squash carries a feature child lands its ready feature as one batch, producers first
+    (feature_queue); while the feature waits it is refused, exit 5.
 
     A landing waits in LANDING_FILE for land-verdict (G7), with the integration test commands G7 runs printed and kept
     in its record under "g7" (g7_commands). The docs stamp is first committed onto integration (stamp_in_landing, §8
@@ -149,7 +153,8 @@ def _land_one(ports: LandingPorts, team: Team, change: str) -> None:
     """Land one named change and leave it waiting for its verdict, or published when it is comment-only. On a team
     SPEC-tatertot-stage5 §5.4). A change whose zone is in a landing set (landing_set, §17) lands its whole set as one
     batch, in set order (_set_queue, _land_queue), once its zone's squash out (zone_squash) is read again and is
-    still that change; a different one refuses it, exit 5, before anything lands."""
+    still that change; a different one refuses it, exit 5, before anything lands. A feature child lands its feature's
+    batch (feature_queue)."""
     what = f"land-change {change}"
     with jj_failures(ports, what):
         change_id, commit = ports.history.resolve_revision(team.repo, change)
@@ -161,8 +166,10 @@ def _land_one(ports: LandingPorts, team: Team, change: str) -> None:
                 die(ports, f"{what}: no zone's squash record holds {change_id}")
             queue = _set_queue(ports, team, what, held)
         else:
+            queue = feature_queue(ports, team, what, change_id, zone, commit)
+        if queue is None:
             folder, current, landing = landing_merge.land_under_zit_lock(ports, team, change, change_id, zone)
-    if held is not None:
+    if queue is not None:
         _land_queue(ports, team, queue)
         return
     if not landing.landed:
@@ -172,7 +179,6 @@ def _land_one(ports: LandingPorts, team: Team, change: str) -> None:
     if landing.resolved:
         ports.emit(f"union-resolved: {', '.join(landing.resolved)}")
     base = recorded_positions(ports, team.dir / POSITIONS_FILE)[f"refs/heads/{team.m.get('base', 'main')}"]
-    # §8 step 2 (the change list) runs for every landing, comment-only or not.
     rec = {
         "change_id": change_id,
         "commit": current,

@@ -47,94 +47,6 @@ def set_case(tmp_path, monkeypatch):
     return ports, team, git, repo
 
 
-class Jin:
-    def __init__(self, fail=False, names=("app", "web")):
-        self.calls = []
-        self.fail = fail
-        self.names = names
-
-    def prove(self, folder, *, level, base=None, env=None):
-        self.calls.append(folder)
-        has_both = all((folder / name / "file").is_file() for name in self.names)
-        failed = self.fail or not has_both
-        return {"exit": 3 if failed else 0, "inventory": 1, "answered": 1, "ran": 0, "remaining": 0,
-                "tests": [{"test": "set", "result_id": "set-result", "outcome": "fail" if failed else "pass",
-                           "seconds": 0, "answered": True, "disputed": False}],
-                "refusal": None, "findings": [], "feedback": []}
-
-
-@pytest.mark.parametrize("jin", [0, 2])
-@pytest.mark.parametrize("outcome", ["pass", "fail", "no-merge", "unnamed", "named-joins"])
-def test_set_zit(set_case, monkeypatch, capsys, jin, outcome):
-    ports, team, git, repo = set_case
-    team.m["land"]["jin"] = jin
-    if outcome in ("unnamed", "named-joins"):
-        tip = git(repo, "rev-parse", "zone/app")
-        tree = git(repo, "rev-parse", f"{tip}^{{tree}}")
-        tip = git(repo, "commit-tree", tree, "-p", git(repo, "rev-parse", "main"), "-m", "unrelated work")
-        if outcome == "named-joins":
-            tip = git(repo, "commit-tree", tree, "-p", tip, "-m", "named work\n\nWuji-Request: APP")
-        git(repo, "update-ref", "refs/heads/zone/app", tip)
-    if outcome == "unnamed":
-        team.m["lanes"][0]["test"] = "test -f app/file"
-    ports.jin = Jin(fail=outcome == "fail", names=("app",) if outcome == "unnamed" else ("app", "web"))
-    if outcome == "fail" and jin == 0:
-        for lane in team.m["lanes"]:
-            lane["test"] += " && false"
-    refresh = ports.history.refresh_with
-    merged = []
-
-    def refresh_set(folder, partners, **kwargs):
-        if partners and outcome == "no-merge":
-            return None, ()
-        answer = refresh(folder, partners, **kwargs)
-        if partners:
-            merged.append(answer)
-        return answer
-
-    monkeypatch.setattr(ports.history, "refresh_with", refresh_set)
-    origin = git(repo, "rev-parse", "main")
-    for zone, partner in (("app", "web"),) if outcome in ("unnamed", "named-joins") else (("app", "web"), ("web", "app")):
-        before = len(read_landing_rows(team, ports=ports))
-        try:
-            cmd_zit(ports, team, SimpleNamespace(zone=zone, fresh=False))
-        except SystemExit as stopped:
-            exit_code = stopped.code
-        else:
-            exit_code = 0
-        assert exit_code == (5 if outcome == "unnamed" else 3 if outcome in ("fail", "no-merge") else 0)
-        output = capsys.readouterr().out
-        rows = read_landing_rows(team, ports=ports)[before:]
-        if outcome == "unnamed":
-            assert any(line.startswith("zit app: REFUSED:") and all(word in line for word in ("pair", "APP", "WEB"))
-                       for line in output.splitlines())
-            assert not rows and not merged and not ports.jin.calls
-            assert not (ports.here / "ran").exists()
-            continue
-        if outcome == "no-merge":
-            assert not rows
-            assert not ports.jin.calls
-            assert not (ports.here / "ran").exists()
-            continue
-        assert ("FAIL" if outcome == "fail" else "PASS") in output
-        assert len(rows) == 1
-        row = rows[0]
-        assert row["zit"] == f"zone/{zone}"
-        assert row.get("tip") == git(repo, "rev-parse", f"zone/{zone}")
-        assert row.get("passed") is (outcome != "fail")
-        assert row.get("with") == {partner: git(repo, "rev-parse", f"zone/{partner}")}
-        assert row["commit"] == merged[-1][0]
-        assert row.get("origin") == origin
-        git(repo, "merge-base", "--is-ancestor", git(repo, "rev-parse", f"zone/{zone}"), row["commit"])
-        git(repo, "merge-base", "--is-ancestor", row["with"][partner], row["commit"])
-        if jin == 2:
-            assert row["result_ids"] == ["set-result"]
-    if outcome == "pass":
-        for zone in ("app", "web"):
-            cmd_squash(ports, team, SimpleNamespace(zone=zone, message=None, fixes=[]))
-            assert ports.git_history.refs(str(repo), (f"refs/wuji/squash/{zone}",))
-
-
 def test_lone_zit_does_not_carry_set_pass(set_case):
     from dan.landing.land_files import SETS_FILE
     from dan.landing.shared.records import save_record
@@ -270,7 +182,7 @@ def test_set_member_squash(set_case, capsys, jin, case):
         git(repo, "update-ref", "refs/heads/zone/edges", moved)
     ref = "refs/wuji/squash/app"
     before = ports.git_history.refs(str(repo), (ref,))
-    if case in ("fresh", "recut-member-found", "joined-tip-preferred", "outside-partner", "mixed-fresh", "mixed-edges-moved", "all-at-base", "missing-at-base", "partner-moved", "not-in-set", "unnamed-lone"):
+    if case in ("fresh", "recut-member-found", "joined-tip-preferred", "outside-partner", "mixed-fresh", "mixed-edges-moved", "all-at-base", "missing-at-base", "partner-moved", "not-in-set", "unnamed-lone", "origin-moved"):
         try:
             cmd_squash(ports, team, args)
         except SystemExit as stopped:

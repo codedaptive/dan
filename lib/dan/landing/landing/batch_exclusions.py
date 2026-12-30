@@ -1,7 +1,7 @@
 from collections import defaultdict, deque
 
 from dan.landing.folders.membership import landing_set, set_left_out
-from dan.landing.folders.partners_out import partners_out
+from dan.landing.landing.returning_partners import returning_partners
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam
 
@@ -13,6 +13,7 @@ def batch_exclusions(
     pending: dict[str, str],
     failed: dict,
     outcome: str,
+    carried: dict[str, dict[str, str]],
 ) -> dict[str, str | None]:
     """Map exclusions to their immediate cause, with None for the failed member and its set."""
     name = failed["v55_set"]
@@ -26,7 +27,7 @@ def batch_exclusions(
     excluded: dict[str, str | None] = {change: None}
     if name is not None:
         excluded.update((m["change_id"], None) for m in members if m.get("v55_set") == name)
-    _assign_causes(partners_out(ports, team, members, excluded), excluded)
+    _assign_causes(returning_partners(ports, team, members, excluded, carried), excluded)
     for cid, zone in pending.items():
         if cid not in excluded:
             continue

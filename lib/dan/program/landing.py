@@ -6,7 +6,6 @@ import shutil
 import subprocess
 import sys
 import time
-from contextlib import contextmanager
 from functools import cached_property, partial
 from itertools import count
 from operator import attrgetter
@@ -70,11 +69,9 @@ from dan.landing.folders.membership import request_partners, zone_set
 from dan.landing.folders.partners import (
     join_base,
     not_joined,
-    set_partners,
     wuji_base,
-    wuji_partner,
 )
-from dan.landing.folders.sets import cut_partners, ensure_zone_branch
+from dan.landing.folders.sets import ensure_zone_branch
 from dan.landing.landing.documentation import (
     code_read_docs,
     doc_fix_crew_docs,
@@ -87,6 +84,10 @@ from dan.landing.landing.holds import (
     release_squash,
 )
 from dan.landing.landing.membership import docs_seat_squash, landing_members
+from dan.landing.feature_store import FeatureStore
+from dan.landing.landing_manifests import LandingManifests
+from dan.landing.local_feature_results import LocalFeatureResults
+from dan.landing.local_features import LocalFeatures
 from dan.landing.moves.locks import file_lock
 from dan.landing.moves.publish import moves_after_lock
 from dan.landing.moves.retry import retry_gates_open, retry_zone_moves
@@ -114,20 +115,6 @@ from dan.runtime.exclusions import build_dirs, exclude
 from dan.zone.workspace import generated_key as _generated_key
 
 
-@contextmanager
-def manifest_scope(manifest):
-    key = env_name("CODETEAM_MANIFEST")
-    previous = os.environ.get(key)
-    os.environ[key] = os.path.abspath(os.path.expanduser(manifest))
-    try:
-        yield
-    finally:
-        if previous is None:
-            os.environ.pop(key, None)
-        else:
-            os.environ[key] = previous
-
-
 class LocalLanding(LocalServices, LandingPorts):
     """Only commands using a service pay for its setup, once per invocation."""
 
@@ -146,6 +133,9 @@ class LocalLanding(LocalServices, LandingPorts):
     history_git = cached_property(attrgetter("history_report"))
     backup = cached_property(lambda self: SQLiteBackup())
     jin = cached_property(lambda self: Ccjin(self.proc, str(self.here / "ccjin")))
+    features = property(attrgetter("_manifests.current.features"),
+                        lambda self, value: setattr(self._manifests.current, "features", value))
+    feature_results = property(attrgetter("_manifests.current.feature_results"))
 
     @cached_property
     def _exclusions(self):
@@ -174,20 +164,36 @@ class LocalLanding(LocalServices, LandingPorts):
     recheck_slow_report = cached_property(attrgetter("_batch.recheck_slow_report"))
 
 
+def _team_type(ports):
+    class Team(team_type(ports)):
+        features = cached_property(lambda self: LocalFeatures(
+            FeatureStore(ports.files, self.dir / "features.json", ports.file_lock)))
+        feature_results = cached_property(lambda self: LocalFeatureResults(
+            FeatureStore(ports.files, self.dir / "feature-results.json", ports.file_lock)))
+
+        def __init__(self, manifest, create=True):
+            super().__init__(manifest, create)
+            ports._manifests.teams[self.manifest] = self
+
+    return Team
+
+
 def landing_ports(here, *, runtime=None):
     """Compose the landing services shared by the entry, manifest checker and session planner."""
     files = runtime.files if runtime is not None else LocalFiles()
     clock = runtime.clock if runtime is not None else SystemClock()
+    manifests = LandingManifests(files)
     ports = LocalLanding(
         files=files, clock=clock, here=here, zone_tool_path=here / "zone-tool",
         environment=os.environ.copy, emit=partial(print, flush=True), stderr=lambda: sys.stderr, python=sys.executable,
-        uid=os.getuid(), manifest_scope=manifest_scope,
+        uid=os.getuid(), manifest_scope=manifests.scope,
         zone_tool=zone_tool, find_tool=find_tool, which=shutil.which, load_walls=partial(load_walls, files=files),
         exclude_build_dirs=lambda path: ports.exclude(ports.build_dirs(path)),
         graph=os.environ.get(env_name("CODETEAM_CODEGRAPH")) or "codegraph",
         ting=os.environ.get(env_name("CODETEAM_CCTING")) or "ccting",
     )
     ports._runtime = runtime
+    ports._manifests = manifests
     ports.code_package_folder = code_package_folder
     ports.zone_ports = zone_ports
     return ports
@@ -216,7 +222,7 @@ def open_landing(here):
     ports.reservation_said = set()
     ports.capacity_driver = validation.CAPACITY_DRIVER
     ports.localtime = time.localtime
-    ports.team = team_type(ports)
+    ports.team = _team_type(ports)
     ports.reservations = partial(HostReservation, ports=ports)
     ports.program_modules = partial(program_modules, ports=ports)
     ports.refresh_lanes = partial(refresh_lanes, ports=ports)
@@ -246,12 +252,11 @@ def open_landing(here):
     ports.not_joined = partial(not_joined, ports)
     ports.record_row = record_row
     ports.request_partners = partial(request_partners, ports)
-    ports.set_partners = partial(set_partners, ports)
     ports.tree_files = partial(tree_files, ports)
     ports.try_exclusive = partial(file_lock, ports, wait=False)
     ports.v55_zones = v55_zones
     ports.wuji_base = partial(wuji_base, ports)
-    ports.wuji_partner = wuji_partner
+    ports.set_partners = ports.wuji_partner = ports.cut_partners = None
     ports.zone_coordinator = zone_coordinator
     ports.zone_integration_tests = partial(zone_integration_tests, ports)
     ports.zone_set = partial(zone_set, ports)
@@ -266,7 +271,6 @@ def open_landing(here):
     ports.line_buffered_stdout = line_buffered_stdout
     ports.check_slot_steps = partial(check_slot_steps, ports)
     ports.code_read_docs = code_read_docs
-    ports.cut_partners = partial(cut_partners, ports)
     ports.doc_fix_crew_docs = doc_fix_crew_docs
     ports.doc_fix_crew_refusal = doc_fix_crew_refusal
     ports.held_squash_rows = partial(held_squash_rows, ports)

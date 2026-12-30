@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 from dan.landing.checks.selection import zone_integration_tests
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
+from dan.testsel.defines_selected_test import defines_selected_test
 
 
 def selected_nothing_cause(
@@ -17,8 +17,8 @@ def selected_nothing_cause(
     kind = "integration test"
     if selector is not None:
         kind = "RIT"
-        pattern = re.compile(r"(?<![A-Za-z0-9_])" + re.escape(selector))
-        tests = [f for f in tests if pattern.search(ports.files.read_text(folder / f, errors="replace"))]
+        tests = [f for f in tests
+                 if defines_selected_test(ports.files.read_text(folder / f, errors="replace"), selector)]
     if not tests:
         return None
     return f"holds {kind} file {tests[0]} and selects no zone check; the zone needs a zone check for its tests"

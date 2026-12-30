@@ -40,7 +40,6 @@ def setup(ports, monkeypatch, tmp_path):
     ports.missing_root_files = lambda team, top: [
         f for f in team.c("root_files", []) if ports.files.exists(team.repo / f) and not ports.files.exists(top / f)
     ]
-    monkeypatch.setattr(subject, "off_merge", lambda *a, **kw: None)
     monkeypatch.setattr(subject, "check_key", lambda *a, **kw: {"rules_hash": None, "cctao_version": None})
     monkeypatch.setattr(subject, "record_tool_check", tool_check_recorder)
     monkeypatch.setattr(subject, "cctao_check_run", lambda deps, *a, **kw: cctao(*a, **kw))

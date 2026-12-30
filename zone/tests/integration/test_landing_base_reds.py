@@ -100,7 +100,7 @@ def test_g4_base_reds(base_case, base_red):
     ports, team, base, tip = base_case
     ports.jin = RootJin(ports.git_history, Path("/zone"), base_red)
     for _ in range(2 if base_red else 1):
-        assert (_gate(ports, team, Path("/zone"), "app", (tip, ()), {}) is None) is base_red
+        assert (_gate(ports, team, Path("/zone"), "app", tip, {}) is None) is base_red
     rows = list(all_findings(team, ports=ports))
     if base_red:
         assert len(rows) == 1
@@ -203,8 +203,8 @@ def test_g4_make_base_reds(base_case, monkeypatch, zone_failed, base_failed, new
     slow = Mock(wraps=validation.zit_slow_tests)
     monkeypatch.setattr(validation, "zit_slow_tests", slow)
     repeats = 1 if extra else 2 if not new_failed else 1
-    for _ in range(repeats):
-        cause = _gate(ports, team, Path("/zone"), "app", (None if extra == "alone" else tip, ()), {})
+    for iteration in range(repeats):
+        cause = _gate(ports, team, Path("/zone"), "app", tip, {})
         if extra in ("PASS", "HUNG", "same"):
             assert cause == "zone integration steps did not pass"
             assert {folder for folder, _ in runs} == {Path("/zone")}
@@ -215,6 +215,12 @@ def test_g4_make_base_reds(base_case, monkeypatch, zone_failed, base_failed, new
             assert all(ids[name] not in cause for name in base_failed)
         else:
             assert cause is None
+        if extra is None and not new_failed and iteration == 0:
+            rows = [row for row in read_landing_rows(team, ports=ports)
+                    if row.get("zit") == "zone/app" and "passed" in row]
+            assert [(row["commit"], row["tip"], row["passed"]) for row in rows] == [(tip, tip, True)]
+            assert [commit for folder, commit in runs if folder == Path("/zone")] == [tip]
+            assert [commit for folder, commit in runs if folder != Path("/zone")] == [base]
         if extra == "lane-test":
             assert base_invocations == []
             assert list(all_findings(team, ports=ports)) == []
@@ -241,9 +247,10 @@ def test_g4_make_base_reds(base_case, monkeypatch, zone_failed, base_failed, new
     selected = [[word for word in shlex.split(invocation.argv[-1]) if word.startswith("DIR=")]
                 for invocation in base_invocations]
     assert all(len(words) == 1 for words in selected)
-    assert sorted(words[0] for words in selected) == sorted(f"DIR={path}" for path in expected_files for _ in range(repeats))
+    executions = 1 if extra is None and not new_failed else repeats
+    assert sorted(words[0] for words in selected) == sorted(f"DIR={path}" for path in expected_files for _ in range(executions))
     assert all(invocation.argv[-1] != "make zone-test-one" for invocation in base_invocations)
     assert all(invocation.env.get("CODETEAM_TEST_GROUP") == "integration" for invocation in base_invocations)
     assert [commit for folder, commit in runs if folder != Path("/zone")] == [base] * len(base_invocations)
-    assert [commit for folder, commit in runs if folder == Path("/zone")] == [tip] * repeats
-    assert [call.args[2] for call in slow.call_args_list] == [Path("/zone")] * repeats
+    assert [commit for folder, commit in runs if folder == Path("/zone")] == [tip] * executions
+    assert [call.args[2] for call in slow.call_args_list] == [Path("/zone")] * executions

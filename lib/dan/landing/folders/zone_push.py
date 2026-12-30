@@ -4,6 +4,7 @@ from dan.landing.folders.checkpoint_remote import checkpoint_remote
 from dan.landing.folders.local_remote import LocalRemote
 from dan.landing.folders.cleanup import close_joined_requests
 from dan.landing.folders.git_error_reason import git_error_reason
+from dan.landing.folders.mark_push_pending import mark_push_pending
 from dan.landing.folders.missing_remote import MissingRemote
 from dan.landing.folders.remote_outcome import remote_outcome
 from dan.landing.folders.save_push_checkpoint import NOT_PUSHED
@@ -29,7 +30,8 @@ def zone_push(ports: LandingPorts, team: Team, zone: str, row: dict, tip: str) -
     """Push the zone's tested tip to the checkpoint remote, read it back, then close the joined requests it holds.
     With the remote turned off one line names the manifest key and the requests close on the local tip. Exit 0: every
     closed folder is removed, 6: a closed request's folder is kept, 7: the remote is local or not configured, or the
-    push or its read-back failed (one fault line), and nothing is closed."""
+    push or its read-back failed (one fault line), and nothing is closed; 5: the feature store failed during the
+    close, and another zone-push finishes it."""
     branch = f"zone/{zone}"
     evidence = {"zit": row["commit"]}
     if "with" in row:
@@ -41,6 +43,7 @@ def zone_push(ports: LandingPorts, team: Team, zone: str, row: dict, tip: str) -
         if remote is None:
             ports.emit(f"zone-push {zone}: no remote ({checkpoint_remote_reason(team.m)[1]}); local close on {tip}")
         else:
+            mark_push_pending(ports, team, zone, tip)
             branch = _push(ports, team, zone, remote, tip)
             shown = text_without_credentials(remote)
             evidence |= {"remote": shown, "branch": branch, "pushed": tip, "read_back": tip}

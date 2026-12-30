@@ -32,6 +32,7 @@ def close_joined_requests(ports: LandingPorts, team: Team, zone: str, tip: str, 
         joined = rec.get("joined_tip", "")
         if contained_in_tip(ports, team, rec, joined, tip):
             rec["closed"] = {"joined": joined, **evidence}
+            rec.pop("push_pending", None)
             ports.emit(f"closed {rec['wo']}: {branch} {tip}")
             release_closed_requests(ports, team, [rec])
             all_removed &= _finish(ports, team, rec, tip)
@@ -43,12 +44,15 @@ def close_joined_requests(ports: LandingPorts, team: Team, zone: str, tip: str, 
 
 
 def _finish(ports: LandingPorts, team: Team, rec: dict, tip: str) -> bool:
-    """Remove the closed request's folder and retire its record; a folder that stays is named with its reason."""
+    """Remove the closed request's folder, close its feature child and retire its record; a folder that stays is
+    named with its reason and leaves the child's cleanup pending."""
     reason = _keep_reason(ports, team, rec, tip)
     if reason is not None:
         wo, reason = rec["wo"], text_without_credentials(" ".join(reason.split()))
         ports.emit(f"kept {wo}: {reason}; folder-remove {wo} removes it")
         zone_push_fault(ports, team, f"coord-{rec['zone']}", f"zone-push-kept {wo}: {reason}")
+    if "parent" in rec:
+        ports.features.close(rec["wo"], clean_failed=reason)
     retire_request(ports, team, rec, "zone-push", quiet=True, kept=reason is not None)
     return reason is None
 

@@ -39,6 +39,8 @@ def _batch(tmp_path, monkeypatch, keep, jin=True):
     repo = tmp_path / "repo"
     repo.mkdir()
     _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "config", "user.name", "Test")
+    _git(repo, "config", "user.email", "test@example.invalid")
     (repo / ".git/info/exclude").write_text(".ccting/\n")
     for change in "ABCDEFGH":
         (repo / change).write_text("base")

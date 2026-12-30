@@ -1,6 +1,9 @@
 import errno
 
+from dan.landing.absent_parent import AbsentParent
+from dan.landing.bad_dependency import BadDependency
 from dan.landing.docs_pass.versions import LEVELS
+from dan.landing.feature_store_fault import FeatureStoreFault
 from dan.landing.land_files import DRAIN_CHECK
 from dan.landing.review.findings import FINDING_KINDS
 from dan.landing.shared.commands import die
@@ -23,14 +26,15 @@ def parser():
         nargs="+",
         help="[land] v55: the request folder's paths; for orc these plus root_files and the conftest.py files above them (none: the whole tree), for any other zone these and the zone's owned test paths (none: the zone's own paths) plus its deps' paths, root_files and the conftest.py files above them",
     )
+    p.add_argument("--parent", help="[land] v55: cut the request as a child of this feature")
     p.add_argument(
-        "--with",
-        dest="with_",
+        "--depends-on",
+        dest="depends_on",
         action="extend",
         nargs="+",
-        metavar="ZONE|ZONE/REQUEST",
-        help="[land] v55: cut the request on a merge of its zone's tip with each partner's side "
-        "(ccwuji folder request --with)",
+        metavar="CHILD",
+        help="[land] v55: with --parent, the sibling children whose interface this one consumes; the request is cut "
+        "on its zone plus their zones",
     )
     p.add_argument(
         "--goal",
@@ -112,7 +116,6 @@ def parser():
     p = sp.add_parser("tool-check")
     p.add_argument("paths", nargs="*")
     p.add_argument("--wo", help="the work order or change the findings are recorded under")
-    p.add_argument("--set", help="the landing set whose sources' pins are checked together")
     p = sp.add_parser("g7-check")
     p.add_argument("folders", nargs="+", metavar="ZONE=FOLDER")
     p = sp.add_parser("finding-drop")
@@ -165,10 +168,6 @@ def parser():
     )
     sp.add_parser("zone-moves")
     sp.add_parser(DRAIN_CHECK).add_argument("--json", action="store_true")
-    p = sp.add_parser("set")
-    p.add_argument("name")
-    p.add_argument("members", nargs="*", metavar="ZONE:WO", help="the set's members, in the order they land")
-    p.add_argument("--end", action="store_true", help="end the set")
     p = sp.add_parser("join")
     p.add_argument("wo")
     p = sp.add_parser("zit")
@@ -322,6 +321,8 @@ def main(open_ports, argv):
         )
         try:
             commands[a.cmd](team, a)
+        except (AbsentParent, BadDependency, FeatureStoreFault) as error:
+            die(ports, f"{a.cmd} refused: {error}", error.exit_code)
         except FileError as error:
             if error.errno != errno.ETIMEDOUT:
                 raise

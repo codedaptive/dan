@@ -3,14 +3,10 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from dan.landing.checks.composition_id import composition_id
 from dan.landing.checks.context import tool_check_base
 from dan.landing.checks.own_patch_hash import own_patch_hash
 from dan.landing.checks.record import append_tool_check, git_stdout, own_diff_hash
 from dan.landing.folders.require_own_paths_unmoved import require_own_paths_unmoved
-from dan.landing.folders.set_patches_unchanged import set_patches_unchanged
-from dan.landing.folders.set_source import set_source
-from dan.landing.folders.set_tool_check import set_tool_check
 from dan.landing.folders.tool_check_refusal import tool_check_refusal
 from dan.landing.folders.tool_check_rows import tool_check_rows
 from dan.landing.shared.commands import GATE, git, now
@@ -19,16 +15,10 @@ from dan.ports.team import LandingTeam as Team
 
 
 def require_tool_check(ports: LandingPorts, team: Team, rec: dict) -> dict:
-    row = request_tool_check(ports, team, rec, report_failure=True)
+    row = passing_tool_check(ports, team, rec, report_failure=True)
     if row is None:
         sys.exit(GATE)
     return row
-
-
-def request_tool_check(ports: LandingPorts, team: Team, rec: dict, *, report_failure: bool = False) -> dict | None:
-    if record_set := set_source(ports, team, rec):
-        return set_tool_check(ports, team, rec, record_set, report_failure=report_failure)
-    return passing_tool_check(ports, team, rec, report_failure=report_failure)
 
 
 def passing_tool_check(
@@ -59,21 +49,14 @@ def carry_tool_check(ports: LandingPorts, team: Team, rec: dict, row: dict | Non
         return False
     tree = Path(rec["tree"])
     try:
-        if "composition" in row:
-            lines = set_patches_unchanged(ports, team, rec, row)
-            if lines is None:
+        base = tool_check_base(ports, team, tree)
+        lines = require_own_paths_unmoved(ports, team, tree, row["commit"], base, [rec])
+        if "own_patch" in row:
+            if own_patch_hash(ports, team, tree, base) != row["own_patch"]:
                 return False
-            carried = _carried_set_row(ports, tree, row)
-        else:
-            base = tool_check_base(ports, team, tree)
-            lines = require_own_paths_unmoved(ports, team, tree, row["commit"], base, [rec])
-            if "own_patch" in row:
-                if own_patch_hash(ports, team, tree, base) != row["own_patch"]:
-                    return False
-            elif own_diff_hash(ports, team, tree, base, rec.get("paths")) != row["own_diff"]:
-                return False
-            carried = _carried_row(ports, tree, row)
-        append_tool_check(ports, team, rec["wo"], carried)
+        elif own_diff_hash(ports, team, tree, base, rec.get("paths")) != row["own_diff"]:
+            return False
+        append_tool_check(ports, team, rec["wo"], _carried_row(ports, tree, row))
     except (OSError, RuntimeError, KeyError) as e:
         print(f"join {rec['wo']}: tool-check not carried: {e}", file=sys.stderr)
         return False
@@ -87,13 +70,5 @@ def _carried_row(ports: LandingPorts, tree: Path, row: dict) -> dict:
             **({"own_patch": row["own_patch"]} if "own_patch" in row else {}),
             "exit": row["exit"], **({"mode": row["mode"]} if "mode" in row else {}),
             **{name: row[name] for name in ("rules_hash", "cctao_version", "added_lines") if name in row},
-            "commit": git_stdout(ports, tree, "rev-parse", "HEAD"), "time": now(ports),
-            "folder": str(tree), "carried_from": row["tree"]}
-
-
-def _carried_set_row(ports: LandingPorts, tree: Path, row: dict) -> dict:
-    head_tree = git_stdout(ports, tree, "rev-parse", "HEAD^{tree}")
-    return {**{name: value for name, value in row.items() if name not in ("pins", "pin")},
-            "composed_tree": head_tree, "composition": composition_id(row["patches"], head_tree), "tree": head_tree,
             "commit": git_stdout(ports, tree, "rev-parse", "HEAD"), "time": now(ports),
             "folder": str(tree), "carried_from": row["tree"]}
