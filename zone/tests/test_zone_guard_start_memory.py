@@ -39,6 +39,8 @@ def test_seat_key(env):
     "handoff", "unset-bin", "absent", "questions", "questions-no-access", "decisions", "zero", "ordered", "seat", "no-seat", "team-unbuilt", "team-unread",
     "memory-pick", "memory-read", "jj-pick", "jj-read", "os-pick", "os-read",
     "compact-active", "compact-unzoned", "whole-repo", "compact-whole-repo",
+    "mixed-roles", "compact-mixed-roles", "other-role-only", "compact-other-role-only", "unknown-seat",
+    "proxy-origin-here", "proxy-origin-away", "invalid-origin-fallback",
 ])
 def test_mode_start_memory(case):
     env = {
@@ -55,7 +57,15 @@ def test_mode_start_memory(case):
         env["CODETEAM_ZONE"] = ""
     if case in ("whole-repo", "compact-whole-repo"):
         env["CODETEAM_ZONE"] = "."
-    inputs = hook_inputs(env, memory_grants=["repo questions read"] if case in ("questions", "ordered") else [])
+    if case == "unknown-seat":
+        env["CODETEAM_SESSION"] = "visitor"
+    inputs = hook_inputs(env, seats=[
+        {"key": "widget", "display": "Coord-widget", "home": None},
+        {"key": "other", "display": "Coord-other", "home": None},
+    ], memory_grants=["repo questions read"] if case in (
+        "questions", "ordered", "zero", "mixed-roles", "compact-mixed-roles", "other-role-only",
+        "compact-other-role-only", "unknown-seat", "proxy-origin-here", "proxy-origin-away", "invalid-origin-fallback"
+    ) else [])
     files = inputs["ports"].files
     if case in ("seat", "no-seat"):
         inputs["ports"].team = SimpleNamespace(
@@ -66,7 +76,8 @@ def test_mode_start_memory(case):
     elif case == "team-unread":
         inputs["ports"].team = _UnreadableTeam()
     files.ensure_folder("/config")
-    files.write_text("/config/example.toml", 'product = "named-team"\n')
+    files.write_text("/config/example.toml", 'product = "named-team"\n[[lanes]]\nname = "widget"\n'
+                     '[[lanes]]\nname = "other"\n')
     memory = inputs["ports"].team_memory
     if case in ("handoff", "unset-bin", "seat", "ordered", "whole-repo"):
         memory.write_handoff(Handoff("widget", "2026-12-15T12:00:00Z", "private handoff text"))
@@ -75,6 +86,20 @@ def test_mode_start_memory(case):
     if case in ("questions", "questions-no-access", "ordered"):
         memory.ask(QuestionRecord("q1", "2026-12-01", "widget", "first"))
         memory.ask(QuestionRecord("q2", "2026-12-02", "widget", "second"))
+    if case in ("mixed-roles", "compact-mixed-roles"):
+        memory.ask(QuestionRecord("q1", "2026-12-01", "widget", "own question"))
+    if case in ("mixed-roles", "compact-mixed-roles", "other-role-only", "compact-other-role-only"):
+        memory.ask(QuestionRecord("q2", "2026-12-02", "other", "other question"))
+        memory.ask(QuestionRecord("q3", "2026-12-03", "other", "another question"))
+    if case == "unknown-seat":
+        memory.ask(QuestionRecord("q1", "2026-12-01", "visitor", "fallback question"))
+    if case in ("proxy-origin-here", "proxy-origin-away", "invalid-origin-fallback"):
+        who, origin = {
+            "proxy-origin-here": ("other", "widget"),
+            "proxy-origin-away": ("widget", "other"),
+            "invalid-origin-fallback": ("widget", "Coord-other"),
+        }[case]
+        memory.ask(QuestionRecord("q1", "2026-12-01", who, "proxy question", origin=origin))
     if case in ("decisions", "ordered"):
         memory.decide(Decision("scope", "2026-12-03", "widget", "decided"))
     if case in ("memory-pick", "jj-pick", "os-pick", "memory-read", "jj-read", "os-read"):
@@ -112,6 +137,18 @@ def test_mode_start_memory(case):
     if case in ("questions", "ordered"):
         assert "Open questions for Bob: 2" in text
         assert "codeteam-question /config/example.toml list" in text
+    if case in ("mixed-roles", "compact-mixed-roles"):
+        assert "Open questions for Bob: 1;" in text
+        assert "codeteam-question /config/example.toml list" in text
+    if case in ("other-role-only", "compact-other-role-only", "zero"):
+        assert "Open questions for Bob: 0;" in text
+        assert "codeteam-question /config/example.toml list" in text
+    if case in ("proxy-origin-here", "proxy-origin-away", "invalid-origin-fallback"):
+        expected = {"proxy-origin-here": 1, "proxy-origin-away": 0, "invalid-origin-fallback": 1}[case]
+        assert f"Open questions for Bob: {expected};" in text
+        assert "codeteam-question /config/example.toml list" in text
+    if case == "unknown-seat":
+        assert "Open questions for Bob:" not in text
     if case == "questions-no-access":
         assert "Open questions for Bob:" not in text
         assert "codeteam-question" not in text
@@ -119,7 +156,6 @@ def test_mode_start_memory(case):
         assert "Team decisions: 1" in text
         assert "/opt/dan/v2/bin/codeteam2 decisions /config/example.toml" in text
     if case == "zero":
-        assert "Open questions for Bob:" not in text
         assert "Team decisions:" not in text
     if case == "ordered":
         assert text.index("Your handoff (") < text.index("Open questions for Bob:") < text.index("Team decisions:")
@@ -153,6 +189,7 @@ def test_mode_start_cold_start_recovery(seat, zone, backend, source, question_ac
     files = inputs["ports"].files
     files.ensure_folder("/config")
     files.write_text("/config/example.toml", 'product = "named-team"\ncharter = "/config/charter.md"\n'
+                     '[[lanes]]\nname = "widget"\n'
                      f'[memory]\nbackend = "{backend}"\nrepo_url = "http://memory.invalid"\n')
     files.write_text("/config/charter.md", "CHARTER-FIXTURE-TEXT")
     if handoff_present:
