@@ -3,6 +3,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 
 from dan.fakes.promotion_cases import promotion_cases
+from dan.model.close_refusal import close_refusal
 from dan.model.correction_input import CorrectionInput
 from dan.model.correction_result import CorrectionResult
 from dan.model.feature import Feature
@@ -78,7 +79,7 @@ class FakePolicy:
         stored.append(entry)
         self._orders.add(_history_key(store, order))
 
-    def stored_results(self, order: str, *, store: Path) -> StoredResults:
+    def stored_results(self, order: str, *, store: FilePath) -> StoredResults:
         key = _history_key(store, order)
         if key in self._orders:
             results = tuple(map(PolicyResult.from_json, self._stored.get(key, [])))
@@ -121,6 +122,8 @@ class FakePolicy:
 
     def close(self, child: str, *, store: FilePath, at: str, actor: str, evidence: Sequence[str] = (),
               clean_failed: str | None = None, removed: bool = False, kept: Sequence[str] = ()) -> dict:
+        if refusal := close_refusal(evidence, self.stored_results(child, store=store)):
+            raise PolicyFault(refusal)
         return self._replay("close", id=child, at=at, actor=actor, evidence=evidence,
                             clean_failed=clean_failed, removed=removed, kept=kept)["record"]
 

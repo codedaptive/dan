@@ -4,6 +4,7 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import TypeVar
 
+from dan.model.close_refusal import close_refusal
 from dan.model.correction_input import CorrectionInput
 from dan.model.correction_result import CorrectionResult
 from dan.model.errors import ProcessError
@@ -108,7 +109,7 @@ class Ccwko:
         return self._ask(["show", order, "--store", str(store), "--json"],
                          lambda answer: OrderIdentity.from_answer(_record(answer)), absent=(4, "not-found"))
 
-    def stored_results(self, order: str, *, store: Path) -> StoredResults:
+    def stored_results(self, order: str, *, store: FilePath) -> StoredResults:
         try:
             self.files.info(store)
         except OSError as error:
@@ -128,6 +129,8 @@ class Ccwko:
 
     def close(self, child: str, *, store: FilePath, at: str, actor: str, evidence: Sequence[str] = (),
               clean_failed: str | None = None, removed: bool = False, kept: Sequence[str] = ()) -> dict:
+        if refusal := close_refusal(evidence, self.stored_results(child, store=store)):
+            raise PolicyFault(refusal)
         words = ["close", child, *_repeated("--kept", kept)]
         if removed:
             words.append("--removed")
