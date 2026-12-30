@@ -139,6 +139,21 @@ def test_turn_evidence_delivery(transcript, selectors, status, started_at):
         pytest.param(CODEX_START + CODEX_ERROR, False, id="recovery-command-args-api-codex"),
         pytest.param(
             CLAUDE_START
+            + CLAUDE_ERROR
+            + b'{"type":"assistant","message":{"role":"assistant","model":"<synthetic>","content":"synthetic text"}}\n'
+            + CLAUDE_END,
+            True, id="synthetic_no_clear_after_api_error_without_command",
+        ),
+        pytest.param(
+            CLAUDE_START
+            + CLAUDE_ERROR
+            + b'{"type":"assistant","message":{"role":"assistant","model":"claude-sonnet-4-5","content":"recovered"}}\n'
+            + b'{"type":"assistant","message":{"role":"assistant","model":"<synthetic>","content":"synthetic text"}}\n'
+            + CLAUDE_END,
+            False, id="synthetic_no_clear_after_real_model_retry",
+        ),
+        pytest.param(
+            CLAUDE_START
             + CLAUDE_ERROR.replace(b'"role":"assistant"', b'"role":"assistant","model":"<synthetic>"')
             + b'{"timestamp":"2026-01-01T10:00:02Z","type":"user","message":{"role":"user","content":"<command-name>/clear</command-name>"}}\n'
             + b'{"timestamp":"2026-01-01T10:00:02Z","type":"assistant","message":{"role":"assistant","model":"<synthetic>","content":"local command output"}}\n'
