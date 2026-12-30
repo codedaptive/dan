@@ -3,6 +3,7 @@ from __future__ import annotations
 from functools import partial
 from pathlib import Path
 
+from dan.landing.features.refuse_feature import refuse_feature
 from dan.landing.features.resolve_absent_cleanups import resolve_absent_cleanups
 from dan.landing.folders.changes import live_cwd_pid, own_work_tree, uncommitted
 from dan.landing.folders.kept_line import kept_line
@@ -29,7 +30,7 @@ def land_zone(ports: LandingPorts, team: Team, zone: str, commit: str, *, resume
     0: landed, or no [land] zone_remote (nothing removed). NOT_LANDED: push or read-back failed, nothing removed."""
     close = ZoneOrderClose(ports, team, zone)
     with close.resume(already=resumed) as covered:
-        if commit in covered:
+        if covered_tip(close, covered, commit):
             return 0
         if not team.c("zone_remote", None):
             _report_unset(ports, team, zone)
@@ -65,6 +66,22 @@ def _report_failure(team: Team, zone: str, error: GitError) -> None:
     team.notify(seat_recipient(team.m, "orc"), "NOTE", line)
     if not deadline and any(setup in git_line.casefold() for setup in _SETUP_CAUSES):
         team.notify("creator", "NOTE", line)
+
+
+def covered_tip(close: ZoneOrderClose, covered: set[str], commit: str) -> bool:
+    if commit not in covered:
+        return False
+    if not getattr(close.ports, "promotion_store", None):
+        return True
+    for candidate in _held_requests(close, commit):
+        wo = candidate["wo"]
+        with close.independent(), close.locked(wo) as rec:
+            if "joined" not in rec or "verified_close" in rec:
+                continue
+            if close.state(wo) == "open":
+                refuse_feature(close.ports, f"proof-unavailable {wo}: saved verified close proof at {commit}",
+                               "proof-unavailable")
+    return True
 
 
 def _held_requests(close: ZoneOrderClose, commit: str) -> list[dict]:

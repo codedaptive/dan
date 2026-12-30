@@ -16,7 +16,7 @@ from dan.landing.folders.restore_zone_folder import restore_zone_folder
 from dan.landing.folders.set_zit_folder_head import set_zit_folder_head
 from dan.landing.folders.validation import plain_zit_run, zone_run_tip
 from dan.landing.folders.zone_order_close import ZoneOrderClose
-from dan.landing.folders.zone_push import land_zone
+from dan.landing.folders.zone_push import covered_tip, land_zone
 from dan.landing.folders.zones import ccwuji_folder_retry, existing_zone_folder
 from dan.landing.moves.change_lock import change_lock
 from dan.landing.shared.commands import GATE, REFUSED, now
@@ -31,9 +31,10 @@ def cmd_zit(ports: LandingPorts, team, a):
     on another commit is followed at once by a run on that commit; the last run gives the verdict and the landing. A
     folder that could not be brought back to its zone ends the runs."""
     require_landing(ports, "zit", team)
-    with ZoneOrderClose(ports, team, a.zone).resume() as covered:
+    close = ZoneOrderClose(ports, team, a.zone)
+    with close.resume() as covered:
         with jj_failures(ports, f"zit {a.zone}"):
-            if covered and _zone_tip(ports, team, a.zone) in covered:
+            if covered and covered_tip(close, covered, _zone_tip(ports, team, a.zone)):
                 return
         folder = existing_zone_folder(ports, team, "zit", a.zone)
         while True:
@@ -42,10 +43,10 @@ def cmd_zit(ports: LandingPorts, team, a):
                 break
             with jj_failures(ports, f"zit {a.zone}"):
                 newest = _zone_tip(ports, team, a.zone)
+            if covered_tip(close, covered, newest):
+                return
             if newest == tip:
                 break
-            if newest in covered:
-                return
             print(f"zit {a.zone}: the zone moved to {newest} during the run; the next run starts on it")
         if not passed:
             print(f"zit {a.zone}: FAIL")

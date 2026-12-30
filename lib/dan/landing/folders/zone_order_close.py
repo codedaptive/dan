@@ -51,7 +51,7 @@ class ZoneOrderClose:
             raise self.refusal
 
     def _resume_pending(self) -> set[str]:
-        covered = set()
+        covered, unknown = set(), None
         for _, candidate in open_records(self.ports, self.team):
             if candidate.get("zone") != self.zone or "verified_close" not in candidate:
                 continue
@@ -61,13 +61,19 @@ class ZoneOrderClose:
                 saved = rec.get("verified_close")
                 revision = _revision(saved)
                 state = self.state(wo, replay=True)
-                if state == "withdrawn" or (state == "closed" and isinstance(saved, dict) and saved.get("kind") == "kept"):
-                    continue
+                match state, saved:
+                    case ("withdrawn", _) | ("closed", {"kind": "kept"}):
+                        continue
                 if revision:
                     self._resume_order(rec, saved, state)
-            if not revision:
+            if revision:
+                covered.add(revision)
+                continue
+            with self.independent():
                 refuse_feature(self.ports, f"proof-unavailable {wo}: saved revision", "proof-unavailable")
-            covered.add(revision)
+            unknown = self.refusal
+        if unknown:
+            raise unknown
         return covered
 
     def _resume_order(self, rec: dict, saved: dict, state: str) -> None:
