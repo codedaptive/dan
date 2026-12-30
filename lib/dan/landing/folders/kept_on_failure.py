@@ -15,6 +15,7 @@ def kept_on_failure(ports: LandingPorts, line: Callable[[str], str]) -> Iterator
     except (JjError, OSError) as error:
         ports.emit(line(str(error)), file=ports.stderr())
     except SystemExit as error:
-        if error.code == 3 and getattr(error, "rule", None) in ("proof-unavailable", "proof-mismatch"):
+        if error.code == 3 and getattr(error, "rule", None) in (
+                "proof-unavailable", "proof-mismatch", "attribution-missing", "already-joined"):
             raise
         ports.emit(line("not removed"), file=ports.stderr())

@@ -9,6 +9,7 @@ from hashlib import sha256
 from dan.landing.features.close_child import close_child
 from dan.landing.features.refuse_feature import refuse_feature
 from dan.landing.folders.finish_zone_order import finish_zone_order
+from dan.landing.folders.has_zone_readback import has_zone_readback
 from dan.landing.folders.holds_more import holds_more
 from dan.landing.folders.kept_line import kept_line
 from dan.landing.folders.kept_on_failure import kept_on_failure
@@ -23,7 +24,8 @@ from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
 
-def _revision(saved: object) -> str | None:
+def _revision(rec: dict) -> str | None:
+    saved = rec.get("verified_close", rec.get("push_readback"))
     value = saved.get("revision") if isinstance(saved, dict) else None
     return value if isinstance(value, str) and value.strip() else None
 
@@ -40,7 +42,8 @@ class ZoneOrderClose:
         try:
             yield
         except SystemExit as error:
-            if error.code != 3 or getattr(error, "rule", None) not in ("proof-mismatch", "proof-unavailable"):
+            if error.code != 3 or getattr(error, "rule", None) not in (
+                    "proof-mismatch", "proof-unavailable", "attribution-missing", "already-joined"):
                 raise
             self.refusal = self.refusal or error
 
@@ -53,13 +56,13 @@ class ZoneOrderClose:
     def _resume_pending(self) -> set[str]:
         covered, unknown = set(), None
         for _, candidate in open_records(self.ports, self.team):
-            if candidate.get("zone") != self.zone or "verified_close" not in candidate:
+            if candidate.get("zone") != self.zone or not has_zone_readback(candidate):
                 continue
             wo = candidate["wo"]
-            revision = _revision(candidate["verified_close"])
+            revision = _revision(candidate)
             with self.independent(), self.locked(wo) as rec:
+                revision = _revision(rec)
                 saved = rec.get("verified_close")
-                revision = _revision(saved)
                 state = self.state(wo, replay=True)
                 match state, saved:
                     case ("withdrawn", _) | ("closed", {"kind": "kept"}):
@@ -70,16 +73,33 @@ class ZoneOrderClose:
                 covered.add(revision)
                 continue
             with self.independent():
-                refuse_feature(self.ports, f"proof-unavailable {wo}: saved revision", "proof-unavailable")
+                refuse_feature(self.ports, f"proof-unavailable {wo}: saved revision in verified close or push readback",
+                               "proof-unavailable")
             unknown = self.refusal
         if unknown:
             raise unknown
         return covered
 
-    def _resume_order(self, rec: dict, saved: dict, state: str) -> None:
-        ids = saved.get("ids")
+    def _resume_order(self, rec: dict, saved: dict | None, state: str) -> None:
+        if saved is None:
+            saved, ids = rec["push_readback"], rec.get("pending_close_ids")
+            wo = rec["wo"]
+            if state != "open":
+                refuse_feature(self.ports, f"proof-unavailable {wo}: saved verified close proof for {state} order",
+                               "proof-unavailable")
+            if not isinstance(ids, list) or len(ids) != 2 or ids[0] == ids[1]:
+                refuse_feature(self.ports, f"proof-unavailable {wo}: saved verified close proof or pending close ids",
+                               "proof-unavailable")
+            fields = (*ids, saved.get("ref"), saved.get("sha"))
+            if not all(isinstance(value, str) and value.strip() for value in fields) or saved["sha"] != saved["revision"]:
+                refuse_feature(self.ports, f"proof-unavailable {wo}: pending close ids or push readback ref/sha",
+                               "proof-unavailable")
+            test_id = ids[0]
+        else:
+            ids = saved.get("ids")
+            test_id = ids[0] if isinstance(ids, list) and ids else None
         run = partial(finish_zone_order, self.ports, self.team, rec, zone=self.zone, revision=saved["revision"],
-                      zone_test_id=ids[0] if isinstance(ids, list) and ids else None, state=state,
+                      zone_test_id=test_id, state=state,
                       ref=saved.get("ref"), sha=saved.get("sha"), remove=partial(remove_request_tree, self.ports, self.team, rec))
         self.finish(rec, saved["revision"], run)
 

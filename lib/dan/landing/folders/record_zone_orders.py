@@ -7,16 +7,19 @@ from pathlib import Path
 
 from dan.landing.features.refuse_feature import refuse_feature
 from dan.landing.folders.finish_zone_order import finish_zone_order
+from dan.landing.folders.has_zone_readback import has_zone_readback
 from dan.landing.folders.kept_line import kept_line
 from dan.landing.folders.record_zone_order_test import record_zone_order_test
 from dan.landing.folders.remove import remove_request_tree
 from dan.landing.folders.require_fresh_close_history import require_fresh_close_history
 from dan.landing.folders.zone_order_close import ZoneOrderClose
+from dan.landing.folders.zone_policy_result_id import zone_policy_result_id
 from dan.landing.review.records import read_landing_rows
 from dan.landing.review.zit_verdict import zit_verdict
 from dan.model.policy_fault import PolicyFault
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
+from dan.timefmt.stamp import Stamp, stamp
 
 
 @contextmanager
@@ -45,7 +48,7 @@ def _preflight(close: ZoneOrderClose, locks: ExitStack, held: list[dict], receip
     for wo in sorted(rec["wo"] for rec in held):
         with close.independent():
             rec = locks.enter_context(close.locked(wo))
-            if "joined" not in rec or "verified_close" in rec:
+            if "joined" not in rec or has_zone_readback(rec):
                 refuse_feature(ports, f"proof-mismatch {wo}: joined record changed", "proof-mismatch")
             state = close.state(wo)
             if state != "open":
@@ -57,8 +60,15 @@ def _preflight(close: ZoneOrderClose, locks: ExitStack, held: list[dict], receip
                 require_fresh_close_history(ports, order=wo)
             except AttributeError as error:
                 refuse_feature(ports, f"proof-unavailable {wo}: history: {error}", "proof-unavailable")
+            _require_join_attribution(ports, wo, rec["join_receipt"])
             orders.append(rec)
     return orders, candidates
+
+
+def _require_join_attribution(ports: LandingPorts, wo: str, join: dict) -> None:
+    missing = [f"join {key}" for key in ("at", "actor") if not _text(join.get(key)) or join[key].strip() == "?"]
+    if missing:
+        refuse_feature(ports, f"{wo}: attribution-missing: {', '.join(missing)}", "attribution-missing")
 
 
 def _record_test(ports: LandingPorts, wo: str, zone: str, commit: str, receipts: list[str]) -> str:
@@ -74,7 +84,15 @@ def _record_test(ports: LandingPorts, wo: str, zone: str, commit: str, receipts:
 
 def _finish(close: ZoneOrderClose, commit: str, tested: list[tuple[dict, str]], ref: str, sha: str) -> None:
     """Save every eligible order's exact proof before any report, removal or close can interrupt the batch."""
+    if not tested:
+        return
     ports, team = close.ports, close.team
+    readback = {"revision": commit, "ref": ref, "sha": sha, "at": stamp(ports.clock.now(), Stamp.UTC),
+                "actor": ports.env.get("CODETEAM_SESSION")}
+    for rec, test_id in tested:
+        rec["push_readback"] = readback.copy()
+        rec["pending_close_ids"] = [test_id, zone_policy_result_id("push-verified")]
+        team.save_wo(rec)
     prepared = []
     for rec, test_id in tested:
         with close.independent(), close.guard(rec):

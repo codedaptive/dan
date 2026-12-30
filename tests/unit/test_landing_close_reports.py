@@ -12,7 +12,11 @@ from dan.model.policy_fault import PolicyFault
     "case,expected_calls,missing_items",
     [
         pytest.param("new", ("join", "zone-test-pass", "push-verified"), (), id="new"),
+        pytest.param("distinct-remote", ("join", "zone-test-pass", "push-verified"), (), id="saved-remote-sha"),
         pytest.param("partial", ("zone-test-pass", "push-verified"), (), id="partial-retry"),
+        pytest.param("later-tested-no-join", ("zone-test-pass", "push-verified"), (), id="later-tested-no-join"),
+        pytest.param("rejoin-unproven", (), (), id="different-join-without-prior-proof"),
+        pytest.param("rejoin-wrong-prior", (), (), id="different-join-with-unrelated-prior"),
         pytest.param("complete", (), (), id="equal-history-no-replay"),
         pytest.param("unknown-set", ("zone-test-pass", "push-verified"), (), id="history-set-unknown"),
         pytest.param("unknown-outcome", ("push-verified",), (), id="history-outcome-unknown"),
@@ -35,6 +39,13 @@ from dan.model.policy_fault import PolicyFault
         pytest.param("missing-push", (), ("push-verified",), id="missing-push-receipt"),
         pytest.param("missing-disposition", (), ("saved disposition",), id="missing-saved-disposition"),
         pytest.param("missing-many", (), ("store", "saved disposition"), id="all-missing-named"),
+        pytest.param("attribution:join:at", (), (), id="join-at-missing"),
+        pytest.param("attribution:join:actor", (), (), id="join-actor-missing"),
+        pytest.param("attribution:zone-test-pass:at", (), (), id="zone-test-at-missing"),
+        pytest.param("attribution:zone-test-pass:actor", (), (), id="zone-test-actor-missing"),
+        pytest.param("attribution:push-verified:at", (), (), id="push-at-missing"),
+        pytest.param("attribution:push-verified:actor", (), (), id="push-actor-missing"),
+        pytest.param("attribution:join:actor:placeholder", (), (), id="join-placeholder-actor"),
     ],
 )
 def test_plan_close_reports(landing_case, capsys, case, expected_calls, missing_items):
@@ -46,17 +57,26 @@ def test_plan_close_reports(landing_case, capsys, case, expected_calls, missing_
     ports.files.append = Mock(wraps=ports.files.append)
     store = Path("team/ccwko/store")
     facts = {
-        "join": {"revision": "rev-a", "set": "set-a"},
-        "zone-test-pass": {"revision": "rev-a", "receipt": "checks/pass.json"},
-        "push-verified": {"pushed": "rev-a", "remote": "rev-a", "ref": "refs/heads/app"},
+        "join": {"revision": "rev-a", "set": "set-a", "at": "2026-12-29T10:00:00Z", "actor": "joiner"},
+        "zone-test-pass": {"revision": "rev-a", "receipt": "checks/pass.json",
+                           "at": "2026-12-29T11:00:00Z", "actor": "tester"},
+        "push-verified": {"pushed": "rev-a", "remote": "rev-a", "ref": "refs/heads/app",
+                          "at": "2026-12-29T12:00:00Z", "actor": "pusher"},
     }
     join = SimpleNamespace(kind="join", revision="rev-a", set="set-a")
     tested = SimpleNamespace(kind="zone-test-pass", revision="rev-a", outcome="passed")
     pushed = SimpleNamespace(kind="push-verified", pushed="rev-a", remote="rev-a")
     history = ()
     missing = ()
-    if case == "partial":
+    if case == "distinct-remote":
+        facts["push-verified"]["remote"] = "actual-readback-sha"
+    if case in ("partial", "later-tested-no-join", "rejoin-unproven", "rejoin-wrong-prior"):
         history = (join,)
+    if case in ("later-tested-no-join", "rejoin-unproven", "rejoin-wrong-prior"):
+        facts["zone-test-pass"]["revision"] = "rev-b"
+        facts["push-verified"].update(pushed="rev-b", remote="rev-b")
+    if case in ("rejoin-unproven", "rejoin-wrong-prior"):
+        facts["join"].update(revision="rev-b", set="set-b")
     if case == "complete":
         history = (join, tested, pushed)
     if case == "unknown-set":
@@ -91,6 +111,13 @@ def test_plan_close_reports(landing_case, capsys, case, expected_calls, missing_
         del facts["push-verified"]
     if case in ("missing-disposition", "missing-many"):
         missing = ("saved disposition",)
+    if case.startswith("attribution:"):
+        _, kind, field, *placeholder = case.split(":")
+        if placeholder:
+            facts[kind][field] = "?"
+        else:
+            del facts[kind][field]
+        history = (join,) if kind == "join" else ()
     policy.lifecycle_facts.return_value = history
     if case == "history-fault":
         policy.lifecycle_facts.side_effect = PolicyFault("unreadable-json")
@@ -101,9 +128,11 @@ def test_plan_close_reports(landing_case, capsys, case, expected_calls, missing_
     if case == "malformed-push":
         policy.lifecycle_facts.return_value = (join, tested, SimpleNamespace(kind="push-verified", remote="rev-a"))
 
-    if missing_items or case in ("mismatch", "repeated-conflict", "gap", "out-of-order"):
+    if missing_items or case.startswith("attribution:") or case in ("mismatch", "repeated-conflict", "gap", "out-of-order", "rejoin-unproven", "rejoin-wrong-prior"):
+        prior = {"prior_join_receipts": [{"revision": "rev-other", "set": "set-a",
+                                          "at": "2026-12-28T10:00:00Z", "actor": "earlier-joiner"}]} if case == "rejoin-wrong-prior" else {}
         with pytest.raises(SystemExit) as refusal:
-            plan_close_reports(ports, order="order-a", store=store, facts=facts, missing=missing)
+            plan_close_reports(ports, order="order-a", store=store, facts=facts, missing=missing, **prior)
         assert refusal.value.code == 3
         output = capsys.readouterr()
         diagnostic = output.out + output.err + str(refusal.value)
@@ -111,12 +140,17 @@ def test_plan_close_reports(landing_case, capsys, case, expected_calls, missing_
         if missing_items:
             assert refusal.value.rule == "proof-unavailable"
             assert all(item in diagnostic for item in missing_items)
+        elif case.startswith("attribution:"):
+            assert refusal.value.rule == "attribution-missing"
+            assert kind in diagnostic and field in diagnostic
         else:
             assert getattr(refusal.value, "rule", None) == "proof-mismatch" or "mismatch" in diagnostic
             if case in ("gap", "out-of-order"):
                 assert "zone-test-pass" in diagnostic
                 if case == "out-of-order":
                     assert "join" in diagnostic
+            elif case in ("rejoin-unproven", "rejoin-wrong-prior"):
+                assert "rev-a" in diagnostic and "rev-b" in diagnostic
             else:
                 assert "rev-a" in diagnostic and "rev-other" in diagnostic
         policy.report_join.assert_not_called()
@@ -138,8 +172,13 @@ def test_plan_close_reports(landing_case, capsys, case, expected_calls, missing_
     assert policy.mock_calls == [call.lifecycle_facts("order-a", store=store)]
     report()
     calls = {
-        "join": call.report_join("order-a", store=store, revision="rev-a", set=facts["join"].get("set")),
-        "zone-test-pass": call.report_zone_test("order-a", store=store, revision="rev-a"),
-        "push-verified": call.report_push_verified("order-a", store=store, pushed="rev-a", remote="rev-a"),
+        "join": call.report_join("order-a", store=store, at="2026-12-29T10:00:00Z", actor="joiner",
+                                 revision="rev-a", set=facts["join"].get("set")),
+        "zone-test-pass": call.report_zone_test("order-a", store=store, at="2026-12-29T11:00:00Z",
+                                                actor="tester", revision="rev-b" if case == "later-tested-no-join" else "rev-a"),
+        "push-verified": call.report_push_verified("order-a", store=store, at="2026-12-29T12:00:00Z",
+                                                   actor="pusher", pushed="rev-b" if case == "later-tested-no-join" else "rev-a",
+                                                   remote=("actual-readback-sha" if case == "distinct-remote" else
+                                                           "rev-b" if case == "later-tested-no-join" else "rev-a")),
     }
     assert policy.mock_calls == [call.lifecycle_facts("order-a", store=store), *(calls[name] for name in expected_calls)]

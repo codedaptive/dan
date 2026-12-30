@@ -33,6 +33,15 @@ def advance_and_close(setup: SimpleNamespace, tree: Path, *, tmp_path: Path, mon
     with monkeypatch.context() as observer:
         reports, failures = _record_reports(observer, policy)
         pushes = record_calls(observer, ports.git_history, "push_ref")
+        remote_refs = ports.git_history.remote_refs
+
+        def readback(*args, **kwargs):
+            answer = remote_refs(*args, **kwargs)
+            if answer.get(_REF) == revision:
+                ports.clock.now = lambda: 1735862400.0
+            return answer
+
+        observer.setattr(ports.git_history, "remote_refs", readback)
         removals = record_calls(observer, ports.history, "remove_folder")
         attempts = _interrupt_first_close(observer, policy)
         interrupted = False
@@ -45,7 +54,14 @@ def advance_and_close(setup: SimpleNamespace, tree: Path, *, tmp_path: Path, mon
         assert len(pushes) == 1 and pushes[0][0][2:4] == (_REF, revision)
         assert _remote_tip(setup) == revision
         assert setup.team.wo("a")["join_receipt"] == receipt
+        assert (receipt["at"], receipt["actor"]) == ("2025-01-01T00:00:00Z", "join-performer")
+        readback_receipt = setup.team.wo("a")["push_readback"]
+        assert readback_receipt == {"revision": revision, "ref": _REF, "sha": revision,
+                                    "at": "2025-01-03T00:00:00Z", "actor": "test-performer"}
         saved = setup.team.wo("a")["verified_close"]
+        stored = policy.stored_results("a", store=store)
+        test_result = next(result for result in stored.results if result.name == "zone-test")
+        assert (test_result.at, test_result.actor) == ("2025-01-02T00:00:00Z", "test-performer")
         evidence = tmp_path / "a-close-evidence.json"
         evidence.write_text(json.dumps({"join_receipt": receipt, "verified_close": saved,
                                         "readback": {"ref": _REF, "sha": _remote_tip(setup)}}))
@@ -53,9 +69,12 @@ def advance_and_close(setup: SimpleNamespace, tree: Path, *, tmp_path: Path, mon
                          _check_saved_proof(setup, store, saved, revision), (reports, attempts, pushes, removals))
         expected = [
             ("report_join", ("a",), {"store": ports.promotion_store, "revision": receipt["revision"],
-                                     "set": receipt["set"]}),
-            ("report_zone_test", ("a",), {"store": ports.promotion_store, "revision": revision}),
-            ("report_push_verified", ("a",), {"store": ports.promotion_store, "pushed": revision, "remote": revision}),
+                                     "set": receipt["set"], "at": receipt["at"], "actor": receipt["actor"]}),
+            ("report_zone_test", ("a",), {"store": ports.promotion_store, "revision": revision,
+                                          "at": test_result.at, "actor": test_result.actor}),
+            ("report_push_verified", ("a",), {"store": ports.promotion_store, "pushed": revision,
+                                             "remote": readback_receipt["sha"], "at": readback_receipt["at"],
+                                             "actor": readback_receipt["actor"]}),
         ]
         if failures:
             replay.fail_refused_report(failures, expected, output.err, evidence)

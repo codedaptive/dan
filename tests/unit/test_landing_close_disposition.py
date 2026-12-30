@@ -35,7 +35,8 @@ def test_finish_zone_order(case, monkeypatch):
     ports = folder_case()
     team = RequestTeam(ports)
     ports.promotion_store = Path("team/ccwko/store")
-    ports.actor = "land"
+    ports.actor = "later-closer"
+    ports.clock = SimpleNamespace(now=lambda: 1800000000)
     tree = team.root / "wo/app/order-a"
     ports.files.ensure_folder(tree)
     ports.files.write_text(tree / "work", "contents")
@@ -43,10 +44,14 @@ def test_finish_zone_order(case, monkeypatch):
     if case == "absent-without-attempt":
         ports.files.remove_tree(tree)
     rec = {"wo": "order-a", "zone": "app", "tree": str(tree), "workspace": "order-a", "joined": "joined",
-           "join_receipt": {"revision": "joined-rev", "set": "set-a"}}
+           "join_receipt": {"revision": "joined-rev", "set": "set-a", "at": "2026-12-29T10:00:00Z",
+                            "actor": "joiner"},
+           "push_readback": {"revision": "rev-a", "ref": "refs/heads/app",
+                             "sha": "wrong" if case == "bad-remote" else "rev-a",
+                             "at": "2026-12-29T12:00:00Z", "actor": "pusher"}}
     team.save_wo(rec)
-    test = PolicyResult("test-id", "zone-test", "pass", "rev-a", "app", "2026-12-29T12:00:00Z",
-                        "land", ("receipt-a",))
+    test = PolicyResult("test-id", "zone-test", "pass", "rev-a", "app", "2026-12-29T11:00:00Z",
+                        "tester", ("receipt-a",))
     if case == "failed-test":
         test = replace(test, outcome="fail")
     if case == "stale-test":
@@ -61,18 +66,21 @@ def test_finish_zone_order(case, monkeypatch):
         events.append("history")
         return tuple(history)
 
-    def report_join(order, *, store, revision, set=None):
-        assert (order, store, revision, set) == ("order-a", ports.promotion_store, "joined-rev", "set-a")
+    def report_join(order, *, store, at, actor, revision, set=None):
+        assert (order, store, at, actor, revision, set) == (
+            "order-a", ports.promotion_store, "2026-12-29T10:00:00Z", "joiner", "joined-rev", "set-a")
         events.append("join")
         history.append(SimpleNamespace(kind="join", revision=revision, set=set))
 
-    def report_zone_test(order, *, store, revision):
-        assert (order, store, revision) == ("order-a", ports.promotion_store, "rev-a")
+    def report_zone_test(order, *, store, at, actor, revision):
+        assert (order, store, at, actor, revision) == (
+            "order-a", ports.promotion_store, "2026-12-29T11:00:00Z", "tester", "rev-a")
         events.append("zone-test-pass")
         history.append(SimpleNamespace(kind="zone-test-pass", revision=revision, outcome="passed"))
 
-    def report_push_verified(order, *, store, pushed, remote):
-        assert (order, store, pushed, remote) == ("order-a", ports.promotion_store, "rev-a", "rev-a")
+    def report_push_verified(order, *, store, at, actor, pushed, remote):
+        assert (order, store, at, actor, pushed, remote) == (
+            "order-a", ports.promotion_store, "2026-12-29T12:00:00Z", "pusher", "rev-a", "rev-a")
         events.append("push-verified")
         history.append(SimpleNamespace(kind="push-verified", pushed=pushed, remote=remote))
 

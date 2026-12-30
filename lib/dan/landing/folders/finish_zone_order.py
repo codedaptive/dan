@@ -4,9 +4,10 @@ from collections.abc import Callable
 from pathlib import Path
 
 from dan.landing.features.refuse_feature import refuse_feature
-from dan.landing.folders.close_verified_order import close_verified_order, proof_gaps
+from dan.landing.folders.close_verified_order import close_verified_order
 from dan.landing.folders.finish_closed_zone_order import (finish_closed_zone_order, path_present, removal_error,
                                                           save_close)
+from dan.landing.folders.proof_gaps import proof_gaps
 from dan.landing.folders.read_close_history import read_close_history
 from dan.model.policy_fault import PolicyFault
 from dan.ports.landing import LandingPorts
@@ -56,6 +57,8 @@ def _close_open(ports: LandingPorts, team: Team, rec: dict, *, zone: str, revisi
     from dan.model.close_disposition import CloseDisposition
 
     proof = {"revision": revision, "ref": ref, "sha": sha}
+    pending = None if saved else rec.get("pending_close_ids")
+    pending_push_id = None if pending is None else _reserved_push_id(ports, rec["wo"], pending, zone_test_id)
 
     def disposition_for(ids: tuple[str, str]) -> CloseDisposition:
         if saved and saved["kind"] in _FINAL:
@@ -70,6 +73,7 @@ def _close_open(ports: LandingPorts, team: Team, rec: dict, *, zone: str, revisi
         return CloseDisposition(kind, **{name: value for name, value in (("error", error), ("kept", kept)) if value})
 
     def save_proof(ids: tuple[str, str]) -> None:
+        rec.pop("pending_close_ids", None)
         save_close(team, rec, {"ids": list(ids), **proof}, "reporting", kept=keep)
 
     def queue(complete: Callable[[], None]) -> None:
@@ -81,9 +85,23 @@ def _close_open(ports: LandingPorts, team: Team, rec: dict, *, zone: str, revisi
 
     closed = close_verified_order(
         ports, order=rec["wo"], zone=zone, revision=revision, zone_test_id=zone_test_id, ref=ref, sha=sha,
-        join_receipt=rec.get("join_receipt"), disposition_for=disposition_for, closing_ids=closing_ids,
-        save_proof=None if saved else save_proof, defer=queue if defer else None)
+        join_receipt=rec.get("join_receipt"), push_readback=rec.get("push_readback"), disposition_for=disposition_for,
+        closing_ids=closing_ids, pending_push_id=pending_push_id, save_proof=None if saved else save_proof,
+        defer=queue if defer else None, prior_join_receipts=rec.get("prior_join_receipts", ()))
     return rec["verified_close"]["kind"] if closed and not defer else None
+
+
+def _reserved_push_id(ports: LandingPorts, order: str, pending: object, zone_test_id: str | None) -> str:
+    """The push result id saved with order's readback, only beside the exact zone-test id saved with it."""
+    if not _id_pair(pending):
+        refuse_feature(ports, f"{order}: proof-unavailable: saved pending close ids", "proof-unavailable")
+    if pending[0] != zone_test_id:
+        refuse_feature(ports, f"{order}: proof-mismatch: zone-test id is not the saved {pending[0]}", "proof-mismatch")
+    return pending[1]
+
+
+def _id_pair(ids: object) -> bool:
+    return isinstance(ids, list) and len(ids) == 2 and all(isinstance(item, str) and item for item in ids)
 
 
 def _disposition_lost(ports: LandingPorts, tree: Path, saved: dict | None, state: str) -> bool:
@@ -101,7 +119,7 @@ def _saved_gaps(ports: LandingPorts, order: str, saved: dict) -> list[str]:
     """Everything the saved proof, the order store and the stored results it points to lack."""
     missing = [] if saved.get("revision") else ["saved revision"]
     ids, store = saved.get("ids"), ports.promotion_store
-    if not (isinstance(ids, list) and len(ids) == 2 and all(isinstance(item, str) and item for item in ids)):
+    if not _id_pair(ids):
         missing, ids = [*missing, "saved ids"], [None, None]
     results = () if store is None else ports.promotion.stored_results(order, store=store).results
     readback = {"ref": saved.get("ref"), "sha": saved.get("sha")}

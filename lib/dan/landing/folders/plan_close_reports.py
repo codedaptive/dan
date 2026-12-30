@@ -13,10 +13,12 @@ _CARRIED = {**_SAVED, "zone-test-pass": ("revision", "outcome")}
 
 
 def plan_close_reports(ports: LandingPorts, *, order: str, store: FilePath | None,
-                       facts: Mapping[str, Mapping | None], missing: Sequence[str] = ()) -> Callable[[], None]:
+                       facts: Mapping[str, Mapping | None], missing: Sequence[str] = (),
+                       prior_join_receipts: Sequence[Mapping] = ()) -> Callable[[], None]:
     """Check order's lifecycle history against the saved receipts in facts, writing nothing, and return the call that
-    reports the facts the history lacks. Refuses (exit 3) proof-unavailable naming every missing item, or
-    proof-mismatch."""
+    reports the facts the history lacks, and a later join over the one history took from prior_join_receipts. Refuses
+    (exit 3) proof-unavailable naming every missing item, proof-mismatch, or attribution-missing naming every receipt
+    time or session not saved; the returned call refuses already-joined when that later join is refused."""
     unavailable, history = list(missing), ()
     try:
         history = read_close_history(ports, order=order, store=store)
@@ -29,20 +31,33 @@ def plan_close_reports(ports: LandingPorts, *, order: str, store: FilePath | Non
         refuse_feature(ports, f"{order}: proof-unavailable: {', '.join(unavailable)}", "proof-unavailable")
     recorded = _recorded(ports, order, history)
     expected = {**facts, "zone-test-pass": {**facts["zone-test-pass"], "outcome": "passed"}}
-    for kind, values in recorded.items():
+    earlier = _rejoined_from(recorded, facts, prior_join_receipts)
+    for kind, values in ({} if earlier else recorded).items():
         for name, value in values.items():
             if expected[kind].get(name) not in (None, value):
                 _mismatch(ports, order, f"{kind} {name}: saved {expected[kind][name]}, history {value}")
+    _require_attribution(ports, order, {**facts, **({"prior join": earlier} if earlier else {})})
 
     def report() -> None:
         policy = ports.feature_policy
-        if "join" not in recorded:
-            policy.report_join(order, store=store, revision=facts["join"]["revision"], set=facts["join"]["set"])
+        if earlier or "join" not in recorded:
+            joined = facts["join"]
+            try:
+                policy.report_join(order, store=store, at=joined["at"], actor=joined["actor"],
+                                   revision=joined["revision"], set=joined["set"])
+            except PolicyFault as fault:
+                if not earlier or fault.outcome != "already-joined":
+                    raise
+                refuse_feature(ports, f"{order}: already-joined: history joined {earlier['revision']}, latest receipt "
+                                      f"{joined['revision']}; held for a numbered correction", "already-joined")
         if "zone-test-pass" not in recorded:
-            policy.report_zone_test(order, store=store, revision=facts["zone-test-pass"]["revision"])
+            tested = facts["zone-test-pass"]
+            policy.report_zone_test(order, store=store, at=tested["at"], actor=tested["actor"],
+                                    revision=tested["revision"])
         if "push-verified" not in recorded:
             pushed = facts["push-verified"]
-            policy.report_push_verified(order, store=store, pushed=pushed["pushed"], remote=pushed["remote"])
+            policy.report_push_verified(order, store=store, at=pushed["at"], actor=pushed["actor"],
+                                        pushed=pushed["pushed"], remote=pushed["remote"])
 
     return report
 
@@ -65,6 +80,26 @@ def _recorded(ports: LandingPorts, order: str, history: tuple) -> dict[str, dict
         if kind != due:
             _mismatch(ports, order, f"history has {kind} where {due} belongs")
     return recorded
+
+
+def _rejoined_from(recorded: Mapping[str, Mapping], facts: Mapping[str, Mapping],
+                   prior_join_receipts: Sequence[Mapping]) -> Mapping | None:
+    """The earlier join receipt behind history's only fact, when a later join at another revision is the one tested and
+    pushed; else None."""
+    held, latest = recorded.get("join"), facts["join"]
+    if list(recorded) != ["join"] or latest["revision"] == held["revision"] or "set" not in latest:
+        return None
+    if not latest["revision"] == facts["zone-test-pass"]["revision"] == facts["push-verified"]["pushed"]:
+        return None
+    return next((prior for prior in reversed(prior_join_receipts)
+                 if all(prior.get(name) == value for name, value in held.items())), None)
+
+
+def _require_attribution(ports: LandingPorts, order: str, receipts: Mapping[str, Mapping]) -> None:
+    lacking = [f"{kind} {name}" for kind, receipt in receipts.items() for name in ("at", "actor")
+               if receipt.get(name) in (None, "", "?")]
+    if lacking:
+        refuse_feature(ports, f"{order}: attribution-missing: {', '.join(lacking)}", "attribution-missing")
 
 
 def _mismatch(ports: LandingPorts, order: str, what: str) -> None:

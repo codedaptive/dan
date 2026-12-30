@@ -39,6 +39,8 @@ def test_land_zone(case, capsys, monkeypatch):
     from dan.landing.shared.seat_recipient import seat_recipient
 
     ports = folder_case(now=lambda: "now", security_findings=lambda _: [])
+    ports.env["CODETEAM_SESSION"] = "test-performer"
+    monkeypatch.setattr(ports.clock, "now", lambda: 1735776000.0)
     team = RequestTeam(ports)
     team.m["land"] = {"enabled": True, "zone_remote": "/remote"}
     git = ports.git_history
@@ -92,9 +94,12 @@ def test_land_zone(case, capsys, monkeypatch):
         close=close, order_state=Mock(side_effect=lambda order, *, store: (
             "closed" if case == "closed-order" and order == "one" else "open")),
         lifecycle_facts=lambda order, *, store: tuple(lifecycle.get(order, ())),
-        report_join=lambda order, *, store, revision, set: report(order, "join", revision=revision, set=set),
-        report_zone_test=lambda order, *, store, revision: report(order, "zone-test-pass", revision=revision, outcome="passed"),
-        report_push_verified=lambda order, *, store, pushed, remote: report(order, "push-verified", pushed=pushed, remote=remote))
+        report_join=lambda order, *, store, revision, set, at, actor: report(
+            order, "join", revision=revision, set=set, at=at, actor=actor),
+        report_zone_test=lambda order, *, store, revision, at, actor: report(
+            order, "zone-test-pass", revision=revision, outcome="passed", at=at, actor=actor),
+        report_push_verified=lambda order, *, store, pushed, remote, at, actor: report(
+            order, "push-verified", pushed=pushed, remote=remote, at=at, actor=actor))
     ports.error = Mock()
     ports.here = Path("/tool/bin")
     ports.files.ensure_folder("/tool/zone")
@@ -144,7 +149,8 @@ def test_land_zone(case, capsys, monkeypatch):
         rec = {"wo": wo, "zone": zone, "workspace": wo, "tree": str(tree)}
         if joined:
             rec["joined"] = "joined"
-            rec["join_receipt"] = {"revision": commit, "set": None}
+            rec["join_receipt"] = {"revision": commit, "set": None,
+                                   "at": "2025-01-01T00:00:00Z", "actor": "join-performer"}
             tip = (git.commit_tree(repo, git.write_tree(repo), (), "unique") if wo == "unique"
                    else request_tip if case in ("replayed", "unmatched") and wo == "one" else base)
             git.update_ref(repo, f"refs/heads/req/{zone}/{wo}", tip)
@@ -184,6 +190,9 @@ def test_land_zone(case, capsys, monkeypatch):
                 assert ports.files.exists(team.wo_file(case))
             ports.history.remove_folder.assert_not_called()
         answer = read_remote(*args, **kwargs)
+        if answer.get("refs/heads/zone/2.x/app") == commit and not retry:
+            ports.env["CODETEAM_SESSION"] = "push-performer"
+            monkeypatch.setattr(ports.clock, "now", lambda: 1735862400.0)
         events.append(("remote-read", answer.copy()))
         return answer
 
@@ -285,6 +294,13 @@ def test_land_zone(case, capsys, monkeypatch):
         push_index, push_result = pushes[0]
         assert (test_result.outcome, test_result.revision, test_result.scope, test_result.evidence) == (
             "pass", commit, "app", (receipt,))
+        assert (test_result.at, test_result.actor) == ("2025-01-02T00:00:00Z", "test-performer")
+        facts = lifecycle[order]
+        assert [(fact.kind, fact.at, fact.actor) for fact in facts] == [
+            ("join", "2025-01-01T00:00:00Z", "join-performer"),
+            ("zone-test-pass", test_result.at, test_result.actor),
+            ("push-verified", "2025-01-03T00:00:00Z", "push-performer")]
+        assert (facts[2].pushed, facts[2].remote) == (commit, commit)
         assert (push_result.outcome, push_result.revision, push_result.scope) == ("pass", commit, "app")
         assert "refs/heads/zone/2.x/app" in " ".join(push_result.evidence)
         assert commit in " ".join(push_result.evidence)
@@ -341,12 +357,16 @@ def test_land_zone(case, capsys, monkeypatch):
         for order in refused:
             assert saved[order]["kind"] == "removed"
             assert saved[order]["ids"] == [result.id for result in stored[order]]
+            assert team.wo(order)["push_readback"] == {
+                "revision": commit, "ref": "refs/heads/zone/2.x/app", "sha": commit,
+                "at": "2025-01-03T00:00:00Z", "actor": "push-performer"}
         newer = git.commit(repo, "new independent work", allow_empty=True)
         tree = team.root / "wo/app/three"
         ports.files.ensure_folder(tree)
         ports.files.write_text(tree / ".git", "worktree")
         team.save_wo({"wo": "three", "zone": "app", "workspace": "three", "tree": str(tree), "joined": "joined",
-                      "join_receipt": {"revision": newer, "set": None}})
+                      "join_receipt": {"revision": newer, "set": None, "at": "2025-01-01T00:00:00Z",
+                                       "actor": "join-performer"}})
         git.update_ref(repo, "refs/heads/req/app/three", newer)
         team.log({"time": "now", "zit": "zone/app", "commit": newer, "result_ids": ["new-receipt"],
                   "passed": True, "exit": 0})

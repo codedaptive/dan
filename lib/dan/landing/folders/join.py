@@ -29,6 +29,7 @@ from dan.manifest.landing import jin2
 from dan.model.errors import JjError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
+from dan.timefmt.stamp import Stamp, stamp
 
 SYNC_FAILED = 4
 JOIN_TRIES = 4
@@ -87,8 +88,12 @@ def _join_under_locks(ports: LandingPorts, team: Team, rec: dict, row: dict):
                 rec.pop("retake", None)
                 receipt = {"revision": git(ports, rec["tree"], "rev-parse", bookmark).stdout.strip(),
                            "set": seen[2][0] if seen[2] else None}
-                if receipt != rec.get("join_receipt"):
-                    rec["join_receipt"] = receipt
+                previous = rec.get("join_receipt")
+                if not isinstance(previous, dict) or not receipt.items() <= previous.items():
+                    if isinstance(previous, dict):
+                        rec.setdefault("prior_join_receipts", []).append(previous.copy())
+                    rec["join_receipt"] = {**receipt, "at": stamp(ports.clock.now(), Stamp.UTC),
+                                           "actor": ports.env.get("CODETEAM_SESSION")}
                     team.save_wo(rec)
                 record_join(ports, team, rec, revisions)
             return result

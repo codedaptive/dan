@@ -333,10 +333,15 @@ def test_set_refresh_and_restore_hold_one_lock(monkeypatch, result, jin, capsys,
     pytest.param("multi-lifecycle-interrupted", None, True, id="multi-lifecycle-interrupted"),
     pytest.param("same-tip-unprepared-sibling", 3, True, id="same-tip-unprepared-sibling"),
     pytest.param("removal-interrupted", 3, True, id="removal-interrupted"),
+    pytest.param("readback-interrupted", None, True, id="readback-interrupted"),
+    pytest.param("readback-result-interrupted", None, True, id="readback-result-interrupted"),
+    pytest.param("readback-withdrawn", None, True, id="readback-withdrawn"),
 ])
-def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, capsys, tmp_path):
+def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, capsys, tmp_path, monkeypatch):
     ports = folder_case(now=lambda: "now", zone_set=lambda *_: (
         {"members": [{"zone": "app"}, {"zone": "web"}]} if case in ("refused", "set") else None))
+    ports.env["CODETEAM_SESSION"] = "test-performer"
+    monkeypatch.setattr(ports.clock, "now", lambda: 1735776000.0)
     team = RequestTeam(ports)
     team.m["land"] = {"enabled": True, "zone_remote": "/remote"}
     team.zones = {"app": ["app"]}
@@ -385,7 +390,8 @@ def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, ca
 
     ports.proc.programs["git"] = git_command
     if case in ("saved-close-retry", "covered-run-fails", "saved-close-unreadable-authority", "lifecycle-interrupted",
-                "multi-lifecycle-interrupted", "same-tip-unprepared-sibling", "removal-interrupted"):
+                "multi-lifecycle-interrupted", "same-tip-unprepared-sibling", "removal-interrupted", "readback-interrupted",
+                "readback-result-interrupted", "readback-withdrawn"):
         team.m["land"]["jin"] = 2
         team.m["env"] = {"TMPDIR": str(tmp_path)}
         prove = Mock(return_value={"exit": 0, "tests": [{"result_id": "zit-receipt", "answered": True}]})
@@ -394,7 +400,20 @@ def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, ca
         ports.actor = "land"
         orders = ("one", "two") if case in ("multi-lifecycle-interrupted", "same-tip-unprepared-sibling") else ("one",)
         stored = {order: [] for order in orders}
-        record = Mock(side_effect=lambda order, result, **kwargs: stored[order].append(result))
+        def record_result(order, result, **kwargs):
+            if case in ("readback-interrupted", "readback-result-interrupted", "readback-withdrawn") and result.name == "push-verified":
+                rec = team.wo(order)
+                assert rec["push_readback"] == {
+                    "revision": tip, "ref": "refs/heads/zone/2.x/app", "sha": tip,
+                    "at": "2025-01-03T00:00:00Z", "actor": "push-performer"}
+                assert rec["pending_close_ids"] == [stored[order][0].id, result.id]
+                assert result.id != stored[order][0].id
+                if case == "readback-result-interrupted":
+                    stored[order].append(result)
+                raise KeyboardInterrupt
+            stored[order].append(result)
+
+        record = Mock(side_effect=record_result)
         ports.promotion = SimpleNamespace(
             record_result=record,
             stored_results=lambda order, **kwargs: SimpleNamespace(state="results" if stored[order] else "empty",
@@ -404,21 +423,21 @@ def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, ca
             "saved-close-retry", "covered-run-fails", "saved-close-unreadable-authority") else None)
         lifecycle = {order: [] for order in orders}
 
-        def join_report(order, *, store, revision, set):
+        def join_report(order, *, store, revision, set, at, actor):
             if case in ("multi-lifecycle-interrupted", "same-tip-unprepared-sibling") and not any(lifecycle.values()):
                 for wo in orders:
                     proof = team.wo(wo)["verified_close"]
                     assert (proof["revision"], proof["ref"], proof["sha"]) == (tip, "refs/heads/zone/2.x/app", tip)
                     assert proof["ids"] == [result.id for result in stored[wo]]
                     assert [result.name for result in stored[wo]] == ["zone-test", "push-verified"]
-            lifecycle[order].append(SimpleNamespace(kind="join", revision=revision, set=set))
+            lifecycle[order].append(SimpleNamespace(kind="join", revision=revision, set=set, at=at, actor=actor))
 
         report_join = Mock(side_effect=join_report)
-        report_test = Mock(side_effect=lambda order, *, store, revision: lifecycle[order].append(
-            SimpleNamespace(kind="zone-test-pass", revision=revision, outcome="passed")))
+        report_test = Mock(side_effect=lambda order, *, store, revision, at, actor: lifecycle[order].append(
+            SimpleNamespace(kind="zone-test-pass", revision=revision, outcome="passed", at=at, actor=actor)))
 
-        def report_push(order, *, store, pushed, remote):
-            lifecycle[order].append(SimpleNamespace(kind="push-verified", pushed=pushed, remote=remote))
+        def report_push(order, *, store, pushed, remote, at, actor):
+            lifecycle[order].append(SimpleNamespace(kind="push-verified", pushed=pushed, remote=remote, at=at, actor=actor))
             if case in ("lifecycle-interrupted", "multi-lifecycle-interrupted", "same-tip-unprepared-sibling") and order == "one":
                 raise RuntimeError("report interrupted after recording")
 
@@ -432,12 +451,17 @@ def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, ca
             ports.files.ensure_folder(tree)
             ports.files.write_text(tree / ".git", "worktree")
             team.save_wo({"wo": order, "zone": "app", "workspace": order, "tree": str(tree), "joined": "now",
-                          "join_receipt": {"revision": tip, "set": None}})
+                          "join_receipt": {"revision": tip, "set": None, "at": "2025-01-01T00:00:00Z",
+                                           "actor": "join-performer"}})
             git.update_ref(str(team.repo), f"refs/heads/req/app/{order}", tip)
         ports.find_tool = lambda _: ("ccting", [])
         ports.proc.programs["ccting"] = lambda _: (0, Result(0))
 
         def remove(repo, workspace):
+            if case in ("readback-interrupted", "readback-result-interrupted"):
+                assert team.wo(workspace)["push_readback"] == readback_receipt
+                assert [result.id for result in stored[workspace]] == pending_ids
+                assert report_join.called and report_test.called and report_verified.called
             ports.files.remove_tree(trees[workspace])
             if case == "removal-interrupted":
                 raise KeyboardInterrupt
@@ -445,8 +469,18 @@ def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, ca
         ports.history.remove_folder = Mock(side_effect=remove)
         push = Mock(wraps=git.push_ref)
         git.push_ref = push
+        remote_refs = git.remote_refs
+
+        def readback(*args, **kwargs):
+            answer = remote_refs(*args, **kwargs)
+            if answer.get("refs/heads/zone/2.x/app") == tip:
+                ports.env["CODETEAM_SESSION"] = "push-performer"
+                monkeypatch.setattr(ports.clock, "now", lambda: 1735862400.0)
+            return answer
+
+        git.remote_refs = readback
         args = SimpleNamespace(zone="app", fresh=False)
-        if case == "removal-interrupted":
+        if case in ("removal-interrupted", "readback-interrupted", "readback-result-interrupted", "readback-withdrawn"):
             with pytest.raises(KeyboardInterrupt):
                 zit.cmd_zit(ports, team, args)
         elif case in ("lifecycle-interrupted", "multi-lifecycle-interrupted", "same-tip-unprepared-sibling"):
@@ -457,6 +491,69 @@ def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, ca
                 zit.cmd_zit(ports, team, args)
             except SystemExit:
                 pass
+        if case == "readback-withdrawn":
+            from dan.landing.folders.zone_push import land_zone
+
+            rec = team.wo("one")
+            assert rec["push_readback"] == {
+                "revision": tip, "ref": "refs/heads/zone/2.x/app", "sha": tip,
+                "at": "2025-01-03T00:00:00Z", "actor": "push-performer"}
+            assert "verified_close" not in rec
+            assert len(rec["pending_close_ids"]) == 2
+            assert rec["pending_close_ids"][0] == stored["one"][0].id
+            assert rec["pending_close_ids"][1] == record.call_args.args[1].id
+            assert rec["pending_close_ids"][1] != stored["one"][0].id
+            results_before = tuple(stored["one"])
+            record_count = record.call_count
+            ports.feature_policy.order_state = Mock(return_value="withdrawn")
+            capsys.readouterr()
+            assert land_zone(ports, team, "app", moved) == 0
+            assert ports.feature_policy.order_state.called
+            assert (prove.call_count, push.call_count, ports.history.remove_folder.call_count) == (1, 2, 0)
+            assert git.remote_refs(str(team.repo), "/remote", ("refs/heads/zone/2.x/app",)) == {
+                "refs/heads/zone/2.x/app": moved}
+            assert record.call_count == record_count and tuple(stored["one"]) == results_before
+            assert not report_join.called and not report_test.called and not report_verified.called and not close.called
+            assert team.wo("one") == rec and ports.files.exists(trees["one"])
+            assert "proof-unavailable" not in capsys.readouterr().err
+            return
+        if case in ("readback-interrupted", "readback-result-interrupted"):
+            rec = team.wo("one")
+            readback_receipt = rec["push_readback"].copy()
+            pending_ids = rec["pending_close_ids"].copy()
+            assert "verified_close" not in rec
+            assert len(pending_ids) == 2 and pending_ids[0] == stored["one"][0].id
+            assert pending_ids[0] != pending_ids[1]
+            assert [result.id for result in stored["one"]] == (
+                pending_ids if case == "readback-result-interrupted" else pending_ids[:1])
+            assert not report_join.called and not report_test.called and not report_verified.called
+            assert (prove.call_count, push.call_count, ports.history.remove_folder.call_count) == (1, 1, 0)
+            assert not close.called
+            test_result = stored["one"][0]
+            assert (test_result.name, test_result.revision, test_result.at, test_result.actor) == (
+                "zone-test", tip, "2025-01-02T00:00:00Z", "test-performer")
+            record_count = record.call_count
+            record.side_effect = lambda order, result, **kwargs: stored[order].append(result)
+            ports.env["CODETEAM_SESSION"] = "replay-performer"
+            monkeypatch.setattr(ports.clock, "now", lambda: 1735948800.0)
+            zit.cmd_zit(ports, team, args)
+            assert (prove.call_count, push.call_count, ports.history.remove_folder.call_count) == (1, 1, 1)
+            assert [result.id for result in stored["one"]] == pending_ids
+            new_records = record.call_args_list[record_count:]
+            assert [call.args[1].id for call in new_records] == (
+                [] if case == "readback-result-interrupted" else pending_ids[1:])
+            report_join.assert_called_once_with("one", store=ports.promotion_store, revision=tip, set=None,
+                                                at="2025-01-01T00:00:00Z", actor="join-performer")
+            report_test.assert_called_once_with("one", store=ports.promotion_store, revision=tip,
+                                                at=test_result.at, actor=test_result.actor)
+            report_verified.assert_called_once_with("one", store=ports.promotion_store, pushed=tip,
+                                                    remote=readback_receipt["sha"], at=readback_receipt["at"],
+                                                    actor=readback_receipt["actor"])
+            close.assert_called_once()
+            assert close.call_args.kwargs["evidence"] == tuple(pending_ids)
+            assert not ports.files.exists(team.wo_file("one"))
+            assert not ports.files.exists(trees["one"])
+            return
         saved = {order: team.wo(order)["verified_close"] for order in orders}
         assert saved["one"]["kind"] == {"saved-close-retry": "removed", "covered-run-fails": "removed",
                                         "saved-close-unreadable-authority": "removed",
@@ -466,6 +563,10 @@ def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, ca
             assert (saved[order]["revision"], saved[order]["ref"], saved[order]["sha"]) == (
                 tip, "refs/heads/zone/2.x/app", tip)
             assert [result.name for result in stored[order]] == ["zone-test", "push-verified"]
+            assert (stored[order][0].at, stored[order][0].actor) == ("2025-01-02T00:00:00Z", "test-performer")
+            assert team.wo(order)["push_readback"] == {
+                "revision": tip, "ref": "refs/heads/zone/2.x/app", "sha": tip,
+                "at": "2025-01-03T00:00:00Z", "actor": "push-performer"}
             assert saved[order]["ids"] == [result.id for result in stored[order]]
             assert ports.files.exists(trees[order]) == (case in (
                 "lifecycle-interrupted", "multi-lifecycle-interrupted", "same-tip-unprepared-sibling"))
@@ -493,6 +594,8 @@ def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, ca
             git.verified_commit = peek
             prove.return_value = {"exit": 1, "tests": []}
             capsys.readouterr()
+        ports.env["CODETEAM_SESSION"] = "replay-performer"
+        monkeypatch.setattr(ports.clock, "now", lambda: 1735948800.0)
         actual = None
         try:
             zit.cmd_zit(ports, team, args)
@@ -541,9 +644,12 @@ def test_cmd_zit_lands_only_the_restored_passing_tip(case, exit_code, landed, ca
             assert close.call_count == len(orders)
             closes = {call.args[0]: call.kwargs for call in close.call_args_list}
             for order in orders:
-                report_join.assert_any_call(order, store=ports.promotion_store, revision=tip, set=None)
-                report_test.assert_any_call(order, store=ports.promotion_store, revision=tip)
-                report_verified.assert_any_call(order, store=ports.promotion_store, pushed=tip, remote=tip)
+                report_join.assert_any_call(order, store=ports.promotion_store, revision=tip, set=None,
+                                            at="2025-01-01T00:00:00Z", actor="join-performer")
+                report_test.assert_any_call(order, store=ports.promotion_store, revision=tip,
+                                            at=stored[order][0].at, actor=stored[order][0].actor)
+                report_verified.assert_any_call(order, store=ports.promotion_store, pushed=tip, remote=tip,
+                                                at="2025-01-03T00:00:00Z", actor="push-performer")
                 assert closes[order]["evidence"] == tuple(saved[order]["ids"])
                 disposition = closes[order]["disposition"]
                 assert (disposition.kind, disposition.error, tuple(disposition.kept)) == ("removed", "", ())

@@ -18,6 +18,7 @@ from dan.testing.landing_jobs import isolate
     [
         ("app", None, [], None, None, ["zone/app"], ()),
         ("app", None, [], "old-receipt", None, ["zone/app"], ()),
+        ("app", None, [], "legacy-same", None, ["zone/app"], ()),
         ("app", None, [], "paused", 2, ["zone/app"], ()),
         ("web", ["web", "app", "db"], ["app/wo2", "db"], None, None,
          ["zone/app", "zone/db", "zone/web"], ("app/rwt-wo2", "db")),
@@ -25,17 +26,24 @@ from dan.testing.landing_jobs import isolate
         ("app", ["app", "web"], ["web"], "ended", 3, ["zone/app", "zone/web"], None),
         ("app", ["app", "web"], ["web"], "renamed", 3, ["zone/app", "zone/web"], None),
     ],
-    ids=["no-set-no-partners", "fresh-join-replaces-old-receipt", "paused-join", "member-and-partner-order", "set-changed-mid-join",
+    ids=["no-set-no-partners", "fresh-join-replaces-old-receipt", "legacy-same-receipt", "paused-join", "member-and-partner-order", "set-changed-mid-join",
          "set-ended-mid-join", "set-renamed-mid-join"],
 )
 def test_join_lock_order(tmp_path, monkeypatch, zone, members, partners, changed,
                          expected_exit, expected_locks, expected_with):
     ports = folder_case(now=lambda: "now")
+    ports.env["CODETEAM_SESSION"] = "join-performer"
+    monkeypatch.setattr(ports.clock, "now", lambda: 1735689600.0)
     team = RequestTeam(ports, tmp_path)
     team.m["land"] = {"enabled": True}
     team.save_wo({"wo": "wo1", "zone": zone, "tree": str(tmp_path / "tree"),
                   "workspace": "wo1", "bookmark": f"zone/{zone}", "partners": partners,
-                  **({"join_receipt": {"revision": "old", "set": "old-set"}} if changed == "old-receipt" else {})})
+                  **({"join_receipt": {"revision": "old", "set": "old-set",
+                                       "at": "2024-12-31T00:00:00Z", "actor": "old-joiner"},
+                      "prior_join_receipts": [{"revision": "older", "set": None,
+                                               "at": "2024-12-30T00:00:00Z", "actor": "earlier-joiner"}]}
+                     if changed == "old-receipt" else
+                     {"join_receipt": {"revision": "boundary", "set": None}} if changed == "legacy-same" else {})})
     sets_file = team.dir / "sets.json"
 
     def write_set(zones, name="set1"):
@@ -114,7 +122,17 @@ def test_join_lock_order(tmp_path, monkeypatch, zone, members, partners, changed
         assert held_at_join == [set(expected_locks)]
         assert "with_" in join_mock.call_args.kwargs
         assert tuple(join_mock.call_args.kwargs["with_"]) == expected_with
-        assert team.wo("wo1")["join_receipt"] == {"revision": "boundary", "set": "set1" if members else None}
+        expected_receipt = {"revision": "boundary", "set": "set1" if members else None}
+        if changed != "legacy-same":
+            expected_receipt.update(at="2025-01-01T00:00:00Z", actor="join-performer")
+        assert team.wo("wo1")["join_receipt"] == expected_receipt
+        if changed == "old-receipt":
+            assert team.wo("wo1")["prior_join_receipts"] == [
+                {"revision": "older", "set": None, "at": "2024-12-30T00:00:00Z", "actor": "earlier-joiner"},
+                {"revision": "old", "set": "old-set", "at": "2024-12-31T00:00:00Z", "actor": "old-joiner"},
+            ]
+        if changed == "legacy-same":
+            assert not team.wo("wo1").get("prior_join_receipts")
 
 
 @pytest.fixture(autouse=True)

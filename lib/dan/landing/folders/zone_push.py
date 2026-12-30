@@ -6,6 +6,7 @@ from pathlib import Path
 from dan.landing.features.refuse_feature import refuse_feature
 from dan.landing.features.resolve_absent_cleanups import resolve_absent_cleanups
 from dan.landing.folders.changes import live_cwd_pid, own_work_tree, uncommitted
+from dan.landing.folders.has_zone_readback import has_zone_readback
 from dan.landing.folders.kept_line import kept_line
 from dan.landing.folders.kept_on_failure import kept_on_failure
 from dan.landing.folders.record_zone_orders import record_zone_orders
@@ -76,7 +77,7 @@ def covered_tip(close: ZoneOrderClose, covered: set[str], commit: str) -> bool:
     for candidate in _held_requests(close, commit):
         wo = candidate["wo"]
         with close.independent(), close.locked(wo) as rec:
-            if "joined" not in rec or "verified_close" in rec:
+            if "joined" not in rec or has_zone_readback(rec):
                 continue
             if close.state(wo) == "open":
                 refuse_feature(close.ports, f"proof-unavailable {wo}: saved verified close proof at {commit}",
@@ -88,7 +89,7 @@ def _held_requests(close: ZoneOrderClose, commit: str) -> list[dict]:
     ports, team, zone = close.ports, close.team, close.zone
     held = []
     for _, rec in open_records(ports, team):
-        if rec.get("zone") != zone or "joined" not in rec or "verified_close" in rec:
+        if rec.get("zone") != zone or "joined" not in rec or has_zone_readback(rec):
             continue
         with kept_on_failure(ports, partial(kept_line, rec["wo"])):
             if not close.contained_branch(rec, commit):
