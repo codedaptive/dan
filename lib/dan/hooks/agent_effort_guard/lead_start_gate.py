@@ -15,6 +15,36 @@ from dan.paths.fault_log import fault_log_path
 _RECORD_SUFFIXES = (".retired.json", ".landed.json", ".json")
 
 
+def _published(row: DirtyFolder) -> bool:
+    return row.why != "unreadable-record" and row.state == "published" and bool(row.zone)
+
+
+def _blocks(ctx: Session, row: DirtyFolder) -> bool:
+    if row.why == "unreadable-record":
+        return True
+    return row.state in ("published", "retired-before-join") and bool(row.zone) and row.zone == ctx.ZONE
+
+
+def _failure(row: DirtyFolder) -> str:
+    return ": ".join(part for part in ("landing failed", row.step, row.reason) if part)
+
+
+def _line(row: DirtyFolder, blocks: bool) -> str:
+    if blocks or _published(row):
+        owner = "" if blocks else f"{row.zone} to "
+        return f"{row.folder}: {row.why}; {owner}clean with: {row.command}"
+    status = _failure(row) if row.state == "failed" else row.state
+    instruction = "" if row.state == "retired-before-join" else ", leave it in place"
+    return f"{row.folder}: {row.why}; {status}{instruction}"
+
+
+def _report_published(ctx: Session, row: DirtyFolder) -> None:
+    try:
+        send_note(ctx, row.zone, f"{row.folder} is published but still on disk; clean it now with {row.command}.")
+    except Exception as error:
+        print(f"Could not report {row.folder}: {one_line(error)}.", file=ctx.stderr)
+
+
 def _record_folder(wo: Path, rows: tuple[DirtyFolder, ...], record: str) -> Path | None:
     name = Path(record).name
     stem = next(name.removesuffix(suffix) for suffix in _RECORD_SUFFIXES if name.endswith(suffix))
@@ -42,6 +72,20 @@ def _log_check_fault(ctx: Session, records: Path | None) -> bool:
     return True
 
 
+def _answer(ctx: Session, rows: tuple[DirtyFolder, ...]) -> bool:
+    lines = []
+    for row in rows:
+        if _blocks(ctx, row):
+            lines.append(_line(row, True))
+        else:
+            print(_line(row, False), file=ctx.stderr)
+    if not lines:
+        return False
+    lines.append("Run the clean command(s) above, then start the lead again.")
+    ctx.output(pretool_deny("\n".join(lines)))
+    return True
+
+
 def lead_start_gate(ctx: Session, tool_input: dict, dirty_folders: Callable | None) -> bool:
     if tool_input.get("subagent_type") != "request-lead" or dirty_folders is None:
         return False
@@ -63,10 +107,6 @@ def lead_start_gate(ctx: Session, tool_input: dict, dirty_folders: Callable | No
         logged = ()
     for fault in logged:
         _send_note(ctx, scan.rows, fault)
-    if not scan.rows:
-        return False
-
-    lines = [f"{row.folder}: {row.why}; clean with: {row.command}" for row in scan.rows]
-    lines.append("Run the clean command(s) above, then start the lead again.")
-    ctx.output(pretool_deny("\n".join(lines)))
-    return True
+    for row in {row.folder: row for row in scan.rows if _published(row)}.values():
+        _report_published(ctx, row)
+    return _answer(ctx, scan.rows)

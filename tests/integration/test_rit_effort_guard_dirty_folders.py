@@ -1,5 +1,5 @@
 # codechi:test rit
-"""RIT: the hook entry joins hooks.lead_start_gate with shared dirty_folders."""
+"""RIT joining Hooks lead_start_gate, Shared dirty_folders and Land publication_reader."""
 
 import json
 import os
@@ -15,8 +15,14 @@ from dan.paths.env_name import env_name
 ROOT = Path(__file__).resolve().parents[2]
 
 
-@pytest.mark.parametrize("leftover", [True, False], ids=["landed-folder-denies", "removed-folder-allows"])
-def test_hook_entry_joins_real_dirty_folders(tmp_path: Path, leftover: bool) -> None:
+@pytest.mark.parametrize(
+    "published,leftover,denied",
+    [(False, True, False), (True, True, True), (True, False, False)],
+    ids=["marker-only-allows", "published-owner-folder-denies", "removed-folder-allows"],
+)
+def test_hook_entry_joins_real_dirty_folders(
+    tmp_path: Path, published: bool, leftover: bool, denied: bool
+) -> None:
     with tempfile.TemporaryDirectory(dir=tmp_path) as temporary:
         isolated = Path(temporary).resolve()
         home = isolated / "home"
@@ -24,14 +30,25 @@ def test_hook_entry_joins_real_dirty_folders(tmp_path: Path, leftover: bool) -> 
         tree = team / "wo" / "hooks" / "finished-request"
         records = team / "land" / "wo"
         checkout = team / "workcrews" / "hooks" / "checkout"
+        notifications = isolated / "notification transport"
+        notify = notifications / "v2" / "bin" / "codeteam2"
+        notify.parent.mkdir(parents=True)
+        notify.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        notify.chmod(0o755)
         records.mkdir(parents=True)
         checkout.mkdir(parents=True)
         (home / "tmp").mkdir(parents=True)
         if leftover:
             tree.mkdir(parents=True)
-        (records / "finished-request.landed.json").write_text(
-            json.dumps({"zone": "hooks", "tree": str(tree)}), encoding="utf-8"
-        )
+        record: dict[str, object] = {
+            "wo": "finished-request", "zone": "hooks", "tree": str(tree), "joined": "fixture-joined"
+        }
+        if published:
+            record["published"] = {
+                "state": "published", "step": None, "reason": None,
+                "commit": "a" * 40, "change_id": "b" * 32, "time": "fixture-published", "read_back": "local",
+            }
+        (records / "finished-request.landed.json").write_text(json.dumps(record), encoding="utf-8")
         manifest = team / "fixture.toml"
         manifest.write_text(
             'product = "effort-guard-fixture"\nlocal_only = true\n'
@@ -47,10 +64,11 @@ def test_hook_entry_joins_real_dirty_folders(tmp_path: Path, leftover: bool) -> 
             "PYTHONPATH": str(ROOT / "lib"),
             "PYTHONNOUSERSITE": "1",
             "PYTHONDONTWRITEBYTECODE": "1",
-            env_name("CODETEAM_HOME"): str(ROOT),
+            env_name("CODETEAM_HOME"): str(notifications),
             env_name("CODETEAM_SWT"): str(checkout),
             env_name("CODETEAM_MANIFEST"): str(manifest),
             env_name("CODETEAM_SESSION"): "Coord-Fixture",
+            env_name("CODETEAM_ZONE"): "hooks",
         }
         event = {"tool_name": "Agent", "tool_input": {
             "subagent_type": "request-lead", "description": "A fixture request", "prompt": "Fixture only"
@@ -60,14 +78,20 @@ def test_hook_entry_joins_real_dirty_folders(tmp_path: Path, leftover: bool) -> 
             input=json.dumps(event), cwd=checkout, env=env, capture_output=True, text=True,
         )
         assert result.returncode == 0, result.stderr or result.stdout
-        assert result.stderr == ""
-        if leftover:
+        if denied:
+            assert result.stderr == ""
             decision = json.loads(result.stdout)["hookSpecificOutput"]
             assert decision["hookEventName"] == "PreToolUse"
             assert decision["permissionDecision"] == "deny"
             reason = decision["permissionDecisionReason"]
-            assert str(tree) in reason
-            assert "on-disk-after-landed" in reason
-            assert "make zone-clean" in reason
+            cleanup = next(line for line in reason.splitlines() if str(tree) in line)
+            assert "on-disk-after-landed" in cleanup
+            assert "make zone-clean" in cleanup
         else:
             assert result.stdout == ""
+            if leftover:
+                assert str(tree) in result.stderr
+                assert "on-disk-after-landed" in result.stderr
+                assert "make zone-clean" not in result.stderr
+            else:
+                assert result.stderr == ""

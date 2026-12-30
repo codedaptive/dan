@@ -99,7 +99,9 @@ def _record_rows(files, git, readable: dict) -> tuple[set[DirtyFolder], set[Dirt
             continue
         row = DirtyFolder(
             record["tree"], f"on-disk-after-{state}" if state else "on-disk-unjoined", CLEAN_COMMAND,
-            _zone(record), _stem(name), "joined" if state == "landed" or "joined" in record else "unjoined",
+            _zone(record), _stem(name),
+            "joined" if state == "landed" or "joined" in record
+            else "retired-before-join" if state == "retired" else "unjoined",
         )
         (residue if state else active).update((row, *_build_rows(is_dir, git, row, record.get("paths"))))
     return residue, active

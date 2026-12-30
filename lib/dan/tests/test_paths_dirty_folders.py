@@ -119,9 +119,21 @@ def test_dirty_folders(records, folders, ledger, expected, tracked, raw_records,
         DirtyFolder("/t/wo/shared/alpha", "unreadable-record", "make zone-clean", "shared", "alpha", "unjoined"),
     ), (), id="unreadable-conflicting-publication"),
     pytest.param("alpha.retired.json", {}, None, (
-        DirtyFolder("/t/wo/shared/alpha", "build-output:target", "make zone-clean", "shared", "alpha", "unjoined"),
-        DirtyFolder("/t/wo/shared/alpha", "on-disk-after-retired", "make zone-clean", "shared", "alpha", "unjoined"),
+        DirtyFolder("/t/wo/shared/alpha", "build-output:target", "make zone-clean", "shared", "alpha", "retired-before-join"),
+        DirtyFolder("/t/wo/shared/alpha", "on-disk-after-retired", "make zone-clean", "shared", "alpha", "retired-before-join"),
     ), (), id="retired-without-join"),
+    pytest.param("alpha.json", {"retired": True}, None, (
+        DirtyFolder("/t/wo/shared/alpha", "build-output:target", "make zone-clean", "shared", "alpha", "retired-before-join"),
+        DirtyFolder("/t/wo/shared/alpha", "on-disk-after-retired", "make zone-clean", "shared", "alpha", "retired-before-join"),
+    ), (), id="inline-retired-without-join"),
+    pytest.param("alpha.retired.json", {}, ("published", None, None), (
+        DirtyFolder("/t/wo/shared/alpha", "build-output:target", "make zone-clean", "shared", "alpha", "retired-before-join"),
+        DirtyFolder("/t/wo/shared/alpha", "on-disk-after-retired", "make zone-clean", "shared", "alpha", "retired-before-join"),
+    ), (), id="retired-without-join-conflicting-publication"),
+    pytest.param("alpha.json", {"joined": True, "retired": True}, ("failed", "zone-test", "test failed"), (
+        DirtyFolder("/t/wo/shared/alpha", "build-output:target", "make zone-clean", "shared", "alpha", "failed", "zone-test", "test failed"),
+        DirtyFolder("/t/wo/shared/alpha", "on-disk-after-retired", "make zone-clean", "shared", "alpha", "failed", "zone-test", "test failed"),
+    ), (), id="joined-then-retired"),
     pytest.param("alpha.json", {"joined": True}, None, (
         DirtyFolder("/t/wo/shared/alpha", "build-output:target", "make zone-clean", "shared", "alpha", "joined"),
         DirtyFolder("/t/wo/shared/alpha", "on-disk-after-joined", "make zone-clean", "shared", "alpha", "joined"),

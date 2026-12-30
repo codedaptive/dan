@@ -34,6 +34,16 @@ class LocalPorts(LocalGit):
         return partial(Team.is_user, Team)
 
 
+def lead_dirty_folders(publication_reader: Callable) -> Callable:
+    def scan(files, git, records):
+        from dan.paths.dirty_folders import dirty_folders
+
+        return dirty_folders(files, git, records,
+                             publication=publication_reader(files, records.parent.parent))
+
+    return scan
+
+
 def session(*, worktree=False):
     from pathlib import Path
     from dan.hooks.session import Session

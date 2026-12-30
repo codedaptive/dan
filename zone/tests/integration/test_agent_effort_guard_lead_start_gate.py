@@ -1,6 +1,8 @@
 # codechi:test zit
 """Run the dirty folders gate of agent-effort-guard at lead start and inspect its answer and records."""
 import json
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -19,7 +21,6 @@ def dirty_check(scan, calls, error=False):
 
 @pytest.mark.parametrize("tool", ["Agent", "Task", "spawn_agent", "collaborationspawn_agent"])
 @pytest.mark.parametrize("agent, fields, state", [
-    pytest.param("request-lead", {}, "dirty", id="dirty"),
     pytest.param("request-lead", {}, "dirty-log-unwritable", id="dirty-log-unwritable"),
     pytest.param("request-lead", {}, "clean", id="clean"),
     pytest.param("request-lead", {}, "unreadable-folder", id="unreadable-folder"),
@@ -40,19 +41,16 @@ def test_dirty_folders_gate(tmp_path, tool, agent, fields, state):
 
     records = tmp_path / "team/land/wo"
     folder = str(tmp_path / "team/wo/hooks/old-req")
-    dirty = (
-        DirtyFolder(folder, "on-disk-after-landed", "make zone-clean"),
-        DirtyFolder(str(tmp_path / "team/wo/hooks/x/__pycache__"), "build-output __pycache__", "make zone-clean"),
-    )
     unreadable = {
         "unreadable-folder": ("old-req.landed.json",),
         "unreadable-missing": ("missing.retired.json", "other.json"),
         "already-logged": ("old-req.landed.json",),
         "dirty-log-unwritable": ("old-req.landed.json",),
     }.get(state, ())
-    scan = DirtyScan(dirty if state in ("dirty", "dirty-log-unwritable") else (
-        (DirtyFolder(folder, "unreadable-record", "make zone-clean"),) if state == "unreadable-folder" else ()
-    ), unreadable)
+    scan = DirtyScan(
+        (DirtyFolder(folder, "unreadable-record", "make zone-clean"),)
+        if state in ("unreadable-folder", "dirty-log-unwritable") else (), unreadable
+    )
     calls = []
     codex = tool not in ("Agent", "Task")
     base = ({"agent_type": agent, "task_name": "A task description", "message": "Do the task"} if codex
@@ -64,7 +62,7 @@ def test_dirty_folders_gate(tmp_path, tool, agent, fields, state):
 
     def prepare(ctx):
         ctx.ports.proc.programs[str(tmp_path / "ct/v2/bin/codeteam2")] = lambda invocation: (0.0, Result(0, b""))
-        if state == "unreadable-folder":
+        if state in ("unreadable-folder", "dirty-log-unwritable"):
             ctx.ports.files.ensure_folder(folder)
         if state == "dirty-log-unwritable":
             log = fault_log_path(tmp_path / "home")
@@ -82,7 +80,7 @@ def test_dirty_folders_gate(tmp_path, tool, agent, fields, state):
                            env_name("CODETEAM_MANIFEST"): manifest})
     assert result.returncode == 0
     assert calls == ([tmp_path / "team/land/wo"] if agent == "request-lead" else [])
-    if state in ("dirty", "dirty-log-unwritable", "unreadable-folder"):
+    if state in ("dirty-log-unwritable", "unreadable-folder"):
         assert result.stdout
         output = json.loads(result.stdout)
         assert set(output) == {"hookSpecificOutput"}
@@ -91,14 +89,7 @@ def test_dirty_folders_gate(tmp_path, tool, agent, fields, state):
         assert hook["hookEventName"] == "PreToolUse"
         assert hook["permissionDecision"] == "deny"
         lines = hook["permissionDecisionReason"].splitlines()
-        expected = [(folder, "on-disk-after-landed"),
-                    (str(tmp_path / "team/wo/hooks/x/__pycache__"), "build-output __pycache__")] if state in ("dirty", "dirty-log-unwritable") else [
-                        (folder, "unreadable-record")]
-        assert all(any(name in line and why in line and "make zone-clean" in line for line in lines)
-                   for name, why in expected)
-        if state == "dirty-log-unwritable":
-            assert len({next(i for i, line in enumerate(lines) if name in line and why in line
-                             and "make zone-clean" in line) for name, why in expected}) == len(expected)
+        assert any(folder in line and "unreadable-record" in line and "make zone-clean" in line for line in lines)
     elif state == "drop":
         assert_updated(result, base)
         rows = dropped_row(result, tmp_path)
@@ -141,3 +132,111 @@ def test_dirty_folders_gate(tmp_path, tool, agent, fields, state):
         assert list(argv[1:6]) == ["say", manifest, "general", "ccdan", "NOTE"]
         assert argv[6] == ("hooks" if state == "unreadable-folder" else "orc")
         assert invocation.new_session
+
+
+@pytest.mark.parametrize("tool", ["Agent", "Task", "spawn_agent", "collaborationspawn_agent"])
+@pytest.mark.parametrize("lead_zone, entries, denied, recipient", [
+    pytest.param("hooks", (("hooks", "request-0", None),), False, None, id="joined-pending-tests"),
+    pytest.param("shared", (("orc", "spec-agy-grok-drivers", None),), False, None,
+                 id="joined-cross-lane-retirement"),
+    pytest.param("hooks", (("hooks", "request-0", ("push-pending", None, None)),), False, None,
+                 id="joined-pending-verified-push"),
+    pytest.param("hooks", (("hooks", "request-0", ("failed", "tests", "proof-failed")),), False, None,
+                 id="failed-landing"),
+    pytest.param("hooks", (("hooks", "request-0", ("published", None, None)),), True, "hooks",
+                 id="published-same-owner"),
+    pytest.param("hooks", (("loop", "request-0", ("published", None, None)),), False, "loop",
+                 id="published-other-owner"),
+    pytest.param("hooks", (("hooks", "retired-unjoined", None),), True, None, id="retired-same-owner"),
+    pytest.param("hooks", (("loop", "retired-unjoined", None),), False, None, id="retired-other-owner"),
+    pytest.param("hooks", (("hooks", "request-0", None), ("loop", "request-1", ("published", None, None)),
+                           ("orc", "retired-unjoined", None)), False, "loop", id="mixed-other"),
+    pytest.param("hooks", (("hooks", "request-0", ("push-pending", None, None)),
+                           ("hooks", "request-1", ("published", None, None))), True, "hooks", id="mixed-same"),
+])
+def test_dirty_folders_gate_lifecycle(tmp_path, tool, lead_zone, entries, denied, recipient):
+    from dan.failures.read_faults import read_faults
+    from dan.model.process import Result
+    from dan.paths.fault_log import fault_log_path
+    from dan.program.hooks import lead_dirty_folders
+
+    records = tmp_path / "team/land/wo"
+    folders = {(zone, request): str(tmp_path / "team/wo" / zone / request) for zone, request, _ in entries}
+    observations = {(zone, request): observation for zone, request, observation in entries}
+    observed = []
+    publication = SimpleNamespace(observe=lambda zone, request: (
+        observed.append((zone, request)), observations.get((zone, request)))[1])
+    factory_calls = []
+
+    def factory(files, team_root):
+        factory_calls.append((files, team_root))
+        return publication
+
+    codex = tool not in ("Agent", "Task")
+    task = "shared-agy-grok-drivers" if lead_zone == "shared" else "A task description"
+    base = ({"agent_type": "request-lead", "task_name": task, "message": "Do the task"}
+            if codex else payload("request-lead", description=task)["tool_input"])
+    data = {"session_id": "session-123", "tool_name": tool, "tool_input": base}
+    manifest = str(tmp_path / "team/manifest.toml")
+
+    def prepare(ctx):
+        ctx.ports.proc.programs[str(tmp_path / "ct/v2/bin/codeteam2")] = lambda invocation: (0.0, Result(0, b""))
+        ctx.ports.files.ensure_folder(records)
+        for (zone, request), folder in folders.items():
+            ctx.ports.files.ensure_folder(Path(folder) / "__pycache__")
+            ctx.ports.git.init(folder)
+            retired = request == "retired-unjoined"
+            ctx.ports.files.write_text(records / f"{request}{'.retired' if retired else ''}.json", json.dumps({
+                "tree": folder, "zone": zone, **({} if retired else {"joined": 1}),
+            }))
+
+    result = run_hook(tmp_path, data, dirty_folders=lead_dirty_folders(factory), prepare=prepare,
+                      env={env_name("CODETEAM_SWT"): str(tmp_path / "team/workcrews" / lead_zone / "checkout"),
+                           env_name("CODETEAM_ZONE"): lead_zone, env_name("CODETEAM_MANIFEST"): manifest})
+    assert result.returncode == 0
+    assert factory_calls == [(result.files, tmp_path / "team")]
+    hook = json.loads(result.stdout).get("hookSpecificOutput", {}) if result.stdout else {}
+    assert (hook.get("permissionDecision") == "deny") is denied
+    invocations = [p.invocation for p in result.proc.processes.values()]
+    assert len(invocations) == (1 if recipient else 0)
+    if recipient:
+        argv = invocations[0].argv
+        assert list(argv[1:7]) == ["say", manifest, "general", "ccdan", "NOTE", recipient]
+        assert invocations[0].new_session
+    visible = "\n".join((hook.get("permissionDecisionReason", ""), hook.get("additionalContext", ""), result.stderr,
+                         *(p.argv[7] for p in invocations)))
+    for zone, request, observation in entries:
+        folder = folders[zone, request]
+        assert folder in visible
+        assert any(folder in line and "build-output:__pycache__" in line for line in visible.splitlines())
+        retired = request == "retired-unjoined"
+        published = observation is not None and observation[0] == "published"
+        if retired or published:
+            output = hook.get("permissionDecisionReason", "") if zone == lead_zone else result.stderr
+            lines = output.splitlines()
+            if zone == lead_zone:
+                assert any(f"{folder}:" in line and "build-output:__pycache__" not in line
+                           and "make zone-clean" in line for line in lines)
+            else:
+                assert any(line.startswith(f"{folder}:") and "build-output:__pycache__" not in line
+                           and (zone in line[len(folder) + 1:].split() and "make zone-clean" in line
+                                if published else "retired-before-join" in line) for line in lines)
+            assert any(f"{folder}:" in line and "build-output:__pycache__" in line
+                       and ("make zone-clean" in line if zone == lead_zone or published
+                            else "make zone-clean" not in line) for line in lines)
+            if retired:
+                assert (zone, request) not in observed
+                assert all(folder not in p.argv[7] for p in invocations)
+                if zone != lead_zone:
+                    assert not any(folder in line and "make zone-clean" in line for line in lines)
+        elif observation is None or observation[0] in ("push-pending", "failed"):
+            assert not any(folder in line and "make zone-clean" in line for line in visible.splitlines())
+        if observation is not None and observation[0] == "failed":
+            assert "tests" in visible
+            assert "proof-failed" in visible
+            assert read_faults(result.files, fault_log_path(tmp_path / "home"), 0, float("inf")) == []
+    if recipient:
+        published = next((zone, request) for zone, request, observation in entries
+                         if observation is not None and observation[0] == "published")
+        assert folders[published] in invocations[0].argv[7]
+        assert "make zone-clean" in invocations[0].argv[7]
