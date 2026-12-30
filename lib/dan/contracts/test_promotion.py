@@ -1,6 +1,5 @@
 # codechi:test rit
 import json
-from pathlib import Path
 
 import pytest
 
@@ -193,7 +192,7 @@ def test_close_evidence(promotion_policy, promotion_case, tmp_path):
 def test_order(promotion_policy, promotion_case, tmp_path):
     from dan.model.order_identity import OrderIdentity
 
-    policy, wire = promotion_policy
+    policy, check_wire = promotion_policy
     store = tmp_path / "store"
     if "invalid_cut" in promotion_case:
         cut = promotion_case["invalid_cut"]
@@ -202,32 +201,27 @@ def test_order(promotion_policy, promotion_case, tmp_path):
                        done_when=cut["done_when"], at=cut["at"], actor=cut["actor"], parent=cut["parent"])
         assert error.value.outcome == "group-required"
         return
-    cut, read = promotion_case["request"]
-    args = dict(store=store, group=cut["group"], goal=cut["goal"], done_when=cut["done_when"],
-                at=cut["at"], actor=cut["actor"], parent=cut.get("parent"),
-                depends_on=tuple(cut.get("depends_on", ())))
-    record = policy.cut(cut["id"], **args)
-    assert record["id"] == cut["id"]
-    if promotion_case.get("repeat"):
-        with pytest.raises(PolicyFault) as error:
-            policy.cut(cut["id"], **args)
-        assert error.value.outcome == "record-exists"
-        if wire is not None:
-            assert wire.result.returncode == 3
-    expected = promotion_case["expected"][1]["record"]
-    actual = policy.order(read["id"], store=store)
-    if expected is None:
-        assert actual is None
-        return
-    if wire is not None and "pinned" in promotion_case:
-        pinned = promotion_case["pinned"]
-        revision = Path(wire.argv[0]).with_name("revision")
-        if revision.is_file() and revision.read_text().startswith(pinned["revision"]):
-            for raw in (record, json.loads(wire.result.stdout)["record"]):
-                assert {name: raw[name] for name in pinned["record"]} == pinned["record"]
-    assert actual == OrderIdentity(order=expected["id"], group=expected["group"], parent=expected["parent"],
-                                   goal=expected["goal"], done_when=expected["done_when"],
-                                   attempt_of=expected["attempt_of"], dependencies=tuple(expected["dependencies"]))
+    steps = promotion_case["request"]
+    for cut, read, answer in zip(steps[::2], steps[1::2], promotion_case["expected"][1::2], strict=True):
+        args = dict(store=store, group=cut["group"], goal=cut["goal"], done_when=cut["done_when"],
+                    at=cut["at"], actor=cut["actor"], parent=cut.get("parent"),
+                    depends_on=tuple(cut.get("depends_on", ())))
+        record = policy.cut(cut["id"], **args)
+        assert record["id"] == cut["id"]
+        if promotion_case.get("repeat"):
+            with pytest.raises(PolicyFault) as error:
+                policy.cut(cut["id"], **args)
+            assert error.value.outcome == "record-exists"
+            refusal = check_wire and policy.proc.result
+        expected = answer["record"]
+        actual = policy.order(read["id"], store=store)
+        assert actual == (None if expected is None else OrderIdentity(
+            order=expected["id"], group=expected["group"], parent=expected["parent"], goal=expected["goal"],
+            done_when=expected["done_when"], attempt_of=expected["attempt_of"],
+            dependencies=tuple(expected["dependencies"])))
+        if check_wire and promotion_case.get("repeat"):
+            check_wire(promotion_case["pinned"], record, refusal)
+
 
 @pytest.mark.parametrize("promotion_case", ["cut-new", "cut-duplicate", "cut-case-clash", "cut-successor"], indirect=True)
 def test_cut(promotion_policy, promotion_case, tmp_path):
