@@ -15,7 +15,7 @@ def test_handoff_path(ledger, seat, expected):
     assert handoff_path(ledger, seat) == expected
 
 
-@pytest.mark.parametrize("seat", ["a/b", "", ".."])
+@pytest.mark.parametrize("seat", ["a/b", "", ".", ".."])
 def test_handoff_path_refused(seat):
     with pytest.raises(TeamMemoryError):
         handoff_path(Path("/t/ledger"), seat)

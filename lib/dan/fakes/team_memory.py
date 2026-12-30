@@ -8,6 +8,7 @@ from dan.model.handoff import Handoff
 from dan.model.milestone_status import MilestoneStatus
 from dan.model.question_record import QuestionRecord
 from dan.model.require_repo_handoff import require_repo_handoff
+from dan.model.require_seat import require_seat
 from dan.model.retire_outcome import RetireOutcome
 from dan.model.team_memory_error import TeamMemoryError
 
@@ -50,10 +51,12 @@ class FakeTeamMemory:
 
     def write_handoff(self, handoff: Handoff) -> None:
         require_repo_handoff(self._central)
+        require_seat(handoff.seat)
         self._handoffs[handoff.seat] = handoff
 
     def handoff(self, seat: str) -> Handoff | None:
         require_repo_handoff(self._central)
+        require_seat(seat)
         return self._handoffs.get(seat)
 
     def decide(self, decision: Decision) -> list[RetireOutcome]:

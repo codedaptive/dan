@@ -191,7 +191,8 @@ def test_queue_refresh_sends_commands_for_harness(command_seat, harness):
 
 
 @pytest.mark.parametrize("harness", ["claude", "codex"])
-def test_refresh_at_point_queues_compact_and_resume(command_seat, harness):
+@pytest.mark.parametrize("skill_present", [True, False], ids=["skill-present", "skill-absent"])
+def test_refresh_at_point_queues_compact_and_resume(command_seat, harness, skill_present):
     from dan.scheduler.runtime_refresh_at_point import refresh_at_point
 
     rt, seat, state, _ = command_seat
@@ -200,14 +201,25 @@ def test_refresh_at_point_queues_compact_and_resume(command_seat, harness):
     rt.files.data[str(rt.team.dir / "ledger/ctx-state.json")] = json.dumps({
         "session": "sid-a", "prompted": 100.0, "at": 364_000,
     })
+    if skill_present:
+        rt.files.data[str(rt.team.dir / "claude/skills/seat-resume/SKILL.md")] = "resume steps"
     assert refresh_at_point(rt, {"a": "idle"}, state, 100.0, set(), {"a": seat}) == ["a"]
-    bodies = [row["body"] for row in rt.store.pending("a")]
+    rows = rt.store.pending("a")
+    bodies = [row["body"] for row in rows]
     assert len(bodies) == 2
+    assert [row["kind"] for row in rows] == ["RUNTIME", "RUNTIME"]
+    assert state["a"]["refresh_mids"] == [row["id"] for row in rows]
     if harness == "codex":
         assert bodies[0] == "/compact"
     else:
         assert bodies[0].startswith("/compact ")
-    assert "recover-from-compact" in bodies[1]
+    assert "team/claude/skills/seat-resume/SKILL.md" in bodies[1]
+    resume = bodies[1].lower()
+    charter = resume.index("charter")
+    handoff = resume.index("handoff --read")
+    moot = resume.index("moot", handoff)
+    assert charter < handoff < moot
+    assert "own" in resume[max(handoff + len("handoff --read"), moot - 80):moot + 80]
 
 
 @pytest.mark.parametrize("result,cost,quota", [
@@ -227,22 +239,28 @@ def test_record_turn_preserves_codex_cost_and_quota(turn_source, result, cost, q
     assert rec["quota"] == quota
 
 
-@pytest.mark.parametrize("result,held", [
+@pytest.mark.parametrize("result,held,recovery", [
     pytest.param(CodexTurn(120, 10.0, None, "gpt-5", "done", None, None, 19.0, None),
-                 True, id="turn-without-end-held"),
-    pytest.param(None, False, id="unavailable-turn"),
+                 True, False, id="turn-without-end-held"),
+    pytest.param(None, False, False, id="unavailable-turn"),
     pytest.param(CodexTurn(120, 10.0, None, "gpt-5", "done", None, None, 19.0, 20.0),
-                 True, id="end-at-delivery-held"),
+                 True, False, id="end-at-delivery-held"),
     pytest.param(CodexTurn(120, 10.0, None, "gpt-5", "done", None, None, 19.0, 21.0),
-                 False, id="end-after-delivery-released"),
+                 False, False, id="end-after-delivery-released"),
+    pytest.param(CodexTurn(120, 10.0, None, "gpt-5", "done", None, None, 19.0, 21.0),
+                 True, True, id="recovery-generic-end-held"),
+    pytest.param(CodexTurn(120, 10.0, None, "gpt-5", "", None, None, None, 21.0),
+                 True, True, id="recovery-aborted-end-held"),
+    pytest.param(None, True, True, id="recovery-unavailable-turn-held"),
 ])
-def test_refresh_in_progress_uses_codex_turn_end(turn_source, result, held):
+def test_refresh_in_progress_uses_codex_turn_end(turn_source, result, held, recovery):
+    from dan.scheduler.constants import RESUME_LINE
     from dan.scheduler.refresh_in_progress import refresh_in_progress
 
     rt, source, _, _ = turn_source
     source("codex", result)
     rt.store = loop.FakeStore()
-    mid = rt.store.add("runtime", "loop", "RUNTIME", "a", "a", "/compact")
+    mid = rt.store.add("runtime", "loop", "RUNTIME", "a", "a", RESUME_LINE if recovery else "/compact")
     rt.store.mark(mid, "delivered")
     rec = {"harness": "codex", "session_dir": "/seat", "refresh_mids": [mid],
            "last_mids": [mid], "delivered_at": 20.0}

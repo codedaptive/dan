@@ -13,6 +13,8 @@ def codex_thread(ctx) -> None:
     record = {"harness": "codex", "thread_id": payload["session_id"], "source": payload.get("source")}
     if payload.get("transcript_path"):
         record["rollout"] = payload["transcript_path"]
+    if start_id := ctx.env.get("CODETEAM_START_ID"):
+        record["start_id"] = start_id
     folder = team_session_key(ctx.ports.team, ctx.env).home
     ctx.ports.files.ensure_folder(folder)
     ctx.ports.files.write(folder / ".thread.json", json.dumps(record))

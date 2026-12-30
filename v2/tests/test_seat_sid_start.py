@@ -13,7 +13,8 @@ def test_start_keeps_earlier_sids_on_disk_and_in_tick(tmp_path, monkeypatch):
     clock = [1000.0]
     monkeypatch.setattr(loop.clock, "now", lambda: clock[0])
     sids = iter(["sid-first", "sid-second"])
-    monkeypatch.setattr(team, "write_launch_script", lambda s, resume_sid=None, mail=None:
+    monkeypatch.setattr(team, "write_launch_script",
+                        lambda s, resume_sid=None, mail=None, start_id=None, binding=None, delivery_id=None:
                         (tmp_path / "launch.sh", resume_sid or next(sids)))
     store = loop.FakeMailStore(loop.clock)
     rt = make_runtime(team, log=lambda _: None, store=store)
@@ -42,7 +43,8 @@ def test_start_keeps_disk_and_unsaved_tick_sids(tmp_path, monkeypatch):
     team.save_state({"a": {"sid": "A"}})
     st = {"a": {"sid": "B", "earlier_sids": [{"sid": "A", "ended_at": 1500.0}]}}
     monkeypatch.setattr(loop.clock, "now", lambda: 3000.0)
-    monkeypatch.setattr(team, "write_launch_script", lambda s, resume_sid=None, mail=None:
+    monkeypatch.setattr(team, "write_launch_script",
+                        lambda s, resume_sid=None, mail=None, start_id=None, binding=None, delivery_id=None:
                         (tmp_path / "launch.sh", "C"))
     store = loop.FakeMailStore(loop.clock)
     rt = make_runtime(team, log=lambda _: None, store=store)

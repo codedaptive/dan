@@ -293,7 +293,12 @@ class Roles(Resources):
             )
         for n in [*t.staff(), *lanes]:
             f = outd / ("orc.md" if n == "orc" else f"{n}.md")
-            self.ports.files.write_text(f, self.ports.files.read_text(f) + self.folders_section(t, team, n))
+            self.ports.files.write_text(
+                f,
+                self.ports.files.read_text(f)
+                + self.folders_section(t, team, n)
+                + self.render(common["recovery_rule"], {**common, "seat": n}),
+            )
         if t.local_only:
             note = (
                 "\n## Test mode\n\nThis team is a test of codeteam. Keep all work local: "

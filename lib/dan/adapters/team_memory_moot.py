@@ -1,3 +1,4 @@
+import json
 from itertools import pairwise
 from operator import itemgetter
 
@@ -7,6 +8,7 @@ from dan.adapters.moot.moot_headers import MOOT_HEADERS
 from dan.adapters.moot.moot_url import MOOT_URL
 from dan.adapters.moot.next_fact_time import next_fact_time
 from dan.adapters.moot.read_answer import read_answer
+from dan.adapters.moot.read_handoff import read_handoff
 from dan.adapters.moot.reply_items import reply_items
 from dan.adapters.moot.retire_read_back import retire_read_back
 from dan.model.decision import Decision
@@ -14,6 +16,7 @@ from dan.model.errors import NetworkError
 from dan.model.handoff import Handoff
 from dan.model.milestone_status import MilestoneStatus
 from dan.model.require_repo_handoff import require_repo_handoff
+from dan.model.require_seat import require_seat
 from dan.model.retire_outcome import RetireOutcome
 from dan.model.team_memory_error import TeamMemoryError
 from dan.ports.net import Net
@@ -31,7 +34,7 @@ def _fields(fact: dict) -> tuple[str, str, str]:
 
 
 class MootTeamMemory:
-    def __init__(self, net: Net, team: str, product: str, questions: TeamQuestions, *,
+    def __init__(self, net: Net, team: str, handoff_team_id: str, questions: TeamQuestions, *,
                  url: str = MOOT_URL, central: bool = False) -> None:
         self._central = central
         self._net = net
@@ -40,7 +43,7 @@ class MootTeamMemory:
         self._team = team
         self._decision = f"decision {team}"
         self._status = f"milestone status {team}"
-        self._product = product
+        self._handoff_team_id = handoff_team_id
         self.ask = questions.ask
         self.close = questions.close
         self.open_questions = questions.open_questions
@@ -124,26 +127,19 @@ class MootTeamMemory:
         return MilestoneStatus(*_fields(latest)) if latest is not None else None
 
     def _key(self, seat: str) -> str:
-        return f"seat/{self._product}/{seat}/handoff"
+        require_seat(seat)
+        return f"seat/{self._handoff_team_id}/{seat}/handoff"
 
     def write_handoff(self, handoff: Handoff) -> None:
         require_repo_handoff(self._central)
         key = self._key(handoff.seat)
-        self._call("moot_file_memory", content=handoff.text, subject=key, location=key,
-                   event_time=handoff.written_at)
+        self._call("moot_file_memory", content=json.dumps({"team": self._handoff_team_id, "text": handoff.text}),
+                   kind="structured_json", subject=key, location=key, event_time=handoff.written_at)
 
     def handoff(self, seat: str) -> Handoff | None:
         require_repo_handoff(self._central)
-        key = self._key(seat)
-        hits = self._items("moot_memory_search", "results", ("memory_id", "subject"), query=key, limit=100)
-        positions = {hit["memory_id"]: i for i, hit in enumerate(hits) if hit["subject"] == key}
-        if not positions:
+        found = read_handoff(self._items, self._key(seat), self._handoff_team_id, utc_epoch)
+        if found is None:
             return None
-        memories = self._items("moot_memory_get", "memories", ("memory_id", "filed_at", "event_time", "content"),
-                               readable={"filed_at": utc_epoch}, memory_ids=list(positions))
-        if not memories:
-            return None
-        if any(m["memory_id"] not in positions for m in memories):
-            raise TeamMemoryError("moot_memory_get: unrequested memory_id in memories")
-        last = max(memories, key=lambda m: (m["filed_at"], positions[m["memory_id"]]))
-        return Handoff(seat, stamp(utc_epoch(last["filed_at"]), Stamp.UTC), last["content"])
+        filed, text = found
+        return Handoff(seat, stamp(filed, Stamp.UTC), text)

@@ -8,6 +8,34 @@ from dan.runtime.roles_landing import history_words, landing_note
 
 from .resources import Resources
 
+RECOVERY_RULE = """
+## Recovery at start, resume and compaction
+
+You are seat `{{seat}}` of the team named by your manifest. At every start, resume and compaction, take these steps in
+order before any queued work. They come before the start steps elsewhere in this file and in your agent file, and a later step
+there that says to read your handoff is met by step 2. Where your setup provides it, `/seat-resume {{seat}}` asks for
+this recovery (the argument is your seat key, not your display name); without it, follow the steps yourself.
+
+1. Read the product mission in the charter.
+2. Read your handoff with `{{handoff}} --read`: that manifest, no seat name added, and never from a file. You write it
+   with `{{handoff}}` (text on stdin). An older record stored under a product key is never used or modified. Your
+   part is to read and write your handoff only through these commands. Validating which team wrote it is TeamMemory's
+   part: do not inspect raw keys or metadata, or read anything further to settle it.
+3. Where the team's memory backend is MOOT, recall this seat's own journal and the memories that bear on its work in
+   this team.
+4. If the handoff is missing, unreadable or older than your last recorded turn, or its provenance is unproven (its team
+   is missing or is another team), or the recall fails, consult the newest earlier local transcript that you are
+   authorized to read for this same team and seat, only as far as you need, and name it as your source. Do not use an
+   unproven handoff; leave its record untouched. Look no wider: no other seat's or team's records or transcripts, and
+   never an older product-key record.
+5. Check what you recovered against newer instructions, the current spec and the records. A newer instruction or state
+   replaces the recovered one; say what it replaced. Holds, freezes and pending questions stay in force. Do not repeat
+   a send, landing, answer or filing that the records show as done.
+6. Set aside any mail already visible in the prompt that started this turn, and do not act on it during recovery. End
+   the recovery turn with the next unfinished action named. Then apply newer mail, that mail included, before you
+   resume work.
+"""
+
 
 class RoleValues(Resources):
     history_words = staticmethod(history_words)
@@ -107,6 +135,7 @@ class RoleValues(Resources):
             "cmd_await": t.cmd("await"),
             "link_say": f"{codeteam2} say {t.manifest}",
             "handoff": f"{codeteam2} handoff {t.manifest}",
+            "recovery_rule": RECOVERY_RULE if "v2" in t.m else "",
             "director": director_line(t),
             "decide_cmd": f"{codeteam2} decide {t.manifest}",
             "decisions_cmd": f"{codeteam2} decisions {t.manifest}",

@@ -75,6 +75,6 @@ class FakeTeam(SessionList):
 
     launched = None
 
-    def write_launch_script(self, s, resume_sid=None, mail=None):
+    def write_launch_script(self, s, resume_sid=None, mail=None, start_id=None, binding=None, delivery_id=None):
         self.launched = (s.key, mail)
         return self.dir / "launch.sh", "sid-1"

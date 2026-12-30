@@ -16,14 +16,35 @@ from .last_turn_end import last_turn_end
 from .late_exit_dialog import late_exit_dialog
 from .pending_request import pending_request
 from .plan import plan
-from .refresh_in_progress import refresh_in_progress
+from .recovery_evidence import record_verified_turn_start
+from .recovery_no_turn import _recovery_kinds, clear_recovery_no_turn
+from .recovery_turn import compaction_recovery, recovery_turn
+from .refresh_in_progress import refresh_in_progress, tracked_recovery
 from .restart_marked import restart_marked
+from .runtime_deliver import _thread_id
 from .settle_startup_mail import settle_startup_mail
 from .start_or_hold import start_or_hold
 from .tabs_in_use import tabs_in_use
 from .timed_wake_sent import timed_wake_sent
 from .transcript_scan import _transcript_scan
 from .turn_source import TurnSource
+
+
+def _clear_binding(rt, s, rec: dict) -> None:
+    """Remove the codex-binding cause once the current start's thread record matches and no startup recovery is
+    pending. It releases no held mail."""
+    if ("codex-binding" in _recovery_kinds(rec) and not rec.get("recovery_pending")
+            and rec.get("start_id") is not None and getattr(s, "harness", "claude") == "codex"
+            and _thread_id(rt, s, rec) is not None):
+        clear_recovery_no_turn(rec, "codex-binding")
+        if "no_turn" not in rec:
+            rt.log(f"{s.key}: no-turn episode over: the current start's Codex thread record appeared")
+
+
+def _record_ordinary_turn(rt, key: str, rec: dict) -> None:
+    """Record an ended turn's start from its transcript, unless a recovery turn is still unproven."""
+    if not (rec.get("recovery_pending") or rec.get("recovery_compaction") or tracked_recovery(rt, rec)):
+        record_verified_turn_start(rt, key, rec)
 
 
 def tick(self):
@@ -57,9 +78,10 @@ def tick(self):
             rec["first_turn_seen"] = True
         first = k not in self.seen
         episode = rec.get("no_turn")
-        why = "loop started" if first else \
+        fenced = "recovery" in (episode or {})
+        why = None if fenced else "loop started" if first else \
             f"status {was} -> {s}" if was is not None and was != s else "completed a turn" if turned else None
-        if why is None and episode:
+        if why is None and episode and not fenced:
             if seq is not None and episode.get("seq") is not None and seq != episode["seq"]:
                 why = f"state_change_seq {episode['seq']} -> {seq}"
             else:
@@ -84,6 +106,8 @@ def tick(self):
             if episode:
                 rec.pop("no_turn", None)
                 self.log(f"{k}: no-turn episode over: {why}")
+        if rec.get("recovery_pending"):
+            recovery_turn(self, k, rec, s, now)
         self.seen.add(k)
         if s == "working" or turned:
             rec["worked_at"] = now
@@ -99,6 +123,7 @@ def tick(self):
                 rec["stopping_at"] = None
         if turned or was == "working" and s in AT_INPUT:
             self.record_turn(k, rec)
+            _record_ordinary_turn(self, k, rec)
             ended.add(k)
         if s == "absent":
             rec.update({"view": None, "view_since": None, "view_alerted": False, "view_left": False,
@@ -106,6 +131,7 @@ def tick(self):
         if s == "absent" or (was != s and s != "blocked"):
             rec.update({"prompt_since": None, "prompt_first_seen": None, "prompt_pending": None})
         settle_startup_mail(self, k, rec, s, turn_before, now)
+        compaction_recovery(self, k, rec, s, now)
     self.ingest_v1_inboxes()
     sessions = {s.key: s for s in self.team.sessions()}
     held = {k for k in sessions if getattr(self.team, "held", lambda _k: False)(k)}
@@ -114,6 +140,7 @@ def tick(self):
             clean_idle_lane(self.ports, self.team, sessions[k], self.log)
         st[k]["clean_on_exit"] = None
     for k, s in sessions.items():
+        _clear_binding(self, s, st.get(k, {}))
         here = status.get(k, "absent")
         if here != "absent" and (here == "blocked" or st.get(k, {}).get("view")):
             try:

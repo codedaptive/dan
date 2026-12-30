@@ -1,4 +1,5 @@
 # codechi:test zut
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -123,3 +124,90 @@ def test_mode_start_memory(case):
     if case == "ordered":
         assert text.index("Your handoff (") < text.index("Open questions for Bob:") < text.index("Team decisions:")
         assert "\n\nOpen questions for Bob:" in text and "\n\nTeam decisions:" in text
+
+
+@pytest.mark.parametrize("seat,zone,backend,source,question_access", [
+    ("orc", None, "files", "compact", True),
+    ("kong", None, "moot", "compact", True),
+    ("widget", "packages/widget", "files", "compact", True),
+    ("widget", "packages/widget", "moot", "compact", True),
+    ("widget", "packages/widget", "files", "compact", False),
+    ("widget", "", "files", "compact", True),
+    ("widget", "", "moot", "compact", True),
+    ("widget", ".", "files", "compact", True),
+    ("widget", ".", "moot", "compact", True),
+    ("widget", "packages/widget", "files", "startup", True),
+], ids=["staff-files", "staff-moot", "active-files", "active-moot", "active-questions-denied",
+        "inactive-files", "inactive-moot", "whole-repo-files", "whole-repo-moot", "startup-control"])
+def test_mode_start_cold_start_recovery(seat, zone, backend, source, question_access):
+    env = {
+        "HOME": "/home/test", "CODETEAM_HOME": "/tools", "CODETEAM_RUNTIME": "herdr",
+        "CODETEAM_BIN": "/opt/dan/v2/bin/codeteam2", "CODETEAM_MANIFEST": "/config/example.toml",
+        "CODETEAM_SESSION": seat,
+    }
+    if zone is not None:
+        env.update(CODETEAM_ZONE=zone, CODETEAM_SWT="/team-x/workcrews/widget/repo")
+    inputs = hook_inputs(env, memory_grants=["repo questions read"] if question_access else [],
+                         seats=[{"key": seat, "display": seat, "home": None}])
+    files = inputs["ports"].files
+    files.ensure_folder("/config")
+    files.write_text("/config/example.toml", 'product = "named-team"\ncharter = "/config/charter.md"\n'
+                     f'[memory]\nbackend = "{backend}"\nrepo_url = "http://memory.invalid"\n')
+    files.write_text("/config/charter.md", "CHARTER-FIXTURE-TEXT")
+    inputs["ports"].team_memory.write_handoff(Handoff(seat, "2026-12-15T12:00:00Z", "private handoff text"))
+    inputs["ports"].team_memory.ask(QuestionRecord("q1", "2026-12-01", seat, "first"))
+    inputs["ports"].team_memory.decide(Decision("scope", "2026-12-03", seat, "decided"))
+    result = mode_start(Session(**inputs), {"source": source, "session_id": "current-session"})
+    text = inputs["stdout"].getvalue()
+    command = "/opt/dan/v2/bin/codeteam2 handoff /config/example.toml --read"
+    assert result is None
+    if source == "startup":
+        assert "Your handoff (2026-12-15)" in text
+        assert f"`{command}`" in text
+        assert "Open questions for Bob: 1" in text
+        assert "CHARTER-FIXTURE-TEXT" not in text
+        assert "transcript" not in text.lower()
+        return
+
+    lower = text.lower()
+    assert "CHARTER-FIXTURE-TEXT" in text
+    assert f"`{command}`" in text
+    assert text.index("CHARTER-FIXTURE-TEXT") < text.index(f"`{command}`")
+    assert re.findall(r"`([^`]*\bhandoff\b[^`]*)`", text) == [command]
+    assert "reports/handoff.md" not in text
+    assert "recover-from-compact" not in lower
+    if zone in ("packages/widget", "."):
+        if question_access:
+            assert "Open questions for Bob: 1" in text
+            assert "codeteam-question /config/example.toml list" in text
+        else:
+            assert "Open questions for Bob:" not in text
+            assert "codeteam-question /config/example.toml list" not in text
+        assert "Team decisions: 1" in text
+        assert "/opt/dan/v2/bin/codeteam2 decisions /config/example.toml" in text
+
+    paragraphs = lower.split("\n\n")
+    handoff_at = next(i for i, paragraph in enumerate(paragraphs) if command.lower() in paragraph)
+    moot_at = next(i for i, paragraph in enumerate(paragraphs) if "journal" in paragraph)
+    assert handoff_at < moot_at
+    moot = paragraphs[moot_at]
+    assert re.search(r"\b(?:only if|when)\b[^.!?]*\bteam\b[^.!?]*\b(?:uses?|using)\b[^.!?]*\bmoot\b", moot)
+    assert moot.index("journal") < moot.index("recall")
+    assert "memory" in moot
+    fallback = paragraphs[moot_at + 1]
+    for token in ("missing", "unreadable", "fail", "newest", "authorized", "prior", "local", "source"):
+        assert token in fallback
+    assert re.search(r"\b(stale|older)\b", fallback)
+    assert re.search(r"\b(?:same|current|your own) team\b", fallback)
+    assert re.search(r"\b(?:your|own) (?:own )?seat\b", fallback)
+    assert re.search(r"\b(?:never|do not|don't)\b[^.!?]*\b(?:another|other) seat(?:'s)? transcript\b", fallback)
+    assert "earlier seat-bound launch record" in fallback
+    assert re.search(r"\bhandoff\b[^.!?]*\b(?:unproven|not proven|cannot be proven|can't be proven|cannot establish|not established)\b|"
+                     r"\b(?:unproven|not proven|cannot prove|can't prove|cannot establish)\b[^.!?]*\bhandoff\b", fallback)
+    assert re.search(r"\b(?:missing|no) (?:current |same )?team\b|\bteam (?:is |was )?(?:missing|absent)\b", fallback)
+    assert re.search(r"\b(?:another|other|different) team\b", fallback)
+    reconciliation = paragraphs[moot_at + 2]
+    for token in ("mail", "instruction", "spec", "open", "record", "newer", "newest", "report", "hold", "freez", "question", "complet", "repeat"):
+        assert token in reconciliation
+    assert not re.search(r"\bhook\b", reconciliation)
+    assert re.search(r"\bprior transcript\b[^.!?]*\b(?:not|never)\b[^.!?]*\bproof\b[^.!?]*\b(?:this|current) recovery turn\b[^.!?]*\bcomplet", reconciliation)

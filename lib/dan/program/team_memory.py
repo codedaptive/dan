@@ -74,7 +74,7 @@ def team_memory(manifest: Team, manifest_path: str, team_home: Path, user_home: 
     url = _url(repo_url, "[memory] repo_url", manifest_path)
     return MootTeamMemory(HttpNet() if net is None else net,
                           team_name(manifest.get("product"), Path(manifest_path).stem),
-                          manifest.get("product", ""), TeamMemoryFiles(files, team_home), url=url)
+                          Path(manifest_path).stem, TeamMemoryFiles(files, team_home), url=url)
 
 
 def _machine_config(files: Files, machine_toml: Path, section: str) -> dict:

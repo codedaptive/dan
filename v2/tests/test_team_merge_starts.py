@@ -23,6 +23,17 @@ import pytest
     pytest.param({"a": {"starting_at": 100, "ended_at": 150.0, "exit_code": None, "end_reason": "lost"}},
                  {"a": {"starting_at": 200, "ended_at": None, "exit_code": None, "end_reason": None}},
                  {"starting_at": 200, "ended_at": None, "exit_code": None, "end_reason": None}, id="end-reason"),
+    pytest.param({"a": {"starting_at": 100, "start_id": "old", "recovery_failed": "api_error"}},
+                 {"a": {"starting_at": 200, "start_id": "new"}},
+                 {"starting_at": 200, "start_id": "new"}, id="new-start-clears-old-failure"),
+    pytest.param({"a": {"starting_at": 100, "start_id": "old"}},
+                 {"a": {"starting_at": 200, "start_id": "new", "recovery_failed": "api_error"}},
+                 {"starting_at": 200, "start_id": "new", "recovery_failed": "api_error"},
+                 id="new-start-preserves-new-failure"),
+    pytest.param({"a": {"starting_at": 100, "start_id": "same", "recovery_failed": "api_error"}},
+                 {"a": {"starting_at": 200, "start_id": "same"}},
+                 {"starting_at": 200, "start_id": "same", "recovery_failed": "api_error"},
+                 id="same-start-preserves-failure"),
 ])
 def test_a_newer_disk_start_carries_its_fields(st, disk, expected):
     from dan.team.merge_state import merge_starts
