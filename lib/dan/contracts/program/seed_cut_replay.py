@@ -1,10 +1,11 @@
+from functools import partial
 import json
 from pathlib import Path
 
 import pytest
 
 
-def assert_pinned_cut_wire(proc, pinned, cut_record, refusal):
+def _assert_pinned_cut_wire(proc, pinned, cut_record, refusal):
     revision = Path(proc.argv[0]).with_name("revision")
     if not (revision.is_file() and revision.read_text().startswith(pinned["revision"])):
         pytest.skip(f"raw wire check needs ccwko {pinned['revision']}")
@@ -17,7 +18,7 @@ def seed_cut_replay(binary, policy, case, store, _command, _require, seed_featur
     _require(binary, "show")
     _require(binary, "cut")
     if case["name"].startswith("groupless"):
-        return
+        return partial(_assert_pinned_cut_wire, policy.proc) if case.get("repeat") else None
     seed_feature(policy, ("replay-probe", [], [], False), store, requires_feature=False)
     probe = _command(binary, "show", "parent-replay-probe", "--store", str(store), "--json")
     assert probe.returncode == 0, (probe.stdout, probe.stderr)
