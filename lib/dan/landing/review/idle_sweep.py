@@ -3,7 +3,6 @@ from pathlib import Path
 
 from dan.landing.folders.changes import uncommitted
 from dan.landing.folders.remove import remove_request_tree
-from dan.landing.shared.records import open_records, read_record
 from dan.model.errors import JjError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam
@@ -21,11 +20,7 @@ def _directories(ports, root):
 
 def _kept_closed(ports, team) -> list[dict]:
     kept = []
-    for path in ports.files.glob(team.dir / "wo", "*.retired.json"):
-        try:
-            rec = read_record(ports.files, path, {})
-        except ValueError:
-            continue
+    for rec in ports.open_orders.retired_records(team):
         if isinstance(rec, dict) and "closed" in rec and "removed_by" not in rec:
             kept.append(rec)
     return kept
@@ -37,7 +32,7 @@ def _candidate(ports, team, tree: Path, limit: float):
         return None
     resolved = ports.files.resolve(tree)
     if any(rec.get("tree") and ports.files.resolve(rec["tree"]) == resolved
-           for rec in [rec for _, rec in open_records(ports, team)] + _kept_closed(ports, team)):
+           for rec in [rec for _, rec in ports.open_orders.open_records(team)] + _kept_closed(ports, team)):
         return None
     last, _ = git_last_activity(tree, exact=True, ports=ports)
     if last is None or ports.clock.now() - last <= limit:

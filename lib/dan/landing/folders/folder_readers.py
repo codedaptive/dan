@@ -1,8 +1,6 @@
 from pathlib import Path
 
 from dan.landing.folders.names_request import names_request
-from dan.landing.land_files import SETS_FILE
-from dan.landing.shared.records import open_records, read_record
 from dan.model.errors import ProcessError
 from dan.model.files import record_text
 from dan.ports.landing import LandingPorts
@@ -17,9 +15,9 @@ def folder_readers(ports: LandingPorts, team: Team, rec: dict, tree: Path) -> li
         readers = _processes(ports, root)
     except (ProcessError, OSError) as error:
         readers = [f"unknown processes: lsof could not be read: {error}"]
-    sets = read_record(ports.files, team.dir / SETS_FILE, {})
+    sets = ports.open_orders.sets(team)
     readers += [f"set {name}" for name, row in sets.items() if names_request(row["members"], rec["zone"], rec["wo"])]
-    readers += [f"request {other['wo']}" for path, other in open_records(ports, team)
+    readers += [f"request {other['wo']}" for path, other in ports.open_orders.open_records(team)
                 if path != team.wo_file(rec["wo"]) and other.get("tree")
                 and ports.files.resolve(Path(other["tree"])) == root]
     return readers

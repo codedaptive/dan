@@ -7,17 +7,20 @@ from types import SimpleNamespace
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
 from dan.fakes.proc import FakeProc
+from dan.testing.landing_open_orders import MemoryOpenOrders
 
 
 def queue_ports(*folders, tool=Path("/bin/zone-tool")):
     clock = FakeClock(100)
     files = FakeFiles(*folders, clock=clock)
-    return SimpleNamespace(
+    ports = SimpleNamespace(
         emit=print, stderr=lambda: sys.stderr, environment=dict, files=files, clock=clock,
         proc=FakeProc(clock, files=files), zone_tool_path=tool, term_handlers=lambda handler: nullcontext(),
         zone_ports=lambda: SimpleNamespace(files=files),
         home=Path("/home/test"), pid=101,
     )
+    ports.open_orders = MemoryOpenOrders(ports)
+    return ports
 
 
 def feature_children(scenario=None):

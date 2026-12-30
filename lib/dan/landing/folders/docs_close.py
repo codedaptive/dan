@@ -22,7 +22,6 @@ from dan.landing.folders.save_push_checkpoint import NOT_PUSHED
 from dan.landing.folders.zone_push import KEPT
 from dan.landing.folders.zone_push_fault import zone_push_fault
 from dan.landing.shared.commands import git
-from dan.landing.shared.records import open_records
 from dan.manifest.checkpoint_remote import checkpoint_remote as named_remote
 from dan.model.errors import GitError, JjError, ProcessError
 from dan.model.text_without_credentials import text_without_credentials
@@ -40,7 +39,7 @@ def close_docs_folders(ports: LandingPorts, team: Team) -> int:
     """Close live docs-* cuts whose latest squash was withdrawn or whose approved commit is on base at read-back,
     and remove their folders. Exit 0: every one is closed, or there is none; 6: one is kept, named, and stays live for the
     next run; 7: base was not read back (one fault line) and nothing is closed."""
-    records = [rec for _, rec in open_records(ports, team)
+    records = [rec for _, rec in ports.open_orders.open_records(team)
                if docs_cut(rec) and rec.get("wo", "").startswith("docs-")]
     if not records:
         return 0

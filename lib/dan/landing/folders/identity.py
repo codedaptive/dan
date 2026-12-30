@@ -1,4 +1,3 @@
-import json
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -19,11 +18,9 @@ class _Identity:
 
 
 def _record(ports: LandingPorts, team: Team, wo: str) -> dict:
-    live = team.wo_file(wo)
-    if ports.files.exists(live):
+    if ports.open_orders.is_open(team, wo):
         return team.wo(wo)
-    retired = live.with_suffix('.retired.json')
-    return json.loads(ports.files.read_text(retired)) if ports.files.exists(retired) else {}
+    return ports.open_orders.read_retired(team, wo) if ports.open_orders.is_retired(team, wo) else {}
 
 
 def _candidates(ports, root, wo, rec, trees):

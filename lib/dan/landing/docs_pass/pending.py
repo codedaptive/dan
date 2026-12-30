@@ -14,13 +14,9 @@ from dan.ports.team import LandingTeam as Team
 def landed_stamps(ports: LandingPorts, team: Team) -> list[tuple[str, str]]:
     """(work order, tip) of every landed stamp, the newest landing first."""
     rows = []
-    for f in ports.files.glob(team.dir / "wo", "docs-stamp-*.landed.json"):
-        try:
-            rec = json.loads(ports.files.read_text(f))
-        except (OSError, ValueError):
-            continue
+    for wo, rec in ports.open_orders.landed_stamp_records(team):
         if isinstance(rec, dict) and rec.get("tip"):
-            rows.append((rec.get("landed_at") or "", f.name[: -len(".landed.json")], rec["tip"]))
+            rows.append((rec.get("landed_at") or "", wo, rec["tip"]))
     return [(wo, tip) for _, wo, tip in sorted(rows, reverse=True)]
 
 
@@ -32,16 +28,8 @@ def unpromoted_stamp(ports: LandingPorts, team: Team, h: str, wo: str) -> str | 
     morning were sent back at Stage 4, each waiting for a promote, a wo-pull and a hand merge). Landing is one line,
     so the newest landed stamp inside h means every older one is too. This is the v5.4 promotion path; v5.5 stamps
     in the landing (stamp_in_landing)."""
-    d = team.dir / "wo"
-    for f in sorted(ports.files.glob(d, "docs-stamp-*.json")):
-        other = f.name[: -len(".json")]
-        if (
-            other != wo
-            and "." not in other
-            and not ports.files.exists(d / f"{other}.landed.json")
-            and not ports.files.exists(d / f"{other}.retired.json")
-        ):
-            return other
+    if other := ports.open_orders.open_stamp(team, wo):
+        return other
     is_anc = ancestry(ports, team)
     for other, tip in landed_stamps(ports, team):
         if other == wo:

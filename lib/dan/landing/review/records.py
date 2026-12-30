@@ -1,5 +1,4 @@
 """Records for landing reviews."""
-import errno
 import json
 
 from dan.paths.lane import safe
@@ -41,8 +40,7 @@ def read_landing_rows(team, *, required=False, ports: LandingPorts) -> list[dict
 
 
 def landed_rec(team, wo, *, ports: LandingPorts):
-    p = team.dir / "wo" / f"{wo}.landed.json"
-    return json.loads(ports.files.read_text(p)) if ports.files.exists(p) else None
+    return ports.open_orders.landed_record(team, wo)
 
 
 def set_inner_commits(team, *, ports: LandingPorts) -> set[str]:
@@ -66,15 +64,7 @@ def set_inner_commits(team, *, ports: LandingPorts) -> set[str]:
 
 
 def tree_record(f, *, ports: LandingPorts):
-    """A listed order can disappear during retirement or be halfway through a write."""
-    try:
-        return json.loads(ports.files.read_text(f))
-    except OSError as error:
-        if error.errno != errno.ENOENT:
-            raise
-    except ValueError:
-        pass
-    return None
+    return ports.open_orders.record_at(f)
 
 
 def review_path(team, wo):

@@ -3,7 +3,6 @@ from __future__ import annotations
 import dan.landing.publication.followups as publication_followups
 from dan.landing.land_files import INTEGRATION_FOLDER
 from dan.landing.landing.refusal_fault import refusal_fault
-from dan.landing.records.request_record import request_record
 from dan.landing.shared.records import save_record
 from dan.model.text_without_credentials import text_without_credentials
 from dan.ports.landing import LandingPorts
@@ -21,7 +20,7 @@ def record_failure(
         commit = member.get("commit")
         wos = publication_followups.squash_wos(ports, team.repo, commit) if commit else None
         for wo in wos or ():
-            if found := request_record(ports.files, team.dir / "wo", member["zone"], wo):
+            if found := ports.open_orders.request_record(team.dir / "wo", member["zone"], wo):
                 path, record = found
                 record.pop("published", None)
                 record["failure"] = {"state": "failed", "step": step, "reason": reason, "evidence": evidence}

@@ -3,7 +3,6 @@ import hashlib
 from dan.landing.folders.producer_zones import producer_zones
 from dan.landing.reach.paths import touches_zone
 from dan.landing.shared.commands import out
-from dan.landing.shared.records import open_records
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -14,7 +13,7 @@ def feature_inputs(
     """What a run of the zone is made on for its joined, open feature children: each producer zone's tip, and each
     child's result key (the child, its joined tip, and per producer a digest of that zone's own files at the tip)."""
     sides, keys = {}, []
-    for _, rec in open_records(ports, team):
+    for _, rec in ports.open_orders.open_records(team):
         if rec.get("zone") != zone or "parent" not in rec or "joined" not in rec:
             continue
         revision_of = {}

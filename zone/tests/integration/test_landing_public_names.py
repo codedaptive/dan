@@ -59,6 +59,17 @@ def test_old_stamp_keeps_its_name(shared_files):
     assert stamp_name(ports, team, ORIG, new=True) == stamp_name(ports, team, ORIG) == name
 
 
+def test_stamp_retry_and_retired_number(shared_files, tmp_path):
+    _, ports = review_case(shared_files)
+    team = SimpleNamespace(m={}, dir=tmp_path)
+    ports.files.ensure_folder(tmp_path / "wo")
+    stamp = stamp_name(ports, team, "abcdef", True)
+    assert stamp.endswith("-1")
+    assert stamp_name(ports, team, "abcdef") == stamp
+    ports.files.write_text(tmp_path / "wo" / "v2-reland-z-1.retired.json", "{}")
+    assert reland_name(ports, team, "z", "original") == "v2-reland-z-2"
+
+
 def test_stamp_disabled_or_submitted_without_waiting(shared_files, monkeypatch):
     team, ports = review_case(shared_files)
     ports.python, ports.here = "python", Path("/bin")

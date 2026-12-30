@@ -9,10 +9,8 @@ from dan.landing.folders.guards import require_v55
 from dan.landing.land_files import (
     DRAIN_CHECK,
     LANDING_FILE,
-    SETS_FILE,
 )
 from dan.landing.shared.commands import GATE, git
-from dan.landing.shared.records import open_records
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 from dan.zone.storage import is_file
@@ -37,10 +35,9 @@ def _item(kind: str, name: str, zone: str | None) -> dict:
 
 
 def _requests(ports: LandingPorts, team):
-    # open_records already leaves out .landed and .retired records; a "joined" key marks a folder joined (§11 step 2).
     return [
         _item("request", rec.get("wo") or path.stem, rec.get("zone"))
-        for path, rec in open_records(ports, team)
+        for path, rec in ports.open_orders.open_records(team)
         if "joined" not in rec
     ]
 
@@ -63,13 +60,7 @@ def _landings(ports: LandingPorts, team):
 
 
 def _sets(ports: LandingPorts, team):
-    # Read directly: zone_set answers for one zone, not for the sets.
-    path = team.dir / SETS_FILE
-    return (
-        [_item("set", name, None) for name in json.loads(ports.files.read_text(path))]
-        if is_file(path, ports=ports)
-        else []
-    )
+    return [_item("set", name, None) for name in ports.open_orders.set_names(team)]
 
 
 def _commit(ports: LandingPorts, team, branch):

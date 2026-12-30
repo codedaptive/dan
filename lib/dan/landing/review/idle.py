@@ -40,7 +40,7 @@ def clean_idle(team, *, ports: LandingPorts):
     once. A zone folder has no record. The clean runs zone-clean's no-wait form, which takes the zone's ZIT lock
     itself; a folder whose clean is refused because that lock is held is skipped until the next pass."""
     limit = float(team.c("idle_hours", 6)) * 3600
-    for f in ports.files.glob(team.dir / "wo", "*.json"):
+    for f in ports.open_orders.record_files(team):
         rec = _clean_idle_record(f, ports=ports)
         if rec is None:
             continue

@@ -23,7 +23,6 @@ from dan.landing.review.retire import remove_finished_v54_trees
 from dan.landing.shared.cache import cache_shell, generated_cache
 from dan.landing.shared.commands import REFUSED
 from dan.landing.shared.exit_on_term import Terminated, stop_sweep
-from dan.landing.shared.records import open_records
 from dan.landing.shared.slot_source import slot_source
 from dan.landing.validation.queue import drive_buildq_restart
 from dan.landing.validation.services import runner_restart
@@ -50,7 +49,7 @@ def sweep_cache_shells(team, *, ports: LandingPorts) -> None:
             if ports.files.is_link(tree) or not ports.files.is_dir(tree):
                 continue
             shell = cache_shell(ports, tree)
-            named = {ports.files.resolve(rec["tree"]) for _, rec in open_records(ports, team) if rec.get("tree")}
+            named = {ports.files.resolve(rec["tree"]) for _, rec in ports.open_orders.open_records(team) if rec.get("tree")}
             if ports.files.resolve(tree) in named:
                 continue
             if shell:

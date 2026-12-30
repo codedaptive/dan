@@ -3,7 +3,6 @@ import datetime as dt
 import json
 
 from dan.landing.shared.commands import now
-from dan.landing.shared.records import open_records
 from dan.landing.shared.tool_made import tool_made
 from dan.ports.landing import LandingPorts
 
@@ -28,7 +27,7 @@ def owners(team):
 
 
 def open_tagged(team, f, *, ports: LandingPorts):
-    return [p.stem for p, rec in open_records(ports, team) if rec.get("feature") == f]
+    return [p.stem for p, rec in ports.open_orders.open_records(team) if rec.get("feature") == f]
 
 
 def unreviewed(fr):

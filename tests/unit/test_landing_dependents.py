@@ -18,7 +18,7 @@ def told(zones, recorded, reached, open_zones=()):
     rec = {"zone": "A", "wo": "iface", "reach": recorded, "tree": str(root / "gone")}
     with (
         patch.object(assessment, "reach", return_value=reached) as reach,
-        patch.object(assessment, "open_records", return_value=[(None, {"zone": z}) for z in open_zones]),
+        patch.object(ports.open_orders, "open_records", return_value=[(None, {"zone": z}) for z in open_zones]),
     ):
         assessment.tell_dependents(ports, team, rec, "abc1234567", ["docs/reference/A_INTERFACE.md"])
     lines = sorted(

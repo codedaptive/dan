@@ -1,15 +1,10 @@
 from __future__ import annotations
 
-import json
-
 import dan.landing.folders.coordinators as folders_coordinators
 import dan.landing.landing.integration as landing_integration
 import dan.landing.publication.followups as publication_followups
 import dan.landing.folders.partner_words as folders_partner_words
 import dan.landing.folders.retired_zone_set as folders_retired_zone_set
-from dan.landing.land_files import (
-    SETS_FILE,
-)
 from dan.landing.folders.bound_member import bound_member
 from dan.landing.folders.wuji_partners import wuji_partners
 from dan.model.errors import GitError
@@ -18,13 +13,10 @@ from dan.ports.team import LandingTeam as Team
 
 
 def zone_set(ports: LandingPorts, team: Team, zone: str) -> dict | None:
-    """The landing set holding the zone (SPEC v5.5 §17), read from SETS_FILE: the set's record ("members" in landing
+    """The landing set holding the zone (SPEC v5.5 §17), read from the live sets: the set's record ("members" in landing
     order, as [{"zone", "wo"}, ...], "named", "g4") with its "name" and the zone's "partners", the set's
     other member zones in set order; None when no set holds the zone. A zone is in one set at a time."""
-    path = team.dir / SETS_FILE
-    if not ports.files.exists(path):
-        return None
-    for name, record in json.loads(ports.files.read_text(path)).items():
+    for name, record in ports.open_orders.present_sets(team).items():
         zones = [member["zone"] for member in record["members"]]
         if zone in zones:
             return {**record, "name": name, "partners": [other for other in zones if other != zone]}
@@ -37,10 +29,9 @@ def request_partners(ports: LandingPorts, team: Team, zone: str, wo: str) -> lis
     partner whose side adds nothing over the base, so when it names none (or the record has no folder, or ccwuji
     refuses) the answer is the partners wo-cut --with wrote in land's record. A partner request that is not open
     (partners.open_request) is named by its zone. A request with no record has none."""
-    path = team.wo_file(wo)
-    if not ports.files.exists(path):
+    if not ports.open_orders.is_open(team, wo):
         return []
-    record = json.loads(ports.files.read_text(path))
+    record = ports.open_orders.read_open(team, wo)
     return folders_partner_words.partner_words(ports, team, wuji_partners(ports, record.get("tree")), record.get("partners"))
 
 

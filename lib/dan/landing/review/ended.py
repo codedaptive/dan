@@ -27,7 +27,7 @@ from .tool_version import tool_version
 def finish_ended_folders(team, *, ports: LandingPorts) -> None:
     """Finish idle live requests, leaving active or ambiguous work for its coordinator."""
     limit = float(team.c("idle_hours", 6)) * 3600
-    for f in ports.files.glob(team.dir / "wo", "*.json"):
+    for f in ports.open_orders.record_files(team):
         rec = _finish_ended_folders_record(team, f, ports=ports)
         if rec is None:
             continue

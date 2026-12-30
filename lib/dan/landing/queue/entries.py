@@ -39,7 +39,7 @@ def queue_priorities(team, queued: dict[Path, dict], *, ports: LandingPorts) -> 
         recs = []
         for w in entry.get("wos") or []:
             try:
-                rec = json.loads(ports.files.read_text(team.dir / "wo" / f"{w}.json"))
+                rec = ports.open_orders.read_open(team, w)
             except (OSError, ValueError, TypeError):
                 continue
             if isinstance(rec, dict):
@@ -72,13 +72,13 @@ def prune_entry(team, p: Path, *, ports: LandingPorts) -> list[str]:
     try:
         entry = json.loads(ports.files.read_text(p))
         wos = entry["wos"]
-        if all(ports.files.exists(team.wo_file(w)) for w in wos):
+        if all(ports.open_orders.is_open(team, w) for w in wos):
             if entry_current(entry):
                 return []
             if set_aside_entry(team, p, "no current Stage 2 or Stage 3 record; moved to queue-stale", ports=ports):
                 return wos
             return []
-        if all(ports.files.exists(team.dir / "wo" / f"{w}.landed.json") for w in wos):
+        if all(ports.open_orders.is_landed(team, w) for w in wos):
             ports.files.remove(p, missing_ok=True)
             return []
     except (OSError, ValueError, KeyError, TypeError):

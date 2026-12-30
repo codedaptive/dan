@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dan.landing.folders.contained_in_tip import contained_in_tip
-from dan.landing.records.request_record import request_record
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -12,7 +11,7 @@ def mark_push_pending(ports: LandingPorts, team: Team, zone: str, tip: str) -> N
     for path in sorted(ports.files.glob(wo_dir, "*.json")):
         if path.name.endswith((".landed.json", ".retired.json")):
             continue
-        found = request_record(ports.files, wo_dir, zone, path.stem)
+        found = ports.open_orders.request_record(wo_dir, zone, path.stem)
         if found is None or found[0] != path:
             continue
         _, rec = found

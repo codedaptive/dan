@@ -79,4 +79,5 @@ notify = "send {{to}} {{kind}} {{text}}"
                 assert exc.code == 5
             else:
                 raise AssertionError("missing work order accepted")
+    assert entry.open_orders.open_records(real) == [(root / "land/wo/ticket.json", {"wo": "ticket", "seq": 2})]
     assert capsys.readouterr().err.splitlines() == ["unknown work order missing"] * 2

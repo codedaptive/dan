@@ -19,6 +19,7 @@ from dan.model.process import Result
 from dan.paths.patterns import path_matches
 from dan.paths.sparse import uncovered_paths
 from dan.testing.landing_folders import folder_case
+from dan.testing.landing_open_orders import MemoryOpenOrders
 
 
 @pytest.fixture
@@ -59,7 +60,7 @@ def review_ports(shared_files):
             paths, have, set(recorded), set(), **kw
         )
     )
-    return SimpleNamespace(
+    ports = SimpleNamespace(
         emit=print, stderr=lambda: sys.stderr, environment=dict, files=shared_files,
         clock=clock,
         proc=proc,
@@ -109,6 +110,8 @@ def review_ports(shared_files):
             )
         },
     )
+    ports.open_orders = MemoryOpenOrders(ports)
+    return ports
 
 
 def _rev_parse(call):

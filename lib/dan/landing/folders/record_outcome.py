@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dan.landing.land_files import SETS_FILE
-from dan.landing.shared.records import read_record, save_record
+from dan.landing.shared.records import save_record
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -11,7 +11,7 @@ def record_outcome(ports: LandingPorts, team: Team, name: str, named: str | None
     """Mark the request in its live set as kept for the given reason or, with None, released; then take a released
     request's own record off the set. A set ended or named again since `named` is not marked."""
     path = team.dir / SETS_FILE
-    sets = read_record(ports.files, path, {})
+    sets = ports.open_orders.sets(team)
     if name in sets and sets[name].get("named") == named:
         for member in sets[name]["members"]:
             if (member["zone"], member["wo"]) == (rec["zone"], rec["wo"]):

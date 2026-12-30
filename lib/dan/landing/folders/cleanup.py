@@ -13,7 +13,6 @@ from dan.landing.folders.request_worktree import request_worktree
 from dan.landing.folders.retirement import retire_request
 from dan.landing.folders.zone_push_fault import zone_push_fault
 from dan.landing.shared.commands import git
-from dan.landing.shared.records import open_records
 from dan.landing.shared.refused_exit import RefusedExit
 from dan.model.errors import JjError
 from dan.model.text_without_credentials import text_without_credentials
@@ -26,7 +25,7 @@ def close_joined_requests(ports: LandingPorts, team: Team, zone: str, tip: str, 
     evidence, and its folder is removed. False when a closed request's folder is kept. A request tip does not hold
     stays open, with one fault line when its folder is gone."""
     all_removed = True
-    for _, rec in open_records(ports, team):
+    for _, rec in ports.open_orders.open_records(team):
         if rec.get("zone") != zone or "joined" not in rec:
             continue
         joined = rec.get("joined_tip", "")

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 from dan.landing.shared.commands import die, now
@@ -22,7 +21,7 @@ def retire_request(ports: LandingPorts, team: Team, rec: dict, by: str, *, quiet
     """
     live = team.wo_file(rec["wo"])
     retired = live.with_suffix(".retired.json")
-    if not ports.files.exists(live) and ports.files.exists(retired):
+    if not ports.open_orders.is_open(team, rec["wo"]) and ports.open_orders.is_retired(team, rec["wo"]):
         print(f"request folder {rec['wo']} already retired: kept {retired.name}")
         return
     rec["retired"] = now(ports)
@@ -38,10 +37,9 @@ def retired_folder_record(ports: LandingPorts, team: Team, wo: str) -> tuple[dic
     """The record folder-remove works from, and the path of <wo>.retired.json when that is where it came from (None
     for a live record). With no live record, a retired record is read instead. Refused for a record with no
     workspace, and for a retired record whose folder was already removed."""
-    live = team.wo_file(wo)
-    retired = live.with_suffix(".retired.json")
-    from_retired = not ports.files.exists(live) and ports.files.exists(retired)
-    rec = json.loads(ports.files.read_text(retired)) if from_retired else team.wo(wo)
+    retired = team.wo_file(wo).with_suffix(".retired.json")
+    from_retired = not ports.open_orders.is_open(team, wo) and ports.open_orders.is_retired(team, wo)
+    rec = ports.open_orders.read_retired(team, wo) if from_retired else team.wo(wo)
     if "workspace" not in rec:
         die(ports, f"{wo} is not a request folder: wo-retire removes it")
     if "removed_by" in rec and from_retired:

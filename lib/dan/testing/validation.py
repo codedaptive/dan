@@ -10,6 +10,7 @@ from dan.fakes.files import FakeFiles
 from dan.fakes.proc import FakeProc
 from dan.model.release_build import ReleaseBuild
 from dan.testing.landing_folders import refuse
+from dan.testing.landing_open_orders import MemoryOpenOrders
 
 
 def validation_inputs(**jobs):
@@ -18,10 +19,12 @@ def validation_inputs(**jobs):
     root = Path("/checkout")
     home = Path("/home/user")
     files = FakeFiles(root, home, clock=clock, home=home)
-    return SimpleNamespace(emit=print, stderr=lambda: sys.stderr, environment=dict, die=refuse, clock=clock, files=files, proc=FakeProc(clock, files=files), home=home,
-                           stdout=print, diagnostic=partial(print, file=sys.stderr),
-                           root=root, stage_sequence=count(), reservation_said=set(), pid=42, uid=501,
-                           own=str(root / "bin/codeteam-own"), **jobs)
+    inputs = SimpleNamespace(emit=print, stderr=lambda: sys.stderr, environment=dict, die=refuse, clock=clock, files=files, proc=FakeProc(clock, files=files), home=home,
+                             stdout=print, diagnostic=partial(print, file=sys.stderr),
+                             root=root, stage_sequence=count(), reservation_said=set(), pid=42, uid=501,
+                             own=str(root / "bin/codeteam-own"), **jobs)
+    vars(inputs).setdefault("open_orders", MemoryOpenOrders(inputs))
+    return inputs
 
 
 class HotfixTestedStandIn:

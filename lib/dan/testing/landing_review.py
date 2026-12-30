@@ -7,6 +7,7 @@ from unittest.mock import Mock
 from dan.fakes.proc import FakeProc
 from dan.timefmt.stamp import stamp
 from dan.testing.landing_folders import install_make
+from dan.testing.landing_open_orders import MemoryOpenOrders
 
 
 def review_case(files):
@@ -35,6 +36,7 @@ def review_case(files):
     ports = SimpleNamespace(error=lambda text: print(text, file=sys.stderr), emit=print, stderr=lambda: sys.stderr, environment=dict, files=files, clock=clock, proc=FakeProc(clock, files=files),
                             now=lambda: stamp(clock.now()), save_record=save_record, die=die, GATE=3,
                             MADE_BY="Made-By: ccdan land", home=root, pid=101)
+    ports.open_orders = MemoryOpenOrders(ports)
     install_make(ports)
     return team, ports
 

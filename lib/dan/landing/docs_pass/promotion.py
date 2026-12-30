@@ -49,7 +49,7 @@ def stamp_docs(ports: LandingPorts, team: Team, h: str, base: str) -> str | None
     if known and resume_stamp(ports, team, known):
         owed = [row for row in pend if ancestry(ports, team)(row["hash"], h)]
         if owed:
-            tip = team.wo(known)["branch"] if ports.files.exists(team.wo_file(known)) else f"refs/landed/{known}"
+            tip = team.wo(known)["branch"] if ports.open_orders.is_open(team, known) else f"refs/landed/{known}"
             settle_stamp(ports, team, pend, owed, out(ports, team.repo, "rev-parse", tip))
         return known
     earlier = unpromoted_stamp(ports, team, h, known or "")
@@ -75,9 +75,9 @@ def stamp_docs(ports: LandingPorts, team: Team, h: str, base: str) -> str | None
 
 
 def resume_stamp(ports: LandingPorts, team: Team, wo: str) -> bool:
-    if ports.files.exists(team.wo_file(wo).with_suffix(".landed.json")):
+    if ports.open_orders.is_landed(team, wo):
         return True
-    if not ports.files.exists(team.wo_file(wo)):
+    if not ports.open_orders.is_open(team, wo):
         return False
     if entry_path(team, wo, ports=ports):
         return True

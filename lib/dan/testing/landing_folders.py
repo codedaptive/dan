@@ -19,6 +19,7 @@ from dan.landing.local_features import LocalFeatures
 from dan.landing.moves.locks import file_lock
 from dan.model.process import Result
 from dan.program.zone_rules import ZoneRules
+from dan.testing.landing_open_orders import MemoryOpenOrders
 
 
 def refuse(message, code=5):
@@ -80,6 +81,7 @@ def folder_case(*roots, pid=101, home=Path("/home/test"), **services):
     vars(ports).setdefault("features", LocalFeatures(FeatureStore(files, Path("/features.json"), ports.file_lock)))
     vars(ports).setdefault("feature_results", LocalFeatureResults(
         FeatureStore(files, Path("/feature-results.json"), ports.file_lock)))
+    vars(ports).setdefault("open_orders", MemoryOpenOrders(ports))
     install_make(ports)
     return ports
 
@@ -90,7 +92,7 @@ def memory():
     proc = FakeProc(clock, files=files)
     launchd = FakeLaunchctl(clock)
     launchd.files = files
-    return SimpleNamespace(
+    ports = SimpleNamespace(
         files=files,
         clock=clock,
         proc=proc,
@@ -104,6 +106,8 @@ def memory():
         stderr=lambda: sys.stderr,
         zone_ports=lambda: SimpleNamespace(files=files, rules=ZoneRules(files)),
     )
+    ports.open_orders = MemoryOpenOrders(ports)
+    return ports
 
 
 def scope_team(selector=None):

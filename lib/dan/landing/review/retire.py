@@ -27,7 +27,7 @@ def remove_finished_v54_trees(team, *, ports: LandingPorts) -> None:
     its cut, and none of its commits off landing) is retired with reason "carried" through wo-retire, which raises its
     security findings itself; wo-retire's refusal keeps a tree with uncommitted changes, named on one line."""
     limit = float(team.c("idle_hours", 6)) * 3600
-    for f in ports.files.glob(team.dir / "wo", "*.json"):
+    for f in ports.open_orders.record_files(team):
         rec = _remove_finished_v54_trees_record(f, ports=ports)
         if rec is None:
             continue
@@ -39,9 +39,9 @@ def remove_finished_v54_trees(team, *, ports: LandingPorts) -> None:
         elif _remove_finished_v54_trees_carried(team, rec, limit, ports=ports):
             try:
                 cmd_wo_retire(team, SimpleNamespace(wo=rec["wo"], force=False, reason="carried"), ports=ports)
-            except OSError as ex:      # wo-retire's own file work (its record write or unlink)
+            except OSError as ex:
                 print(f"kept {rec['wo']}: {ex}")
-            except SystemExit as ex:      # die() wrote its reason to stderr
+            except SystemExit as ex:
                 print(f"kept {rec['wo']}: wo-retire exit {ex.code}")
 
 

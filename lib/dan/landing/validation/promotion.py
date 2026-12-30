@@ -14,7 +14,7 @@ from dan.landing.reach.dependencies import reach_with_unplaced
 from dan.landing.review.findings import all_findings
 from dan.landing.review.records import read_landing_rows, set_inner_commits
 from dan.landing.shared.commands import die, git, now, out
-from dan.landing.shared.records import open_records, save_record
+from dan.landing.shared.records import save_record
 from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
@@ -200,7 +200,7 @@ def promotion_coordinators(ports: LandingPorts, team: Team, files: list[str]) ->
         zones, unplaced = reach_with_unplaced(ports, team, team.repo, files)
         reached.update(team.zones if unplaced else zones)
         reached.add("orc")
-    open_zones = {rec["zone"] for _, rec in open_records(ports, team)}
+    open_zones = {rec["zone"] for _, rec in ports.open_orders.open_records(team)}
     coordinators = {}
     for zone in sorted(open_zones & reached):
         to = team.c("orchestrator", "orc") if zone == "orc" else f"Coord-{zone}"

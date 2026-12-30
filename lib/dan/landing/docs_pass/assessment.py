@@ -12,7 +12,6 @@ from dan.landing.docs_pass.versions import (
 from dan.landing.landing.roots import lane_rec
 from dan.landing.reach.dependencies import reach
 from dan.landing.shared.commands import git, now, out
-from dan.landing.shared.records import open_records
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 from dan.zone.ports import local_time
@@ -196,7 +195,7 @@ def tell_dependents(ports: LandingPorts, team, rec, landed, docs):
     zone that owns only globs uses that reach."""
     if not docs:
         return
-    open_zones = set() if team.lab else {rec.get("zone") for _, rec in open_records(ports, team)}
+    open_zones = set() if team.lab else {rec.get("zone") for _, rec in ports.open_orders.open_records(team)}
     summary = (
         (out(ports, team.repo, "log", "--no-merges", "--format=%s", f"{landed}^..{rec['tip']}").splitlines() or [""])[
             -1

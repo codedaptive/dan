@@ -53,13 +53,7 @@ def cmd_wo_hold(team, a, *, ports: LandingPorts):
     list the held ones. The mark also takes the work order out of patrol's running-lead count (which SERIAL and IDLE
     WITH WORK judge) and out of DEAD LEAD judgement; it can still be pulled, landed or retired."""
     if not a.wo:
-        for f in sorted(ports.files.glob(team.dir / "wo", "*.json")):
-            if f.name.endswith((".landed.json", ".retired.json")):
-                continue
-            try:
-                rec = json.loads(ports.files.read_text(f))
-            except (OSError, ValueError):
-                continue
+        for rec in ports.open_orders.readable_open_records(team):
             if rec.get("held"):
                 print(f"{rec['wo']}  {rec['zone']}  held {rec['held']['at']}: {rec['held']['because']}")
         return

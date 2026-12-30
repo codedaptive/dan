@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dan.landing.land_files import RETIRED_SETS_DIR, SETS_FILE
-from dan.landing.shared.records import read_record, save_record
+from dan.landing.shared.records import save_record
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -11,11 +11,11 @@ def restore_set(ports: LandingPorts, team: Team, name: str) -> None:
     from dan.landing.folders.sets import member_zones
 
     retired = team.dir / RETIRED_SETS_DIR / f"{name}.retired.json"
-    record = read_record(ports.files, retired, None)
+    record = ports.open_orders.retired_set(team, name)
     if record is None:
         return
     path = team.dir / SETS_FILE
-    sets = read_record(ports.files, path, {})
+    sets = ports.open_orders.sets(team)
     if name in sets:
         ports.emit(f"set {name}: not restored, name already live")
         return

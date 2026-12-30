@@ -97,6 +97,7 @@ from dan.landing.shared.commands import (
     LAND_TOOL_ENV,
     tool_path,
 )
+from dan.landing.shared.open_orders_local import LocalOpenOrders
 from dan.landing.shared.records import team_type
 from dan.paths.env_name import env_name
 from dan.paths.queue import queue_path
@@ -162,6 +163,7 @@ class LocalLanding(LocalServices, LandingPorts):
     queue_batch = cached_property(attrgetter("_batch.queue_batch"))
     moved_line = cached_property(attrgetter("_batch.moved_line"))
     recheck_slow_report = cached_property(attrgetter("_batch.recheck_slow_report"))
+    open_orders = cached_property(LocalOpenOrders)
 
 
 def _team_type(ports):
