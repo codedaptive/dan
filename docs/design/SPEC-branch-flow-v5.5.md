@@ -1205,6 +1205,18 @@ A security finding never holds a gate (G1 to G9): it is recorded and fixed forwa
      `candidate.yml` and `release.yml`. Dan writes no workflow and only pushes branches. It pushes with the
      repository's existing git remote auth and needs no new credential. The build's signing keys are repository
      secrets, which the Backporters set.
+   - **The Backporter's scope** (creator #22902, ADR 2088; Omega Moot CE 1.2.0 was blocked by the generic role
+     text). The generated Backporter role states it plainly:
+     - The downstream delivery workflows it is assigned (for example a CE repository's `candidate.yml` and
+       `release.yml`) are its own work: it edits them within the scope of the assignment. Checks, signing and
+       release approvals stay as they are; an edit never removes or weakens one.
+     - The generic process prohibition (the harness rule appendix) covers Dan's own harness, gates and hooks only,
+       which stay out of its scope. It does not cover the assigned downstream workflows.
+     - "Run no watcher" concerns team mail only. To follow a release, the Backporter monitors the assigned GitHub
+       Actions run by its run ID until the first failure and until completion. After a handoff or restart it
+       resumes that same run by ID and never dispatches the workflow again.
+     - Done when: the final rendered startup prompt, generic appendices included, reads this way with no line that
+       contradicts it.
    - **The version** (Bob, 2026-12-11, global rule 17, creator #32242). The version on the candidate commit follows
      rule 17:
      - A tool still building its spec releases `0.x.y`.
