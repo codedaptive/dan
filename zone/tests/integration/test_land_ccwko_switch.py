@@ -24,7 +24,8 @@ class RecordedPromotion:
         self.store, self.events, self.binary, self.succeeded = store, events, binary, []
 
     def evaluate(self, *args, **kwargs):
-        return (self.binary or FakePolicy(())).evaluate(*args, store=self.store, **kwargs)
+        kwargs.setdefault("store", self.store)
+        return (self.binary or FakePolicy(())).evaluate(*args, **kwargs)
 
     def record_result(self, order, result):
         entry = (order, result.name, result.outcome, result.revision, result.scope)

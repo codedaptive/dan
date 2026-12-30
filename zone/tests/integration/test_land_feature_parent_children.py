@@ -1,11 +1,11 @@
 # codechi:test zit
 import json
-import os
 from datetime import datetime
 from pathlib import Path
 
 import pytest
 
+from dan.landing.cases.pinned_ccwko import pinned_ccwko
 from dan.landing.cases.real_join_case import real_join_case
 from dan.landing.features.close_child import close_child
 from test_land_feature_close_support import advance_and_close, record_calls
@@ -38,22 +38,11 @@ def test_wo_cut_and_join(tmp_path, monkeypatch, request, capsys, case):
         assert not (setup.team.dir / "v55-features.json").exists()
         return
 
-    binary_name = os.environ.get("CCWKO_FEATURE_BINARY")
-    if not binary_name:
-        pytest.skip("CCWKO_FEATURE_BINARY is not set")
-    binary = Path(binary_name)
-    if not binary.is_absolute():
-        pytest.fail("CCWKO_FEATURE_BINARY must be an absolute path")
-    if not binary.is_file():
-        pytest.fail("CCWKO_FEATURE_BINARY does not name an available file")
-
     from dan.adapters.ccwko import Ccwko
     from dan.paths.ccwko_store import ccwko_store
     from dan.timefmt.stamp import Stamp, stamp
 
-    local_bin = tmp_path / "home/.local/bin"
-    local_bin.mkdir(parents=True, exist_ok=True)
-    (local_bin / "ccwko").symlink_to(binary.resolve(strict=True))
+    binary = pinned_ccwko(tmp_path / "home")
     ports, team = setup.ports, setup.team
     store = Path(ports.promotion_store)
     assert store.is_relative_to(tmp_path) and store == ccwko_store(team.root)
