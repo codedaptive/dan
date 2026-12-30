@@ -7,3 +7,4 @@ from typing import Literal
 class TurnEvidence:
     status: Literal["completed", "aborted", "none"]
     turn_started_at: datetime | None
+    api_error: bool = False
