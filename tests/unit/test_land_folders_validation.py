@@ -1,11 +1,13 @@
 # codechi:test zit
 """Zone integration selection and v5.5 reporting."""
 import json
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from dan.adapters.files import LocalFiles
 from dan.landing.folders import validation
 from dan.landing.landing import zone_integration_steps as integration_steps
 from dan.testing.landing_folders import folder_case
@@ -48,6 +50,52 @@ def _record(ports, folder, name, key, log, counts=(), result=None):
     ports.files.write(record, json.dumps({"key": key, "log": log, "counts": list(counts), "result": result}))
     ports.files.set_times(record, (2000000000, 2000000000))
     return record
+
+
+@pytest.mark.parametrize("case,passed,has_receipt", [
+    ("fresh", True, True),
+    ("wrong-commit", True, False),
+    ("old", True, False),
+    ("failed", False, False),
+    ("missing", True, False),
+])
+def test_plain_zit_run_records_native_receipt(ports, monkeypatch, tmp_path, capsys, case, passed, has_receipt):
+    checkout = tmp_path / "checkout"
+    subprocess.run(["git", "clone", "--shared", "--quiet", str(Path(__file__).resolve().parents[2]), str(checkout)],
+                   check=True)
+    ports.files = LocalFiles()
+    ports.history_report = lambda args, folder: subprocess.run(
+        ["git", "-C", str(folder), *args], check=True, capture_output=True, text=True)
+    tip = ports.history_report(["rev-parse", "HEAD"], checkout).stdout.strip()
+    team = _team(ports, tmp_path, {"land": []})
+    team.dir = tmp_path / "team"
+    team.dir.mkdir()
+    rows = []
+    team.log = rows.append
+    receipt = checkout / ".test-record-native.json"
+
+    def run(*args, **kwargs):
+        if case != "missing":
+            (checkout / "native.log").write_text("test result: ok. 1 passed; 0 failed\n")
+            receipt.write_text(json.dumps({
+                "key": "native land group=integration", "log": "native.log", "counts": ["1 passed"],
+                "commit": "0" * 40 if case == "wrong-commit" else tip, "clean": True,
+                "group": "integration", "result": "FAIL" if case == "failed" else "PASS",
+                "exit": 1 if case == "failed" else 0,
+            }))
+            if case == "old":
+                ports.files.set_times_ns(receipt, 1_000_000_000, 1_000_000_000)
+        kwargs["on_result"]({"name": "tests land (crates/land)", "outcome": "PASS" if passed else "FAIL",
+                             "tail": []})
+        return passed, ["PASS steps" if passed else "FAIL steps"]
+
+    _steps(ports, monkeypatch, run)
+    assert validation.plain_zit_run(ports, team, checkout, "land", None) is passed
+    assert len(rows) == 1
+    assert (rows[0]["zit"], rows[0]["commit"], rows[0]["passed"]) == ("zone/land", tip, passed)
+    assert rows[0].get("result_ids", []) == ([str(receipt)] if has_receipt else [])
+    if case == "fresh":
+        assert "ran native land group=integration:" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("files, owned, roots", [
