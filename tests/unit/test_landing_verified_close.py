@@ -47,7 +47,7 @@ def test_record_zone_order_test(receipts, recorded):
 
 @pytest.mark.parametrize("case", [
     "removed", "kept", "clean-failed", "absent-order", "missing-store", "malformed", "empty",
-    "zone-missing", "push-missing", "zone-failed", "push-failed", "zone-stale", "push-stale",
+    "no-initial-zone-result", "zone-missing", "push-missing", "zone-failed", "push-failed", "zone-stale", "push-stale",
     "zone-wrong-kind", "push-wrong-kind", "zone-wrong-scope", "push-wrong-scope", "zone-wrong-id",
     "push-wrong-id", "zone-empty-evidence", "push-empty-evidence", "remote-mismatch", "missing-test-id",
     "missing-ref", "missing-sha", "stored-ref-mismatch", "stored-sha-mismatch",
@@ -77,7 +77,8 @@ def test_close_verified_order(case):
     def read_results(order, *, store):
         assert order == "order-a" and store == Path("team/ccwko/store")
         if not promotion.record_result.called:
-            return SimpleNamespace(state="empty", results=())
+            return (SimpleNamespace(state="empty", results=()) if case == "no-initial-zone-result"
+                    else SimpleNamespace(state="results", results=(zone_result,)))
         push = promotion.record_result.call_args.args[1]
         test = zone_result
         if case == "zone-failed":
@@ -128,19 +129,26 @@ def test_close_verified_order(case):
                   sha="" if case == "missing-sha" else "different-rev" if case == "remote-mismatch" else "rev-a",
                   join_receipt={"revision": "rev-a", "set": None}, disposition_for=disposition_for)
     missing_result = ("zone-missing", "zone-wrong-id", "push-missing", "push-wrong-id")
+    missing_readback = ("absent-order", "missing-store", "malformed", "empty")
     unavailable = ("missing-test-id", "missing-ref", "missing-sha", "zone-empty-evidence", "push-empty-evidence",
-                   *missing_result)
+                   "no-initial-zone-result", *missing_result, *missing_readback)
     mismatch = ("remote-mismatch", "stored-ref-mismatch", "stored-sha-mismatch")
     if case in (*unavailable, *mismatch):
         with pytest.raises(SystemExit) as refusal:
             close_verified_order(ports, **kwargs)
         assert refusal.value.code == 3
         assert refusal.value.rule == ("proof-unavailable" if case in unavailable else "proof-mismatch")
-        if case in missing_result:
+        if case in (*missing_result, *missing_readback, "no-initial-zone-result"):
             diagnostic = " ".join(str(call.args[0]) for call in ports.emit.call_args_list if call.args)
             assert "stored" in diagnostic and "result" in diagnostic
-            expected_id = "test-id" if case.startswith("zone-") else promotion.record_result.call_args.args[1].id
-            assert expected_id in diagnostic
+            if case == "no-initial-zone-result":
+                assert "test-id" in diagnostic
+                promotion.record_result.assert_not_called()
+            elif case in missing_readback:
+                assert "test-id" in diagnostic and promotion.record_result.call_args.args[1].id in diagnostic
+            else:
+                expected_id = "test-id" if case.startswith("zone-") else promotion.record_result.call_args.args[1].id
+                assert expected_id in diagnostic
         disposition_for.assert_not_called()
         feature_policy.report_join.assert_not_called()
         feature_policy.report_zone_test.assert_not_called()
