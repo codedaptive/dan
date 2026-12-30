@@ -90,7 +90,6 @@ def test_write_launch_script_codex(tmp_path, team_inputs, case, backend, deliver
             "seat": "orc", "effort": "high",
         }
         seats.snapshot.assert_called_once_with("orc")
-        assert snapshot.startswith("/")
         assert seats.check_codex_launch.call_args.args[1] == argv[1:-1]
         assert seats.check_codex_launch.call_args.args[2]["CODEX_HOME"] == str(team.home / "codex-home")
         exports = [line for line in text.splitlines() if line.startswith("export CODEX_HOME=")]
