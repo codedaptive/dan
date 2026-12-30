@@ -86,7 +86,7 @@ def _judged(latest: tuple, found: tuple | None, clear: tuple | None) -> tuple[li
     if found and found[0] == newest and row.get("transcript_path", found[1]) != found[1]:
         return ["contradicts", newest], None
     if found and (clear or found[0] == newest):
-        return None, {"conversation_id": newest, "transcript_path": str(path)}
+        return None, {"conversation_id": newest, "transcript_path": str(path), "cleared": row["kind"] == "clear"}
     return (["unmatched", newest] if row["kind"] == "clear" else None), None
 
 
@@ -109,7 +109,8 @@ def record_sent(rt, key: str, rec: dict, msgs, delivery_id: str | None, binding:
     if not ordinary:
         queue_compaction(rec, **row, mid=rec["refresh_mids"][-1])
     if binding:
-        queue_delivery(rec, **row, **binding)
+        queue_delivery(rec, **row, conversation_id=binding["conversation_id"],
+                       transcript_path=binding["transcript_path"])
         if ordinary:
             retire_delivery(rt, key, rec)
             rec["pending_delivery"] = [*rec.get("pending_delivery", ()), {

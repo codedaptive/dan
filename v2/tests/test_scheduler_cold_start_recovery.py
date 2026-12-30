@@ -523,6 +523,112 @@ def test_deliver_compaction_recovery_binding(tmp_path, recovery, tracked, transp
     assert history.current("m", "a", "start-a") == launch
 
 
+def test_deliver_compaction_completed_before_clear(tmp_path):
+    from dan.fakes.clock import FakeClock
+    from dan.fakes.terminals import FakeTerminals
+    from dan.scheduler.constants import RESUME_LINE
+    from dan.team.team_launch_history import LaunchHistory
+    from dan.transcripts.turn_evidence import turn_evidence
+    from loop_support import seat_run
+
+    team = FakeTeam(tmp_path, ["a"])
+    terminals = FakeTerminals()
+    address = terminals.run("seat", str(tmp_path), [], labels={"dan.team": team.product}).address
+    terminals.report(address, "idle")
+    sends, logs = [], []
+    rt = make_runtime(team, log=logs.append, store=loop.FakeStore(), terminals=terminals, clock=FakeClock(1080),
+                      transport=SimpleNamespace(deliver=lambda agent, text: sends.append((agent, text)) or True))
+    rt.turn_evidence = turn_evidence
+    home = team.ports.seats.launch_target(team.team_json(), "a").session_dir
+    rt.files.ensure_folder(home)
+    transcript = home / "conversation-a.jsonl"
+    rt.files.write_text(transcript, "")
+    history = LaunchHistory(rt.files, home)
+    history.append({"team": "m", "seat": "a", "start_id": "start-a", "conversation_id": "conversation-a",
+                    "kind": "start", "started_at": "1970-01-01T00:16:40+00:00"})
+    rt.files.write_text(home / ".session.json", json.dumps({
+        "team": "m", "seat": "a", "start_id": "start-a", "session_id": "conversation-a",
+        "source": "startup", "transcript_path": str(transcript)}))
+    mid = rt.store.add("runtime", "loop", "RUNTIME", "a", "a", RESUME_LINE)
+    team.state = {"a": seat_run(address) | {"started_at": 1000, "starting_at": 1000, "start_id": "start-a",
+                  "harness": "claude", "status": "idle", "sid": "conversation-a", "first_turn_seen": True,
+                  "recovery_pending": False, "refresh_mids": [mid], "seq": 7}}
+    rt.deliver(team.session("a"), [mid], team.state)
+    delivery_id = team.state["a"]["recovery_compaction"]["delivery_id"]
+    assert delivery_id and sends == [("a", f"{RESUME_LINE} [delivery {delivery_id}]")]
+    assert rt.store.get(mid)["state"] == "delivered"
+    rt.files.write_text(transcript, json.dumps({
+        "type": "user", "timestamp": "1970-01-01T00:18:01+00:00",
+        "message": {"role": "user", "content": sends[0][1]}}) + "\n" + json.dumps({
+        "type": "system", "subtype": "turn_duration", "timestamp": "1970-01-01T00:18:02+00:00"}) + "\n")
+    clear = home / "clear.jsonl"
+    rt.files.write_text(clear, "")
+    rt.files.write_text(home / ".session.json", json.dumps({
+        "team": "m", "seat": "a", "start_id": "start-a", "session_id": "clear-a",
+        "source": "clear", "transcript_path": str(clear)}))
+    team.state["a"]["status"] = "working"
+    rt.clock.sleep(3)
+    rt.tick()
+    rec = team.state["a"]
+    assert history.latest_binding("m", "a", "start-a")["conversation_id"] == "clear-a"
+    assert history.delivery("m", "a", "start-a", delivery_id)["transcript_path"] == str(transcript)
+    assert rec["last_completed_turn_started_at"] == 1081
+    assert not rec.get("recovery_compaction") and not rec.get("refresh_mids")
+    assert not rec.get("no_turn") and not rec.get("awaiting_turn")
+    assert not [line for line in logs if line.startswith("fault:")]
+
+
+@pytest.mark.parametrize("kind,source", [
+    pytest.param("start", "startup", id="startup"),
+    pytest.param("resume", "resume", id="resume"),
+])
+def test_deliver_bound_ordinary_without_recovery_marker(tmp_path, kind, source):
+    from pathlib import Path
+
+    from dan.fakes.clock import FakeClock
+    from dan.fakes.terminals import FakeTerminals
+    from dan.team.team_launch_history import LaunchHistory
+    from loop_support import seat_run
+
+    team = FakeTeam(tmp_path, ["a"])
+    terminals = FakeTerminals()
+    address = terminals.run("seat", str(tmp_path), [], labels={"dan.team": team.product}).address
+    terminals.report(address, "idle")
+    sends = []
+    rt = make_runtime(team, log=lambda _: None, store=loop.FakeStore(), terminals=terminals, clock=FakeClock(1080),
+                      transport=SimpleNamespace(deliver=lambda agent, text: sends.append((agent, text)) or True))
+    home = team.ports.seats.launch_target(team.team_json(), "a").session_dir
+    rt.files.ensure_folder(home)
+    transcript = home / "transcript.jsonl"
+    rt.files.write_text(transcript, "completed ordinary conversation")
+    history = LaunchHistory(rt.files, home)
+    history.append({"team": "m", "seat": "a", "start_id": "start-a", "conversation_id": "conversation-a",
+                    "kind": kind, "started_at": "1970-01-01T00:16:40+00:00"})
+    rt.files.write_text(home / ".session.json", json.dumps({
+        "team": "m", "seat": "a", "start_id": "start-a", "session_id": "conversation-a",
+        "source": source, "transcript_path": str(transcript)}))
+    history_before = rt.files.read_text(history.path)
+    mid = rt.store.add("general", "sender", "NOTE", "a", "a", "ordinary mail")
+    rec = seat_run(address) | {"started_at": 1000, "starting_at": 1000, "start_id": "start-a",
+                               "harness": "claude", "status": "idle", "sid": "conversation-a",
+                               "first_turn_seen": True, "recovery_pending": False, "refresh_mids": [], "seq": 7,
+                               "deliveries": [{"mid": 99, "address": "other-terminal", "attempt": 2},
+                                              {"mid": mid, "address": "old-terminal", "attempt": 1}]}
+
+    rt.deliver(team.session("a"), [mid], {"a": rec})
+
+    command = Path(__file__).resolve().parents[2] / "v2" / "bin" / "codeteam2"
+    assert sends == [("a", f'[codeteam] #1 NOTE from sender to a:\nordinary mail\n'
+                           f'(Reply or report with: {command} say /m.toml general Coord-a ANSWER sender "<text>")')]
+    assert mid == 1
+    assert rt.store.get(mid)["state"] == "delivered"
+    assert rt.files.read_text(history.path) == history_before
+    assert not rec.get("launch_backlog")
+    assert not rec.get("pending_delivery")
+    assert rec["deliveries"] == [{"mid": 99, "address": "other-terminal", "attempt": 2},
+                                 {"mid": 1, "address": address, "attempt": 2}]
+
+
 @pytest.mark.parametrize("recovery,accepted", [
     pytest.param(True, True, id="tracked-accepted"),
     pytest.param(True, False, id="tracked-not-accepted"),

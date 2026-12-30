@@ -145,11 +145,11 @@ def _mid_refresh_turn(self, rec: dict) -> bool:
 
 
 def _tagged(self, rec: dict, msgs, text: str, binding: dict | None) -> tuple[str, str | None]:
-    """The prompt to send and, for the tracked recovery line or mail into a bound conversation, the fresh delivery id
+    """The prompt to send and, for the tracked recovery line or mail into a cleared conversation, the fresh delivery id
     it carries."""
     tracked = tracked_recovery(self, rec) and rec["refresh_mids"][-1] in [m["id"] for m in msgs]
-    bound_mail = binding and all(m["kind"] != RUNTIME for m in msgs)
-    if not (tracked or bound_mail):
+    cleared_mail = binding and binding["cleared"] and all(m["kind"] != RUNTIME for m in msgs)
+    if not (tracked or cleared_mail):
         return text, None
     delivery_id = str(uuid4())
     return recovery_prompt(text, delivery_id), delivery_id
