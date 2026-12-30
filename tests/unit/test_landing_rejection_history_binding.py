@@ -41,7 +41,8 @@ def test_landing_ports_without_published_rejection_history(monkeypatch, tmp_path
     assert ports.here == tmp_path
     with pytest.raises(SystemExit) as refusal:
         attempt_entry(ports, SimpleNamespace(root=tmp_path), "previous-order", "next-order")
-    assert refusal.value.code != 0
+    assert refusal.value.code == 3
+    assert refusal.value.rule == "rejection-history-unavailable"
     diagnostic = capsys.readouterr().err
     assert "rejection-history-unavailable" in diagnostic
     assert "previous-order" in diagnostic
