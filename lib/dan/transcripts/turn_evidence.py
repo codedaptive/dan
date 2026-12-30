@@ -23,6 +23,7 @@ class _Turn:
     awaiting_opening: bool
     status: Literal["completed", "aborted", "none"] = "none"
     api_error: bool = False
+    after_command: bool = False
 
 
 def turn_evidence(
@@ -80,14 +81,37 @@ def _turns(records: Iterator[dict]) -> Iterator[_Turn]:
 
 def _advance(turn: _Turn, record: dict, event: dict, claude: str | None) -> bool:
     _read_opening(turn, record)
-    if not turn.codex and record.get("type") == "assistant" and not record.get("isSidechain"):
-        turn.api_error = record.get("isApiErrorMessage") is True
-        if turn.api_error:
-            turn.status = "completed"
+    if not turn.codex and not record.get("isSidechain"):
+        _read_api_error(turn, record)
     ended = _codex_terminal(turn.turn_id, event) if turn.codex else claude
     if ended and turn.status == "none":
         turn.status = ended
     return ended is not None
+
+
+def _read_api_error(turn: _Turn, record: dict) -> None:
+    match record.get("type"):
+        case "user":
+            turn.after_command = _command_envelope(record)
+        case "system" if record.get("subtype") == "local_command":
+            turn.after_command = True
+        case "assistant" if record.get("isApiErrorMessage") is True:
+            turn.api_error, turn.status = True, "completed"
+        case "assistant" if not _command_output(record, turn.after_command):
+            turn.api_error = turn.after_command = False
+
+
+def _command_output(record: dict, after_command: bool) -> bool:
+    if _command_envelope(record):
+        return True
+    match record.get("message"):
+        case {"model": "<synthetic>"}:
+            return after_command
+    return False
+
+
+def _command_envelope(record: dict) -> bool:
+    return record_text(record).lstrip().startswith(LOCAL_COMMAND)
 
 
 def _read_opening(turn: _Turn, record: dict) -> None:
