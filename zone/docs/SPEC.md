@@ -2266,6 +2266,14 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     write. `record_tool_findings` and `change_finding` file their rows through it. A caller outside `codeteam-land`
     can reach it by loading `bin/codeteam-land` as a module and calling
     `append_findings(Team(<manifest>, create=False), <wo>, build)`.
+  - **Findings storage port.** `dan.landing.review.findings_store.FindingsPort` exposes `file(team, key, build)`,
+    `get(team, key=None, *, open_only=False, zone=None)` and `tally(findings, sent_back, receipts=False, *, g2=())`.
+    `LocalLanding.findings_store` lazily selects and caches `LocalFindings`, which delegates filing to the locked append
+    above, filters reads by open state and zone, and delegates tallies to the existing counts implementation. A keyed
+    read returns an empty list for a missing record and raises for malformed JSON; an aggregate read skips malformed
+    JSON records. The in-memory `LandingFindingsStandin` implements the same operations, with filtering and counting
+    supplied to it. `zone/tests/integration/test_landing_findings_store_contract.py` exercises both implementations.
+    This adds the port and local selection; existing production findings callers have not yet been migrated to it.
   - **The store.** The reviewers' findings file `land/findings/<wo>.json`, written under the findings lock only when a
     row is new. The id is
     `<wo>#n`, counting on from the rows already there. A record holds `id`, `time`, `by` (`cctao`), `also` (`[]`),
