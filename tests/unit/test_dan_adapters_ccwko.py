@@ -232,6 +232,27 @@ def test_order_argv(code, answer, expected, store):
     assert captured == [("ccwko", "show", "child", "--store", "private-store", "--json")]
 
 
+@pytest.mark.parametrize("code,answer,expected", [
+    (0, {"ok": True, "record": {"state": "open"}}, "open"),
+    (0, {"ok": True, "record": {"state": "closed"}}, "closed"),
+    (0, {"ok": True, "record": {"state": "withdrawn"}}, "withdrawn"),
+    (0, {"ok": True, "record": {"state": "absent"}}, "absent"),
+    (4, {"ok": False, "error": "not-found"}, "absent"),
+    (0, {"ok": True, "record": {"id": "child"}}, "fault"),
+    (0, {"ok": True, "record": {"state": "cut"}}, "fault"),
+])
+@pytest.mark.parametrize("store", ["private-store", Path("private-store")], ids=["str", "path"])
+def test_order_state_argv(code, answer, expected, store):
+    policy, captured = _argv_probe(answer, code)
+    if expected == "fault":
+        with pytest.raises(PolicyFault) as error:
+            policy.order_state("child", store=store)
+        assert error.value.outcome == "unreadable-json"
+    else:
+        assert policy.order_state("child", store=store) == expected
+    assert captured == [("ccwko", "show", "child", "--store", "private-store", "--json")]
+
+
 @pytest.mark.parametrize("kind,code,stdout,expected", [
     pytest.param("folder", 0, b"not json", "malformed", id="invalid-json"),
     pytest.param("folder", 0, b'{"ok":true,"record":{}}', "malformed", id="missing-results"),

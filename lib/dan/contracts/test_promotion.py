@@ -4,6 +4,7 @@ import json
 import pytest
 
 from dan.contracts.cut_replay_cases import CUT_REPLAY_CASES
+from dan.contracts.program.promotion_support import ORDER_STATE_CASES
 from dan.model.policy_fault import PolicyFault
 from dan.model.policy_result import PolicyResult
 
@@ -158,6 +159,23 @@ def test_stored_results(promotion_policy, promotion_case, tmp_path, order, state
     assert {path: path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()} == before
     if state == "missing-store":
         assert not target.exists()
+
+
+@pytest.mark.parametrize("promotion_case", ORDER_STATE_CASES, indirect=True, ids=lambda case: case["name"])
+def test_order_state(promotion_policy, promotion_case, tmp_path):
+    policy, seed = promotion_policy
+    raw = seed()
+    read_state = policy.order_state
+    expected = promotion_case["state"]
+    if expected == "absent":
+        assert read_state("state-child", store=tmp_path / "store") == "absent"
+        return
+    if raw.get("state") not in ("open", "closed", "withdrawn", "absent"):
+        with pytest.raises(PolicyFault) as error:
+            read_state("state-child", store=tmp_path / "store")
+        assert error.value.outcome == "unreadable-json"
+        return
+    assert read_state("state-child", store=tmp_path / "store") == expected, f"raw record: {raw!r}"
 
 
 @pytest.mark.parametrize("promotion_case", CUT_REPLAY_CASES, indirect=True, ids=lambda case: case["name"])
