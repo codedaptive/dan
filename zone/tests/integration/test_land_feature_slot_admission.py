@@ -97,7 +97,9 @@ def slot_case(tmp_path, monkeypatch, request):
 
     result = land("wo-cut", "parent", "--goal", "goal", "--done", "done")
     assert result.returncode == 0, result.stderr
-    seed("parent", "--group", "app")
+    from dan.model.order_identity import OrderIdentity
+    parent = policy.order("parent", store=setup.ports.promotion_store)
+    assert parent == OrderIdentity("parent", None, None, "goal", "done", None, ())
     return SimpleNamespace(setup=setup, land=land, ccwko=ccwko, change=change, seed=seed, close=close,
                            reject=reject, local_child=local_child, command=command, env=env, pinned=pinned,
                            local_bin=local_bin, tmp=tmp_path, store=store)
