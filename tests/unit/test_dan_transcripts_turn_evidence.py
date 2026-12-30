@@ -68,6 +68,8 @@ def test_turn_evidence(transcript, since, status, started_at):
 CLAUDE_DELIVERY = b'{"timestamp":"2026-01-01T10:00:00Z","type":"user","message":{"role":"user","content":"work [delivery target]"}}\n'
 CLAUDE_DELIVERY_LATER = b'{"timestamp":"2026-01-01T10:00:02Z","type":"user","message":{"role":"user","content":"work [delivery target]"}}\n'
 CLAUDE_DELIVERY_LAST = b'{"timestamp":"2026-01-01T10:00:04Z","type":"user","message":{"role":"user","content":"work [delivery target]"}}\n'
+CLAUDE_OTHER_LATER = b'{"timestamp":"2026-01-01T10:00:02Z","type":"user","message":{"role":"user","content":"work [delivery other]"}}\n'
+CLAUDE_NOTICE_DELIVERY = b'{"timestamp":"2026-01-01T10:00:00Z","type":"user","message":{"role":"user","content":[{"type":"text","text":"[SYSTEM NOTIFICATION - NOT USER INPUT] <task-notification>finished</task-notification>"},{"type":"text","text":"work [delivery target]"}]}}\n'
 CLAUDE_END_LAST = b'{"timestamp":"2026-01-01T10:00:05Z","type":"system","subtype":"turn_duration"}\n'
 CLAUDE_ABORT_LATER = b'{"timestamp":"2026-01-01T10:00:03Z","type":"user","message":{"role":"user","content":"[Request interrupted by user]"}}\n'
 CLAUDE_NON_TRAILING = b'{"timestamp":"2026-01-01T10:00:00Z","type":"user","message":{"role":"user","content":"work [delivery target] more text"}}\n'
@@ -79,9 +81,10 @@ CODEX_DELIVERY_END = b'{"timestamp":"2026-01-01T10:00:04Z","type":"event_msg","p
     ("transcript", "selectors", "status", "started_at"),
     [
         pytest.param(CLAUDE_DELIVERY + CLAUDE_END, {"delivery_id": "target"}, "completed", SINCE, id="claude-match"),
+        pytest.param(CLAUDE_NOTICE_DELIVERY + CLAUDE_END, {"delivery_id": "target"}, "completed", SINCE, id="claude-notice-and-delivery"),
         pytest.param(CODEX_LATER + CODEX_DELIVERY + CODEX_DELIVERY_END, {"delivery_id": "target"}, "completed", LATER, id="codex-task-start-before-message"),
-        pytest.param(CLAUDE_OLD + CLAUDE_END + CLAUDE_LATER + CLAUDE_LATER_END + CLAUDE_DELIVERY_LAST + CLAUDE_END_LAST, {"delivery_id": "target"}, "completed", datetime(2026, 1, 1, 10, 0, 4, tzinfo=timezone.utc), id="unrelated-turn-in-between"),
-        pytest.param(CLAUDE_NON_TRAILING + CLAUDE_END, {"delivery_id": "target"}, "none", None, id="missing-trailing-marker"),
+        pytest.param(CLAUDE_OLD + CLAUDE_END + CLAUDE_OTHER_LATER + CLAUDE_LATER_END + CLAUDE_DELIVERY_LAST + CLAUDE_END_LAST, {"delivery_id": "target"}, "completed", datetime(2026, 1, 1, 10, 0, 4, tzinfo=timezone.utc), id="unrelated-turn-in-between"),
+        pytest.param(CLAUDE_NON_TRAILING + CLAUDE_END + CLAUDE_OTHER_LATER + CLAUDE_LATER_END, {"delivery_id": "target"}, "none", None, id="missing-trailing-marker"),
         pytest.param(CLAUDE_DELIVERY + CLAUDE_END + CLAUDE_DELIVERY_LATER + CLAUDE_LATER_END, {"delivery_id": "target"}, "none", None, id="duplicate-distinct-turns"),
         pytest.param(CLAUDE_OLD + CLAUDE_END + CLAUDE_DELIVERY_LATER + CLAUDE_ABORT_LATER, {"delivery_id": "target"}, "aborted", LATER, id="matched-turn-aborted"),
         pytest.param(b"", {"since": SINCE, "delivery_id": "target"}, ValueError, None, id="both-selectors"),
