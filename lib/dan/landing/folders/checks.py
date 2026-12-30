@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 from dan.landing.checks.context import tool_check_base
@@ -44,13 +45,17 @@ def _key_matches(row: dict, key: dict) -> bool:
             and all(row.get(name) == key[name] for name in ("rules_hash", "cctao_version", "added_lines")))
 
 
-def carry_tool_check(ports: LandingPorts, team: Team, rec: dict, row: dict | None) -> bool:
+def carry_tool_check(
+    ports: LandingPorts, team: Team, rec: dict, row: dict | None, reach: Callable[[], set[str]] | None = None
+) -> bool:
     if row is None:
         return False
     tree = Path(rec["tree"])
     try:
         base = tool_check_base(ports, team, tree)
-        lines = require_own_paths_unmoved(ports, team, tree, row["commit"], base, [rec])
+        lines = require_own_paths_unmoved(
+            ports, team, tree, row["commit"], base, [rec], replay_move=None if reach is None else reach()
+        )
         if "own_patch" in row:
             if own_patch_hash(ports, team, tree, base) != row["own_patch"]:
                 return False

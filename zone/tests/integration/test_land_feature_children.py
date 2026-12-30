@@ -28,8 +28,8 @@ def feature_case(tmp_path, monkeypatch):
 @pytest.mark.parametrize(
     "child,producer,dependencies,expected_code",
     [("B", "missing", ("A",), 3), ("A", "B", ("A",), 3),
-     ("B", "A", (), None)],
-    ids=["unknown-producer", "cycle", "add-twice"],
+     ("B", "A", (), None), ("B", "A", ("A",), None)],
+    ids=["unknown-producer", "cycle", "add-twice", "existing-dependency"],
 )
 def test_feature_add_dependency(tmp_path, monkeypatch, child, producer, dependencies, expected_code):
     c = feature_case(tmp_path, monkeypatch)

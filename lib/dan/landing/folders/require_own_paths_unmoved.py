@@ -11,9 +11,10 @@ from dan.ports.team import LandingTeam as Team
 
 
 def require_own_paths_unmoved(
-    ports: LandingPorts, team: Team, tree: Path, commit: str, new: str, owners: list[dict]
+    ports: LandingPorts, team: Team, tree: Path, commit: str, new: str, owners: list[dict],
+    *, replay_move: set[str] | None = None,
 ) -> list[str]:
-    moved = _zone_move(ports, tree, commit, new)
+    moved = _zone_move(ports, tree, commit, new) if replay_move is None else replay_move
     if not moved:
         return ["no zone move since the checked commit; no ccting affected call"]
     own: set[str] = set()
@@ -23,7 +24,7 @@ def require_own_paths_unmoved(
     if touched := sorted(moved & own):
         raise RuntimeError(f"the zone move to {new[:12]} since the checked commit {commit[:12]} changed "
                            f"{', '.join(touched)} in the own diff; run tool-check again")
-    return affected_callers(ports, tree, sorted(own), sorted(moved))
+    return affected_callers(ports, tree, sorted(own), sorted(moved), strict=replay_move is not None)
 
 
 def _zone_move(ports: LandingPorts, tree: Path, commit: str, new: str) -> set[str]:

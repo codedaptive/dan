@@ -1,17 +1,23 @@
 from __future__ import annotations
 
 import sys
-from contextlib import nullcontext
+from functools import partial
 from pathlib import Path
 
 from dan.landing.checks.proof import request_gate
 from dan.landing.folders.behind_zone import behind_zone
+from dan.landing.folders.carry_and_rejoin import carry_and_rejoin
 from dan.landing.folders.changes import uncommitted
 from dan.landing.folders.checks import carry_tool_check, passing_tool_check, require_tool_check
 from dan.landing.folders.guards import jj_failures, require_v55
+from dan.landing.folders.join_and_record_base import join_and_record_base
 from dan.landing.folders.join_conflict import JoinConflict
+from dan.landing.folders.join_rewritten_replay import join_rewritten_replay
 from dan.landing.folders.producer_zones import producer_zones
 from dan.landing.folders.rebase import pass_stands
+from dan.landing.folders.replay_rewritten_partners import replay_rewritten_partners
+from dan.landing.folders.rewritten_join import RewrittenJoin
+from dan.landing.folders.rewritten_replay import RewrittenReplay
 from dan.landing.folders.save_push_checkpoint import NOT_PUSHED, save_push_checkpoint
 from dan.manifest.reader import runs_ccjin
 from dan.landing.shared.commands import CONFLICT, GATE, die, git, now
@@ -33,8 +39,12 @@ def cmd_join(ports: LandingPorts, team, a):
     ports.git_history.prune_worktrees(str(team.repo))
     if dirty := uncommitted(ports, rec, except_records=not runs_ccjin(team)):
         die(ports, f"join {a.wo}: uncommitted changes in {rec['tree']}; commit them (ccwuji save) first\n{dirty[:800]}")
+    if RewrittenJoin.already_joined(ports, rec):
+        print(f"joined {a.wo}: {rec['bookmark']}")
+        return
     if save_push_checkpoint(ports, team, rec, "join") == NOT_PUSHED:
         sys.exit(NOT_PUSHED)
+    RewrittenReplay.verify_pinned(ports, team, rec)
     rebase_only = False
     if behind_zone(ports, rec):
         row = passing_tool_check(ports, team, rec)
@@ -68,7 +78,8 @@ def cmd_join(ports: LandingPorts, team, a):
 
 def _join_under_lock(ports: LandingPorts, team: Team, rec: dict, row: dict | None, rebase_only: bool):
     wo, bookmark = rec["wo"], rec["bookmark"]
-    consumer = bool(producer_zones(ports, rec))
+    producers = set(producer_zones(ports, rec).values())
+    consumer = bool(producers)
     with jj_failures(ports, f"join {wo}"), ports.history.zit_lock(team.repo, f"zone/{rec['zone']}"):
         zone_before = git(ports, rec["tree"], "rev-parse", bookmark).stdout.strip()
         current = jin2(team.m)
@@ -79,28 +90,27 @@ def _join_under_lock(ports: LandingPorts, team: Team, rec: dict, row: dict | Non
         rebase_first = behind_zone(ports, rec)
         if rebase_only and not rebase_first:
             row, rebase_only = require_tool_check(ports, team, rec), False
+        status = _producer_status(ports, rec["tree"]) if consumer else None
+        replay = replay_rewritten_partners(ports, team, rec, zone_before, status, producers)
         if not rebase_first:
-            rec["zone_boundary"] = zone_boundary(ports, rec, zone_before)
+            if not replay:
+                rec["zone_boundary"] = zone_boundary(ports, rec, zone_before)
             if current:
                 request_gate(ports, team, rec, proof_base)
-        before = _producer_status(ports, rec["tree"]) if consumer and not current else None
+        before = None if current else status
         if row is None and (before is not None or (current and consumer and not rebase_only)):
             row = passing_tool_check(ports, team, rec)
 
+        pending = replay
+
         def join():
+            nonlocal pending
             tree = rec["tree"]
             tip = git(ports, tree, "rev-parse", "HEAD").stdout.strip()
-            try:
-                answer = ports.history.join(team.repo, tree, "@-", bookmark, lock=lambda _path: nullcontext(),
-                                            **ports.join_base(rec.get("base")))
-            finally:
-                base = ports.wuji_base(tree) if consumer else None
-                if base:
-                    rec["base"] = base
-                    if not rebase_first:
-                        rec["zone_boundary"] = base
-            if current and consumer and answer.status == "moved" and not base:
-                die(ports, missing_base, GATE)
+            answer = join_rewritten_replay(ports, team, rec, pending, bookmark, partial(
+                join_and_record_base, ports, team, rec, consumer, rebase_first,
+                missing_base if current and consumer else None))
+            pending = None
             if answer.status in ("moved", "conflicted"):
                 rec["rebases"] = rec.get("rebases", 0) + 1
             if not consumer and answer.status == "moved" and not answer.conflicts:
@@ -115,11 +125,13 @@ def _join_under_lock(ports: LandingPorts, team: Team, rec: dict, row: dict | Non
                 sys.exit(1)
             if answer.status == "joined":
                 rec["joined_tip"] = git(ports, tree, "rev-parse", bookmark).stdout.strip()
+                RewrittenJoin.stamp(ports, rec, answer.warning)
             return answer
 
         try:
             result = join()
-            if current:
+            rewritten = replay is not None and result.status == "moved" and not result.conflicts
+            if current and not rewritten:
                 for attempt in range(2):
                     if result.status != "moved" or result.conflicts:
                         break
@@ -137,14 +149,18 @@ def _join_under_lock(ports: LandingPorts, team: Team, rec: dict, row: dict | Non
                         break
                     result = join()
                 return result
-            if rebase_first:
-                rec["zone_boundary"] = zone_before
-                rebase_first = False
-            if rebase_only or not pass_stands(ports, team, rec, before, result):
-                return result
+            if not rewritten:
+                if rebase_first:
+                    rec["zone_boundary"] = zone_before
+                    rebase_first = False
+                if rebase_only or not pass_stands(ports, team, rec, before, result):
+                    return result
             team.save_wo(rec)
-            if carry_tool_check(ports, team, rec, row):
-                return join()
+            result, stands = carry_and_rejoin(
+                ports, team, rec, row, replay if rewritten else None, current, result, join
+            )
+            if stands:
+                return result
             _sync_warning(wo, result)
             print(f"moved {wo}: rebased onto {bookmark}; tool-check not carried (own diff changed, or the line "
                   "naming it says why); run tool-check and the request's tests again, then join again")
