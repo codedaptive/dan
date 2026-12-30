@@ -5,10 +5,11 @@ from pathlib import Path
 
 import pytest
 
+from dan.landing.cases.attribute_commands import attribute_commands
 from dan.landing.cases.pinned_ccwko import pinned_ccwko
 from dan.landing.cases.real_join_case import real_join_case
 from dan.landing.features.close_child import close_child
-from test_land_feature_close_support import advance_and_close, attribute_commands, record_calls
+from test_land_feature_close_support import advance_and_close, record_calls
 
 
 @pytest.mark.parametrize("case", ["feature", "single", "withdrawn-producer", "late-dependency", "cleanup-failure",
@@ -17,6 +18,7 @@ def test_wo_cut_and_join(tmp_path, monkeypatch, request, capsys, case):
     options = {"native_receipts": True} if case in ("feature", "cleanup-failure", "readback-refused",
                                                      "joined-revision-mismatch") else {}
     setup = real_join_case(tmp_path, monkeypatch, request.addfinalizer, feature=True, **options)
+    original_command = setup.command
     attribute_commands(setup, monkeypatch)
     command, git, repo = setup.command, setup.git, setup.repo
     if case == "single":

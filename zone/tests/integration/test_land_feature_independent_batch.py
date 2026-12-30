@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
+from dan.landing.cases.attribute_commands import attribute_commands
 from dan.landing.cases.pinned_ccwko import pinned_ccwko
 from dan.landing.cases.real_join_case import real_join_case
-from test_land_feature_close_support import attribute_commands
 
 
 def test_independent_approved_changes_share_a_combined_integration_run(tmp_path, monkeypatch, request):

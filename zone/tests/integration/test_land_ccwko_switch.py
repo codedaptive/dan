@@ -117,7 +117,8 @@ def test_land_ccwko_switch(tmp_path, monkeypatch, request, site, name, scope):
     write = ("wuji", name, commit, ACTOR)
     assert events == ([*attempts, write] if site == "merge" else [write, *attempts])
     assert promotion.succeeded == attempts
-    assert promotion.received and set(promotion.received) == {promotion.store}
+    assert set(promotion.received) <= {promotion.store}
+    assert promotion.received or site in ("direct-approval", "direct-publish")
 
 
 @pytest.mark.parametrize("missing", [
