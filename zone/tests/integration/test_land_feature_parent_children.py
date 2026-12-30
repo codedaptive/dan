@@ -249,6 +249,12 @@ def test_wo_cut_and_join(tmp_path, monkeypatch, request, capsys, case):
         return
 
     command("wo-cut", "feature", "--goal", "goal", "--done", "done")
+    store = setup.ports.promotion_store
+    assert store == setup.team.root / "ccwko" / "store" and store.is_relative_to(tmp_path)
+    registered = setup.ports.feature_policy.order("feature", store=store)
+    assert registered is not None
+    assert (registered.order, registered.group, registered.parent, registered.goal, registered.done_when) == (
+        "feature", None, None, "goal", "done")
     assert not (tmp_path / "wo" / "app" / "feature").exists()
     seed_parent("feature")
     command("wo-cut", "a", "--parent", "feature", "--group", "app", "--goal", "goal", "--done", "done")
