@@ -1219,6 +1219,25 @@ A security finding never holds a gate (G1 to G9): it is recorded and fixed forwa
        workflow again. In local-only test mode it observes no remote run and dispatches nothing.
      - Done when: the final rendered startup prompt, generic appendices included, reads this way with no line that
        contradicts it.
+   - **Delivery ownership** (Bob via creator #23215 and #23218, ADR 2089). Role generation renders one
+     `## Delivery ownership` section, the common text of creator/delivery-ownership-20261229.md plus the one duty
+     line that matches the seat, into the Director, orchestrator, designer and Backporter roles only, once each:
+     regenerating never adds a second copy, and every other role renders unchanged. Where it meets older role text:
+     - "Run no watcher; when you are waiting, end your turn" stays. Yielding for team mail is allowed when the
+       turn names who acts next and what restarts it (a reply, a handoff, a scheduled check or a run's completion
+       notice).
+     - A question for the user never stops the team: the seat names the option the team works on meanwhile, which
+       is its resume path. "Never depend on the user returning" means exactly this.
+     - The Backporter's "a refused tool call: one REQUEST to the orchestrator, then stop" stays; the REQUEST names
+       the orchestrator as the next actor. Following an authorized Actions run to completion and reattaching by run
+       ID is the watching the Backporter's scope above already allows. A candidate assignment never authorizes a
+       stable publication.
+     - The designer still routes and tracks no work orders; its ownership is the decision, returned to the
+       implementer in an actionable form.
+     - Holds, permissions, release limits and the earlier Backporter scope stay as they are. Dan infrastructure
+       failures go to creator; the product's delivery stays the seat's.
+     Done when: the four rendered roles carry the section once each, startup wording included, and the other roles
+     render byte for byte as before.
    - **The version** (Bob, 2026-12-11, global rule 17, creator #32242). The version on the candidate commit follows
      rule 17:
      - A tool still building its spec releases `0.x.y`.
