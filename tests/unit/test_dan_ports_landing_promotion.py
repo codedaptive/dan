@@ -2,7 +2,7 @@
 from dataclasses import fields
 from inspect import Parameter, signature
 from pathlib import Path
-from typing import get_type_hints
+from typing import Literal, get_type_hints
 
 import pytest
 
@@ -50,6 +50,17 @@ def test_promotion_policy_stored_results_signature():
     assert params["store"].kind == Parameter.KEYWORD_ONLY
     assert params["store"].default is Parameter.empty
     assert get_type_hints(method) == {"order": str, "store": Path, "return": StoredResults}
+
+
+def test_feature_policy_order_state_signature():
+    method = FeaturePolicy.order_state
+    params = signature(method).parameters
+    assert tuple(params) == ("self", "order", "store")
+    assert params["order"].kind == Parameter.POSITIONAL_OR_KEYWORD
+    assert params["store"].kind == Parameter.KEYWORD_ONLY
+    assert params["store"].default is Parameter.empty
+    assert get_type_hints(method) == {"order": str, "store": FilePath,
+                                      "return": Literal["open", "closed", "withdrawn", "absent"]}
 
 
 def test_feature_policy_order_signature():

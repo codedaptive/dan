@@ -165,6 +165,49 @@ def seed_action(policy, case, store, *verbs):
                  requires_feature="feature" in verbs)
 
 
+def seed_order_state(policy, case, store):
+    state = case["state"]
+    if not isinstance(policy, FakePolicy):
+        if state in ("missing", "unknown"):
+            pytest.skip("synthetic raw record belongs to the fake leg")
+        if state == "withdrawn":
+            _require(policy.binary, "withdraw")
+
+        def execute(*args, at="2026-12-26T09:00:00Z"):
+            result = _command(policy.binary, *args, "--store", str(store), "--at", at, "--actor", "dan", "--json")
+            assert result.returncode == 0, (args, result.stdout, result.stderr)
+
+        execute("cut", "state-parent", "--group", "lib", "--goal", "fixture", "--done-when", "done")
+        if state != "absent":
+            parent = ("--parent", "state-parent") if case["parent"] else ()
+            execute("cut", "state-child", "--group", "lib", "--goal", "fixture", "--done-when", "done",
+                    "--evidence", "seed-evidence", *parent)
+        if state == "withdrawn":
+            execute("withdraw", "state-child", "--reason", "fixture", at="2026-12-26T09:01:00Z")
+        if state == "closed":
+            execute("join", "state-child", "--revision", "r1", at="2026-12-26T09:01:00Z")
+            execute("zone-test-pass", "state-child", "--revision", "r1", "--outcome", "passed",
+                    at="2026-12-26T09:02:00Z")
+            execute("push-verified", "state-child", "--pushed", "r1", "--remote", "r1",
+                    at="2026-12-26T09:03:00Z")
+    if state == "closed":
+        for step in case["request"][:2]:
+            policy.record_result("state-child", PolicyResult(step["result_id"], step["name"], step["outcome"],
+                                 step["revision"], step["scope"], step["at"], step["actor"], tuple(step["evidence"])),
+                                 store=store)
+        policy.close("state-child", store=store, at="2026-12-26T09:04:00Z", actor="dan",
+                     evidence=("zone", "push"), removed=True)
+    if isinstance(policy, FakePolicy):
+        return case["expected"][-1]["record"]
+    if state == "absent":
+        return None
+    result = _command(policy.binary, "show", "state-child", "--store", str(store), "--json")
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    record = json.loads(result.stdout)["record"]
+    print(f"{case['name']}: raw state={record.get('state', '<missing>')!r}")
+    return record
+
+
 @pytest.fixture(params=["ccwko", "fake"])
 def promotion_policy(request, promotion_case, tmp_path):
     case = promotion_case
@@ -173,7 +216,7 @@ def promotion_policy(request, promotion_case, tmp_path):
     else:
         fixture = case
     if request.param == "fake":
-        policy = FakePolicy([fixture] if isinstance(case, tuple) or "seed" in case or case.get("cut_replay")
+        policy = FakePolicy([fixture] if isinstance(case, tuple) or "seed" in case or case.get("order_state_case") or case.get("cut_replay")
                             or case.get("stored_results") or fixture["request"][0]["operation"] == "correction"
                             else _fixtures, stores=(tmp_path / "empty-store",))
     else:
@@ -185,6 +228,8 @@ def promotion_policy(request, promotion_case, tmp_path):
             pytest.skip("ccwko not installed")
         policy = Ccwko(_RecordingProc(), LocalFiles(), binary)
     store = tmp_path / "store"
+    if isinstance(case, dict) and case.get("order_state_case"):
+        return policy, lambda: seed_order_state(policy, case, store)
     if isinstance(case, dict) and case.get("stored_results"):
         (tmp_path / "empty-store").mkdir()
         return policy, case

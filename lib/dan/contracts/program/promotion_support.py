@@ -1,3 +1,23 @@
+def _order_state_case(state, parent):
+    child = "state-child"
+    record = None if state == "absent" else ({} if state == "missing" else {"state": "cut" if state == "unknown" else state})
+    results = [{"operation": "result", "id": child, "result_id": ident, "name": kind, "outcome": "pass",
+                "revision": "r1", "scope": "lib", "at": f"2026-12-26T09:03:{second}Z", "actor": "dan",
+                "evidence": ["proof"]} for ident, kind, second in
+               (("zone", "zone-test", "10"), ("push", "push-verified", "20"))] if state == "closed" else []
+    close = {"operation": "close", "id": child, "at": "2026-12-26T09:04:00Z", "actor": "dan",
+             "evidence": ["zone", "push"], "removal": "removed"}
+    requests = [*results, *([close] if results else []), {"operation": "order", "id": child}]
+    expected = ([{"exit_code": 0}] * len(results) + ([{"record": {"state": "closed"}}] if results else [])
+                + [{"record": record}])
+    return {"name": f"order-state-{state}-{'parent' if parent else 'root'}", "order_state_case": True,
+            "state": state, "parent": parent, "policy": {}, "results": [], "request": requests, "expected": expected}
+
+
+ORDER_STATE_CASES = [_order_state_case(state, parent) for state in ("open", "closed", "withdrawn", "absent")
+                     for parent in (False, True)] + [_order_state_case(state, False) for state in ("missing", "unknown")]
+
+
 def _child(name, state="cut", dependencies=(), unmet=()):
     return {"id": name, "group": name.lower(), "state": state, "dependencies": list(dependencies),
             "unmet_dependencies": list(unmet), "cleanup_pending": False}
