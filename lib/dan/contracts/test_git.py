@@ -3,6 +3,7 @@
 import pytest
 
 from dan.model.errors import GitError
+from dan.ports.git import LeaseRejected
 
 
 def _change(repository, name, data, message="next"):
@@ -379,6 +380,39 @@ def test_bad_revisions(repository):
     with pytest.raises(GitError):
         g.add_worktree(r, repository.other, "missing")
     assert len(g.worktrees(r)) == 1
+
+
+@pytest.mark.parametrize("winner", ["absent", "identical", "ancestor", "divergent"])
+def test_create_ref_absent(repository, winner):
+    """A competing publication never gives the caller ownership, even on a fast-forward."""
+    g, r, clone = repository.git, repository.repo, repository.other
+    g.clone_for_checks(r, clone)
+    ref = "refs/heads/zone-replay/test/shared/0123456789ab"
+    tip, other = _fork(repository)
+    if winner == "absent":
+        assert g.create_ref_absent(r, clone, ref, tip) == "created"
+        expected = tip
+    else:
+        expected = {"identical": tip, "ancestor": repository.base, "divergent": other}[winner]
+        g.push_ref(r, clone, ref, expected)
+        assert g.create_ref_absent(r, clone, ref, tip) == "rejected"
+    assert g.remote_refs(r, clone, (ref,)) == {ref: expected}
+
+
+def test_delete_ref_leased(repository):
+    """A newer publication survives a stale cleanup, even on a private clone."""
+    g, r, clone = repository.git, repository.repo, repository.other
+    g.clone_for_checks(r, clone)
+    ref = "refs/heads/zone-replay/test/shared/0123456789ab"
+    tip = _change(repository, "lease", b"next")
+    g.push_ref(r, clone, ref, tip)
+    with pytest.raises(LeaseRejected):
+        g.delete_ref_leased(r, clone, ref, repository.base)
+    assert g.remote_refs(r, clone, (ref,)) == {ref: tip}
+    g.delete_ref_leased(r, clone, ref, tip)
+    assert not g.remote_refs(r, clone, (ref,))
+    with pytest.raises(LeaseRejected):
+        g.delete_ref_leased(r, clone, ref, tip)
 
 
 def test_check_clone(repository):
