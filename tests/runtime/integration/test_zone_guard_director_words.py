@@ -1,4 +1,5 @@
 # codechi:test zut
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -46,6 +47,15 @@ def test_seat_agent(lane, manifest, expected):
     pytest.param(["codeteam2", "say", "/t/team.toml", "general", "Director-Dan", "STATUS"], False, id="say-too-short"),
     pytest.param(["codeteam2", "up"], False, id="up"),
     pytest.param(["rm", "x"], False, id="rm"),
+    pytest.param(["/t/codeteam/bin/codeteam", "milestone", "/t/team.toml", "--read"], True, id="milestone-read"),
+    pytest.param(["/t/codeteam/bin/codeteam", "milestone", "/t/team.toml", "--read", "--no-wake"], False, id="milestone-read-no-wake"),
+    pytest.param(["/t/codeteam/bin/codeteam", "milestone", "/t/team.toml", "text"], False, id="milestone-write"),
+    pytest.param(["/t/codeteam/bin/codeteam", "milestone", "/t/other.toml", "--read"], False, id="milestone-other-manifest"),
+    pytest.param(["/t/codeteam/bin/codeteam", "milestone", "team.toml", "--read"], False, id="milestone-relative-manifest"),
+    pytest.param(["codeteam", "milestone", "/t/team.toml", "--read"], False, id="milestone-bare-program"),
+    pytest.param(["/t/other/bin/codeteam", "milestone", "/t/team.toml", "--read"], False, id="milestone-other-program"),
+    pytest.param(["/t/codeteam/bin/codeteam", "milestone", "/t/team.toml", "--read", "text"], False, id="milestone-extra-arg"),
+    pytest.param(["$CODETEAM_HOME/bin/codeteam", "milestone", "/t/team.toml", "--read"], False, id="milestone-shell-rewrite"),
 ])
 def test_director_command(words, expected):
     from dan.hooks.zone_guard.director_command import director_command
@@ -54,7 +64,7 @@ def test_director_command(words, expected):
     manifest = {"seats": {"orchestrator": "Orc-Dan", "designer": "Designer-Dan"},
                 "assistants": [{"name": "Director-Dan", "agent": "director"},
                                {"name": "Peer", "agent": "repo-designer", "external": True}]}
-    ctx = SimpleNamespace(LANE="Director-Dan", manifest="/t/team.toml",
+    ctx = SimpleNamespace(LANE="Director-Dan", manifest="/t/team.toml", CT_HOME=Path("/t/codeteam"),
                           ports=SimpleNamespace(
                               is_user=LocalPorts({}).is_user,
                               files=SimpleNamespace(read_manifest=lambda path, binary=False: manifest)))
