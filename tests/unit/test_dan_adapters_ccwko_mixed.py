@@ -220,4 +220,5 @@ def test_correction_asks_one_route():
     mixed, native, cli = _mixed({"correction": (0, answer)}, answer=answer)
     result = mixed.correction(CorrectionInput("part", "submission-1", "part-01", "rev-1", 2, ()))
     assert result == CorrectionResult(2, "part-02", "issue", False)
-    assert len(native.calls) + len(cli) == 1
+    assert [argv[1] for argv in cli] == ["correction"]
+    assert native.calls == []
