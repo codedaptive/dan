@@ -3,8 +3,10 @@ import fnmatch
 import re
 from difflib import SequenceMatcher
 from pathlib import PurePosixPath
+from threading import Lock
 
 from dan.fakes.clock import FakeClock
+from dan.ports.git import LeaseRejected
 from dan.model.errors import GitError
 from dan.model.git import Change, Commit, Worktree
 
@@ -12,6 +14,9 @@ from .git_detach import detach
 from .git_objects import Checkout, Repository, oid, selected
 from .git_patch import file_patch
 from .git_requests import commit_requests
+
+
+_create_lock = Lock()
 
 
 def _delta(before, after):
@@ -722,6 +727,24 @@ class FakeGit:
         key = self.resolve(source.root, "refs/heads/" + name)
         dest.copy_history(source, key)
         dest.refs["refs/remotes/origin/" + name] = key
+
+    def create_ref_absent(self, repo, remote, ref, source, *, timeout=None):
+        if not source or not ref.startswith("refs/"):
+            raise GitError("expected a source and full destination ref")
+        dest = self._remote(repo, remote)
+        self._wait_for_remote(remote, timeout)
+        key = self.resolve(repo, source)
+        dest.copy_history(self._repo(repo), key)
+        with _create_lock:
+            if ref in dest.refs:
+                return "rejected"
+            dest.refs[ref] = key
+            return "created"
+
+    def delete_ref_leased(self, repo, remote, ref, expected_tip, *, timeout=None):
+        if not expected_tip or self.remote_refs(repo, remote, (ref,), timeout=timeout).get(ref) != expected_tip:
+            raise LeaseRejected("missing or moved remote ref")
+        del self._remote(repo, remote).refs[ref]
 
     def push_ref(self, repo, remote, ref, source, *, force=False, validation=False, receive_pack=None,
                  timeout=None):

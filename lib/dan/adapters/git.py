@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from dan.ports.git import LeaseRejected
 from dan.model.errors import FileError, GitError, ProcessError
 from dan.paths.git import checkout_name, git_dir, session_git_path
 from dan.ports.files import is_file
@@ -442,6 +443,35 @@ class GitAdapter:
 
     def fetch_branch(self, repo, name, *, timeout=None):
         self._run(repo, "fetch", "origin", f"+refs/heads/{name}:refs/remotes/origin/{name}", timeout=timeout)
+
+    def create_ref_absent(self, repo, remote, ref, source, *, timeout=None):
+        """Only a new destination under an empty lease establishes ownership."""
+        if not source or not ref.startswith("refs/"):
+            raise GitError("expected a source and full destination ref")
+        source = self.resolve(repo, source)
+        try:
+            result = self._run(repo, "push", "--porcelain", f"--force-with-lease={ref}:",
+                               "--", remote, f"{source}:{ref}", timeout=timeout)
+        except GitError as error:
+            if b"(stale info)" in error.stdout:
+                return "rejected"
+            raise
+        for line in result.stdout.splitlines():
+            flag, _, detail = line.partition(b"\t")
+            if detail.partition(b"\t")[0].partition(b":")[2] == ref.encode():
+                return "created" if flag == b"*" else "rejected"
+        raise GitError("push did not report the requested ref")
+
+    def delete_ref_leased(self, repo, remote, ref, expected_tip, *, timeout=None):
+        if not expected_tip or self.remote_refs(repo, remote, (ref,), timeout=timeout).get(ref) != expected_tip:
+            raise LeaseRejected("missing or moved remote ref")
+        try:
+            self._run(repo, "push", "-q", f"--force-with-lease={ref}:{expected_tip}",
+                      "--", remote, f":{ref}", timeout=timeout)
+        except GitError as error:
+            if b"stale info" in error.stderr:
+                raise LeaseRejected("remote tip changed during deletion") from error
+            raise
 
     def push_ref(self, repo, remote, ref, source, *, force=False, validation=False, receive_pack=None,
                  timeout=None):

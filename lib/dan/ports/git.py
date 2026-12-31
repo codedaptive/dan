@@ -5,9 +5,14 @@ GitError. An empty expected id requires a new ref. None means no compare-and-swa
 """
 from typing import Literal, Protocol
 
+from dan.model.errors import GitError
 from dan.model.git import Change, Commit, Entry, Worktree
 
 Paths = tuple[str, ...]
+
+
+class LeaseRejected(GitError):
+    """The remote ref is absent or no longer has the observed tip."""
 
 
 class GitRefs(Protocol):
@@ -118,6 +123,9 @@ class GitRemotes(Protocol):
     def remote_refs(self, repo: str, remote: str, patterns: Paths = (), *,
                     timeout: float | None = None) -> dict[str, str]: ...
     def fetch_branch(self, repo: str, name: str, *, timeout: float | None = None) -> None: ...
+    def create_ref_absent(self, repo: str, remote: str, ref: str, source: str, *,
+                          timeout: float | None = None) -> Literal["created", "rejected"]: ...
+    def delete_ref_leased(self, repo: str, remote: str, ref: str, expected_tip: str, *, timeout: float | None = None) -> None: ...
     def push_ref(self, repo: str, remote: str, ref: str, source: str | None, *, force: bool = False,
                  validation: bool = False, receive_pack: str | None = None,
                  timeout: float | None = None) -> None: ...
