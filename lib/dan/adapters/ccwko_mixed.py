@@ -1,9 +1,7 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from types import ModuleType
 from typing import Protocol
 
-from dan.adapters.ccwko_lib import CcwkoLib
 from dan.model.close_disposition import CloseDisposition
 from dan.model.correction_input import CorrectionInput
 from dan.model.correction_result import CorrectionResult
@@ -13,7 +11,6 @@ from dan.model.lifecycle_fact import LifecycleFact
 from dan.model.order_identity import OrderIdentity
 from dan.model.order_state import OrderState
 from dan.model.pending_cleanup import PendingCleanup
-from dan.model.policy_fault import PolicyFault
 from dan.model.policy_result import PolicyResult
 from dan.model.promotion import Evaluation
 from dan.model.stored_results import StoredResults
@@ -24,12 +21,22 @@ from dan.ports.promotion import PromotionPolicy
 class _CliPolicy(FeaturePolicy, PromotionPolicy, Protocol): ...
 
 
+class _NativePolicy(Protocol):
+    evaluate: Callable[..., Evaluation]
+    record_result: Callable[..., None]
+    cut: Callable[..., Mapping]
+    feature: Callable[..., Feature]
+    add_dependency: Callable[..., Mapping]
+    join: Callable[..., Mapping]
+    zone_test_pass: Callable[..., Mapping]
+    push_verified: Callable[..., Mapping]
+    cleanup_pending: Callable[..., tuple[PendingCleanup, ...]]
+    cleanup_resolved: Callable[..., Mapping]
+
+
 class CcwkoMixed:
-    def __init__(self, cli: _CliPolicy, native: ModuleType) -> None:
-        self.cli = cli
-        self.native = CcwkoLib(native, feature_from_answer=Feature.from_answer,
-                               pending_from_answer=PendingCleanup.from_answer,
-                               evaluation_from_answer=Evaluation.from_answer, fault=PolicyFault)
+    def __init__(self, cli: _CliPolicy, native: _NativePolicy) -> None:
+        self.cli, self.native = cli, native
 
     def evaluate(self, transition: str, parent: str, revision: str, scope: str,
                  policy: Mapping, results: Sequence[Mapping], *,
