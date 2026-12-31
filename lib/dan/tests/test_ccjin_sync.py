@@ -32,6 +32,8 @@ class Proc:
             if outcome == "missing":
                 raise ProcessError("missing ccting")
             self.events.append(("sync-done", cwd, outcome))
+            if outcome == "building":
+                return Result(0, b"Syncing Ting\nTing is building the index for /repo. It is not ready yet.")
             return Result(outcome)
         verb = argv[1]
         self.events.append((verb, cwd, argv))
@@ -146,7 +148,7 @@ def test_empty_selection_does_not_start_any_process(tmp_path):
 
 
 @pytest.mark.parametrize("verb", ["tests_for", "proven", "prove", "start_prove"])
-@pytest.mark.parametrize("failure", [1, "missing"])
+@pytest.mark.parametrize("failure", [1, "missing", "building"])
 def test_sync_failure_stays_unavailable_for_operation_and_real_root(tmp_path, verb, failure):
     from dan.adapters.ting_sync import TingSync
     from dan.model.jin_index_unavailable import JinIndexUnavailable
@@ -215,7 +217,7 @@ def test_direct_dispatch_strips_inherited_handoff_without_mutating_caller(tmp_pa
     assert event_names(proc) == ["sync", "sync-done", verb.replace("_", "-")]
 
 
-@pytest.mark.parametrize("failure", [1, "missing"])
+@pytest.mark.parametrize("failure", [1, "missing", "building"])
 def test_before_slot_failure_cannot_be_overridden_by_handoff(tmp_path, monkeypatch, failure):
     from dan.adapters.ting_sync import TingSync
     from dan.model.jin_index_unavailable import JinIndexUnavailable

@@ -51,6 +51,10 @@ class TingSync:
                 detail = result.stderr[:500].decode(errors="replace").strip()
                 self._failed[key] = f"{ccting} sync in {root} exited {result.returncode}: {detail}"
                 raise JinIndexUnavailable(self._failed[key])
+            # Ting 1.2 reports background indexing on stdout even with exit status 0.
+            if b"Ting is building the index for " in result.stdout:
+                self._failed[key] = f"{ccting} sync in {root}: index still building"
+                raise JinIndexUnavailable(self._failed[key])
             self._synced.add(key)
 
     def launch(self, root: Path, env: dict[str, str] | None, *, slot: bool) -> dict[str, str] | None:
