@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from dan.adapters.ccwko import Ccwko
+from dan.adapters.ccwko_lib import CcwkoLib
 from dan.adapters.ccwko_mixed import CcwkoMixed
 from dan.fakes.clock import FakeClock
 from dan.fakes.files import FakeFiles
@@ -79,7 +80,9 @@ def _mixed(answers=None, answer=None, error=None):
 
     proc.programs["ccwko"] = run
     native = Native(answer, error)
-    return CcwkoMixed(cli=Ccwko(proc, files, "ccwko"), native=native), native, calls
+    bound = CcwkoLib(native, feature_from_answer=Feature.from_answer, pending_from_answer=PendingCleanup.from_answer,
+                     evaluation_from_answer=Evaluation.from_answer, fault=PolicyFault)
+    return CcwkoMixed(cli=Ccwko(proc, files, "ccwko"), native=bound), native, calls
 
 
 def _native(method, args, kwargs, answer, sent_method, sent_args, sent, expected):
