@@ -36,14 +36,17 @@ def validate_one(ports: LandingPorts, team: Team, a: dict, C: str) -> dict:
     Jin proofs run once. Land-check retries an unfinished run once and sorts load failures
     before recording. A refusal is unproven without a retry. Only completed runs update findings.
     """
+    from dan.model.jin_index_unavailable import JinIndexUnavailable
+
     try:
         if jin2(team.m):
             return _validate_proof(ports, team, a, C)
         row = _validate_one_row(ports, team, a, C)
         row["platform"] = row_platform(a)
-    except ToolFault as exc:
+    except (ToolFault, JinIndexUnavailable) as exc:
         detail = str(exc)
-        tool_fault_notice(ports, team, C, detail)
+        if isinstance(exc, ToolFault):
+            tool_fault_notice(ports, team, C, detail)
         row = {"time": now(ports), "commit": C, "platform": row_platform(a),
                "result": "could not run", "detail": detail, "tests": []}
         path = team.dir / "validation-results.jsonl"

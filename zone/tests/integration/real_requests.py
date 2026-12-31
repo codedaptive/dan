@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import subprocess
@@ -6,6 +7,7 @@ from pathlib import Path
 import pytest
 from dan.fakes.ccjin import Check, FakeJin
 from dan.landing.checks.record import record_tool_check
+from dan.model.process import Result
 from dan.paths.env_prefix import env_prefix
 from dan.program.landing import open_landing
 from dan.program.wujiflow import workflow
@@ -83,3 +85,27 @@ def real_join_case(tmp_path, monkeypatch):
     ports.jin = FakeJin(ports.clock, {"own": Check((), lambda _: True)})
     record_tool_check(ports, team, request, "R", [], 0)
     return repo, ports, team, wuji, request, git
+
+
+def jin_processes(ports, monkeypatch, prove):
+    """Answer `ccting sync` and `ccjin prove` at proc.run; return one (verb, cwd, HEAD, argv) per launch."""
+    calls = []
+    run = ports.proc.run
+
+    def answer(argv, **kwargs):
+        words = list(argv)
+        if words != ["ccting", "sync"] and words[:2] != [str(ports.here / "ccjin"), "prove"]:
+            return run(argv, **kwargs)
+        root = Path(kwargs["cwd"])
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, check=True,
+                              capture_output=True, text=True).stdout.strip()
+        calls.append((words[1], root, head, words))
+        if words[1] == "sync":
+            return Result(0)
+        proof = {"inventory": 0, "answered": 0, "ran": 0, "remaining": 0, "tests": [], "refusal": None,
+                 "findings": [], "feedback": []} | prove(root)
+        Path(kwargs["stdout_log"]).write_text(json.dumps(proof))
+        return Result(proof["exit"])
+
+    monkeypatch.setattr(ports.proc, "run", answer)
+    return calls

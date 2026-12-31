@@ -93,6 +93,7 @@ def queueless_jin(request, tmp_path):
     if request.param == "memory":
         return FakeJin(FakeClock(), {}, queue_available=False), tmp_path
     proc = FakeProc(FakeClock())
+    proc.programs["ccting"] = lambda _: (0, Result(0))
     proc.programs["ccjin"] = lambda _: (
         0, Result(1, b"", b"codeteam-slot: build queue unavailable (the runner is not alive)\n")
     )

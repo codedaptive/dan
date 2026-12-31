@@ -64,6 +64,10 @@ def gate(
     try:
         proof = ports.jin.prove(folder, level=level, base=base, env=team_env(ports, team, None, tier="zit" if level == "zit" else "rit"))
     except JinError as exc:
+        from dan.model.jin_index_unavailable import JinIndexUnavailable
+
+        if isinstance(exc, JinIndexUnavailable):
+            raise
         if faults:
             raise ToolFault(str(exc)) from exc
         _cannot_run(ports, team, str(exc))
@@ -119,20 +123,21 @@ def _cannot_run(ports, team, detail):
 
 
 def request_gate(ports: LandingPorts, team: LandingTeam, rec: dict, zone_tip: str) -> None:
-    answer = gate(ports, team, Path(rec["tree"]), level="zut", base=zone_tip)
-    rec["result_ids"] = result_ids(answer)
-    if not answer["exit"]:
-        return
-    team.save_wo(rec)
-    message = (f"not-joined {rec['wo']}: Jin did not prove the request "
-               f"(level zut, --base {zone_tip}, Jin exit {answer['exit']}): {proof_cause(answer)}")
-    if answer["exit"] == 3:
-        die(ports, message, GATE)
-    failed = failures(answer)
-    if not failed:
-        die(ports, message, 1)
-    from dan.landing.checks.base_reds import base_reds
+    with ports.jin_operation(ports.clock.new_sid()):
+        answer = gate(ports, team, Path(rec["tree"]), level="zut", base=zone_tip)
+        rec["result_ids"] = result_ids(answer)
+        if not answer["exit"]:
+            return
+        team.save_wo(rec)
+        message = (f"not-joined {rec['wo']}: Jin did not prove the request "
+                   f"(level zut, --base {zone_tip}, Jin exit {answer['exit']}): {proof_cause(answer)}")
+        if answer["exit"] == 3:
+            die(ports, message, GATE)
+        failed = failures(answer)
+        if not failed:
+            die(ports, message, 1)
+        from dan.landing.checks.base_reds import base_reds
 
-    brought = base_reds(ports, team, failed, key=rec["wo"], commit=zone_tip, request_tree=str(rec["tree"]))
-    if brought:
-        die(ports, f"{message}; brought by this change: {', '.join(sorted(brought))}", 1)
+        brought = base_reds(ports, team, failed, key=rec["wo"], commit=zone_tip, request_tree=str(rec["tree"]))
+        if brought:
+            die(ports, f"{message}; brought by this change: {', '.join(sorted(brought))}", 1)

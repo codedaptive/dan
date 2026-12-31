@@ -1,4 +1,5 @@
 import json
+from contextlib import nullcontext
 
 from dan.landing.queue.followups import step_owner
 from dan.landing.queue.timing import is_test_step
@@ -76,12 +77,18 @@ def _settle_findings(team, rows: list[dict], row: dict, result: dict, *, ports: 
 
 
 def run_recheck_tick(team, rows: list[dict], *, ports: LandingPorts) -> tuple | None:
+    from dan.model.jin_index_unavailable import JinIndexUnavailable
+
     name = f"{', '.join(row['wo'] for row in rows)} at M {rows[-1]['M'][:10]}"
-    with stage_admit(ports, "Stage 5", f"recheck of {name}"):
-        started = ports.clock.now()
-        result = recheck_one(team, rows, ports=ports)
+    try:
+        with stage_admit(ports, "Stage 5", f"recheck of {name}"):
+            started = ports.clock.now()
+            with ports.jin_operation(ports.clock.new_sid()) if jin2(team.m) else nullcontext():
+                result = recheck_one(team, rows, ports=ports)
+    except JinIndexUnavailable:
+        return None
     if result.get("checkout") == "failed":
-        return None                     # pending: the runner sleeps a poll before it tries again (D371)
+        return None
     if rows[0].get("move") and any(row.get("move") and "done" not in row for row in read_recheck(team, ports=ports)):
         return None
     return started, lambda: f"Stage 5 recheck of {name}"

@@ -7,14 +7,36 @@ from dan.paths.env_name import env_name
 from dan.testing.buildq import held_slot
 
 
-def test_ccjin_plan_estimate_is_stored(ports, world):
+@pytest.mark.parametrize("plan,estimate", [
+    pytest.param(b"size: this proof would run 3 tests, about 45 s by their stored durations.", 0.75, id="selection"),
+    pytest.param(b"size: this proof would run 0 tests, about 0 s by their stored durations.", 0.0, id="empty-selection"),
+])
+def test_ccjin_plan_estimate_is_stored(ports, world, plan, estimate):
+    from unittest.mock import Mock
+
     from dan.model.process import Result
 
     ports.git.init(str(ports.cwd))
     ports.files.write_text(Path(ports.cwd) / "jin.toml", 'levels = ["zut"]\n')
-    ports.env.update({"ZONE_CCJIN": "/tools/ccjin", env_name("CODETEAM_QUEUE_DIR"): str(world.q)})
-    ports.proc.programs["/tools/ccjin"] = lambda call: (
-        0, Result(0, b"size: this proof would run 3 tests, about 45 s by their stored durations."))
+    ports.env.update({"ZONE_CCJIN": "/tools/ccjin", env_name("CODETEAM_QUEUE_DIR"): str(world.q),
+                      "TEST_SYNC_HANDOFF": "pending"})
+    batch = Mock()
+
+    def sync(cwd, env):
+        assert cwd == Path(ports.cwd)
+        env.pop("TEST_SYNC_HANDOFF")
+        env["TEST_SYNC_COMPLETE"] = "yes"
+        return True
+
+    batch.before_slot.side_effect = sync
+    ports.ting_sync = Mock(return_value=batch)
+    calls = []
+
+    def select(call):
+        calls.append(call)
+        return 0, Result(0, plan)
+
+    ports.proc.programs["/tools/ccjin"] = select
     world.files.lock(world.q / ".runner.lock")
     world.write(world.beat, {"beat": ports.clock.now()})
 
@@ -25,9 +47,16 @@ def test_ccjin_plan_estimate_is_stored(ports, world):
                 world.write(path, row | {"state": "running", "started": ports.clock.now()})
 
     ports.clock.call_later(.1, grant)
-    command(ports, "ccjin", ["prove", "--level", "zut"])
+    argv = command(ports, "ccjin", ["prove", "--level", "zut"])
     path, = world.files.glob(world.q, "*.json")
-    assert world.read(path.stem)["jin_estimate_min"] == 0.75
+    assert world.read(path.stem)["jin_estimate_min"] == estimate
+    assert argv[2] == str(path)
+    assert len(calls) == 1 and "--plan" in calls[0].argv
+    assert calls[0].env["TEST_SYNC_COMPLETE"] == "yes"
+    assert "TEST_SYNC_HANDOFF" not in calls[0].env
+    assert ports.env["TEST_SYNC_COMPLETE"] == "yes"
+    assert "TEST_SYNC_HANDOFF" not in ports.env
+    batch.before_slot.assert_called_once()
 
 
 def test_ccjin_prove_of_undeclared_level_runs_ungated(ports, tmp_path):
@@ -39,6 +68,30 @@ def test_ccjin_prove_of_undeclared_level_runs_ungated(ports, tmp_path):
     argv = command(ports, "ccjin", ["prove", "--level", "bogus"])
     assert argv == ["/tools/ccjin", "prove", "--level", "bogus"]
     assert ports.files.glob(queue, "*.json") == []
+
+
+@pytest.mark.parametrize("mode", [pytest.param("queued", id="queued"), pytest.param("inherited", id="inherited")])
+def test_command_sync_refusal(ports, world, mode):
+    from unittest.mock import Mock
+
+    from dan.buildq.slot.served import Served
+
+    ports.git.init(str(ports.cwd))
+    ports.env.update({"ZONE_CCJIN": "/tools/ccjin", env_name("CODETEAM_QUEUE_DIR"): str(world.q)})
+    if mode == "inherited":
+        held_slot(ports, world.q, ticket="ticket-1")
+    before = {path: world.read(path.stem) for path in world.files.glob(world.q, "*.json")}
+    batch = Mock()
+    batch.before_slot.return_value = False
+    ports.ting_sync = Mock(return_value=batch)
+    ports.proc.programs["/tools/ccjin"] = lambda call: pytest.fail("ccjin started before sync")
+
+    with pytest.raises(Served) as error:
+        command(ports, "ccjin", ["prove", "--level", "zut"])
+
+    assert error.value.code == 7
+    assert {path: world.read(path.stem) for path in world.files.glob(world.q, "*.json")} == before
+    batch.before_slot.assert_called_once_with(Path(ports.cwd), ports.env)
 
 
 @pytest.mark.parametrize("args,mode", [
@@ -69,9 +122,13 @@ def test_command_jin_off_refusal(ports, world, capsys, args, mode):
         ports.proc.processes[middle].parent = holder
         world.write(world.q / "ticket-1.json", dict(state="running", kind="run", pid=holder, jin2=True))
         ports.env[env_name("CODETEAM_BUILDQ_TICKET")] = "ticket-1"
+    from unittest.mock import Mock
+
+    ports.ting_sync = Mock()
     before = ports.files.glob(world.q, "*.json")
     with pytest.raises(Served) as error:
         command(ports, "ccjin", args)
+    ports.ting_sync.assert_not_called()
     assert error.value.code == 2
     lines = capsys.readouterr().err.splitlines()
     assert len(lines) == 1 and lines[0].startswith("ccdan slot: ")

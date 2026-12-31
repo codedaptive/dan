@@ -12,6 +12,7 @@ from dan.landing.main.cli import parser
 from dan.landing.wo_trees.cut import cmd_wo_cut
 from dan.model.errors import WujiRefused
 from dan.testing.landing_folders import exit_code
+from real_requests import jin_processes
 from test_land_feature_children import feature_case
 from test_landing_sets_held import standin_ting
 
@@ -132,13 +133,12 @@ def test_cmd_join_rewritten_producer(tmp_path, monkeypatch, capsys, case):
     if case == "gate-refusal-then-fix":
         fixed = "fixed consumer work\n"
 
-        def prove(folder, *, level, base=None, env=None):
+        def prove(folder):
             refusal = None if (folder / own_path).read_text() == fixed else "consumer fix needed"
-            return {"exit": 3 if refusal else 0, "refusal": refusal, "findings": [],
-                    "remaining": 0, "tests": [], "feedback": []}
+            return {"exit": 3 if refusal else 0, "refusal": refusal}
 
         c.team.m["land"]["jin"] = 2
-        monkeypatch.setattr(c.ports.jin, "prove", prove)
+        calls = jin_processes(c.ports, monkeypatch, prove)
         base = c.ports.wuji_base(tree)
         capsys.readouterr()
         assert exit_code(cmd_join, c.ports, c.team, SimpleNamespace(wo="B")) == 3
@@ -149,6 +149,8 @@ def test_cmd_join_rewritten_producer(tmp_path, monkeypatch, capsys, case):
         assert c.git(tree, "rev-parse", "HEAD") == original_tip
         assert c.ports.wuji_base(tree) == base
         assert "rewritten_replay" not in c.team.wo("B")
+        assert [call[:3] for call in calls] == [("sync", tree, original_tip), ("prove", tree, original_tip)]
+        calls.clear()
 
         consumer = fixed
         (tree / own_path).write_text(consumer)
@@ -164,6 +166,15 @@ def test_cmd_join_rewritten_producer(tmp_path, monkeypatch, capsys, case):
     if case == "gate-refusal-then-fix":
         assert result == 0, output.out + output.err
         assert "pinned inputs kept" not in output.out + output.err
+        checked_tree = c.git(tree, "rev-parse", f"{original_tip}^{{tree}}")
+        [carried] = [row for row in map(json.loads, checks.read_text().splitlines())
+                     if row.get("carried_from") == checked_tree]
+        replayed = carried["commit"]
+        assert replayed != original_tip
+        assert current_producer in c.git(tree, "rev-list", replayed).splitlines()
+        assert c.git(tree, "show", f"{replayed}:{own_path}") == consumer.rstrip("\n")
+        assert [call[:3] for call in calls] == [("sync", tree, original_tip), ("prove", tree, original_tip),
+                                                ("sync", tree, replayed), ("prove", tree, replayed)]
     if case == "joined-before-verification":
         assert len(advanced) == 1
         assert c.git(c.repo, "rev-parse", "zone/app") == advanced[0] != original_zone

@@ -16,7 +16,7 @@ from dan.program import landing_commands as landing_commands_module
 from dan.program.landing_commands import commands
 from dan.testing.landing_jobs import isolate
 from dan.testing.landing_review import review_case
-from real_requests import real_request
+from real_requests import jin_processes, real_request
 
 
 @pytest.fixture
@@ -131,7 +131,7 @@ def test_ended_join_retries_only_when_failure_inputs_change(shared_files, capsys
         command = Mock(side_effect=lambda ports, team, args: team.wo(args.wo)["known_failure"])
         monkeypatch.setattr(landing_commands_module, "cmd_tool_check" if step == "tool-check" else "cmd_join", command)
         ports.term_handlers = Mock(return_value=nullcontext())
-        assert commands(ports)[step](team, args) == dict(initial, retried=ports.now())
+        assert commands(ports)[step](team, args) == initial
         command.assert_called_once_with(ports, team, args)
         assert team.wo("w")["known_failure"] == dict(initial, retried=ports.now())
     values.update({"HEAD": head, "zone/app": tip, "tool": tool})
@@ -315,6 +315,8 @@ def test_ended_join_tool_fault_is_retried(tmp_path, monkeypatch, capsys, case):
     team.cfg["check_command"] = ["python3", "-c", "print('{\"exit\": 0}')"]
     ports.home = tmp_path / "home"
     ports.jin = FakeJin(ports.clock, {}, recorded=False)
+    if case == "exit-3-unmoved":
+        calls = jin_processes(ports, monkeypatch, lambda _: {"exit": 3, "refusal": "no tests declared"})
     original_run = ports.proc.run
     primed = [False]
 
@@ -349,6 +351,8 @@ def test_ended_join_tool_fault_is_retried(tmp_path, monkeypatch, capsys, case):
     if case == "exit-3-unmoved":
         assert not lines[0] and not lines[1]
         assert "tool fault" in output
+        head = git(tree, "rev-parse", "HEAD")
+        assert [call[:3] for call in calls] == [("sync", tree, head), ("prove", tree, head)] * 2
     else:
         assert len(lines[0]) == 1
 

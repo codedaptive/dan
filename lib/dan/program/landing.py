@@ -6,6 +6,8 @@ import shutil
 import subprocess
 import sys
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from functools import cached_property, partial
 from itertools import count
 from operator import attrgetter
@@ -135,10 +137,28 @@ class LocalLanding(LocalServices, LandingPorts):
     history_report = cached_property(attrgetter("history._git"))
     history_git = cached_property(attrgetter("history_report"))
     backup = cached_property(lambda self: SQLiteBackup())
-    jin = cached_property(lambda self: Ccjin(self.proc, str(self.here / "ccjin")))
+    jin = cached_property(lambda self: self._jin(self.clock.new_sid()))
     features = property(attrgetter("_manifests.current.features"),
                         lambda self, value: setattr(self._manifests.current, "features", value))
     feature_results = property(attrgetter("_manifests.current.feature_results"))
+
+    def _jin(self, operation_id: str) -> Ccjin:
+        from dan.adapters.ting_sync import TingSync
+
+        return Ccjin(self.proc, str(self.here / "ccjin"), slot=True,
+                     sync=TingSync(self.proc, operation_id=operation_id))
+
+    @contextmanager
+    def jin_operation(self, operation_id: str) -> Iterator[None]:
+        previous = vars(self).get("jin")
+        self.jin = self._jin(operation_id)
+        try:
+            yield
+        finally:
+            if previous is None:
+                del self.jin
+            else:
+                self.jin = previous
 
     @cached_property
     def findings_store(self) -> FindingsPort:

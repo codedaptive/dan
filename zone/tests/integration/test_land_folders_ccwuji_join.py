@@ -25,7 +25,7 @@ from dan.program.landing import open_landing
 from dan.program.wujiflow import workflow
 from dan.testing.landing_folders import folder_case
 from dan.testing.landing_jobs import isolate
-from real_requests import real_join_case
+from real_requests import jin_processes, real_join_case
 from test_landing_sets_held import make_held_set_case, standin_ting
 
 
@@ -217,7 +217,7 @@ def test_partner_move_preserves_pass_only_outside_zone(monkeypatch, zone_moved, 
         ports.git.assert_not_called()
 
 
-def _join_rebase_setup(tmp_path, monkeypatch, recorded=True, jin=2, checked=True):
+def _join_rebase_setup(tmp_path, monkeypatch, jin=2, checked=True):
     binary = shutil.which("ccwuji")
     if binary is None:
         pytest.skip("ccwuji is not on PATH")
@@ -256,7 +256,7 @@ def _join_rebase_setup(tmp_path, monkeypatch, recorded=True, jin=2, checked=True
                         '[[lanes]]\nname = "app"\npath = "app"\n')
     ports = open_landing(Path(__file__).resolve().parents[3] / "bin")
     ports.history = workflow(proc=ports.proc, files=ports.files, clock=ports.clock, binary=binary)
-    ports.jin = FakeJin(ports.clock, {"own": Check((), lambda _: True)}, recorded=recorded)
+    ports.jin = FakeJin(ports.clock, {"own": Check((), lambda _: True)})
     team = ports.team(manifest)
     ports.history.wuji.initialize(repo, "main", "integration", {"app": ["app"]})
     ports.history.wuji.zone_folder(repo, "app", tmp_path / "zwt/app")
@@ -282,13 +282,15 @@ def _join_rebase_setup(tmp_path, monkeypatch, recorded=True, jin=2, checked=True
 def test_join_rebases_before_proof_and_carries_own_diff(tmp_path, monkeypatch):
     git, repo, request, ports, team, checks, original, tip = _join_rebase_setup(tmp_path, monkeypatch)
     standin_ting(tmp_path, ports)
+    calls = jin_processes(ports, monkeypatch, lambda _: {"exit": 0})
 
     joining.cmd_join(ports, team, SimpleNamespace(wo="R"))
 
     joined = git(repo, "rev-parse", "zone/app")
     assert git(repo, "rev-parse", joined + "^") == tip
     assert git(repo, "show", joined + ":app/own.txt") == "request change"
-    assert [call[3] for call in ports.jin.calls] == [tip]
+    assert [call[:3] for call in calls] == [("sync", request, joined), ("prove", request, joined)]
+    assert calls[1][3][-3:] == ["--base", tip, "--json"]
     rows = [json.loads(line) for line in checks.read_text().splitlines()]
     assert len(rows) == 2
     assert rows[1]["own_diff"] == original["own_diff"]
@@ -298,8 +300,10 @@ def test_join_rebases_before_proof_and_carries_own_diff(tmp_path, monkeypatch):
 
 
 def test_join_refused_after_rebase_keeps_carried_row(tmp_path, monkeypatch):
-    git, repo, request, ports, team, checks, original, tip = _join_rebase_setup(tmp_path, monkeypatch, recorded=False)
+    git, repo, request, ports, team, checks, original, tip = _join_rebase_setup(tmp_path, monkeypatch)
     standin_ting(tmp_path, ports)
+    answers = iter([{"exit": 3, "refusal": "no tests declared"}, {"exit": 0}])
+    calls = jin_processes(ports, monkeypatch, lambda _: next(answers))
 
     with pytest.raises(SystemExit) as refusal:
         joining.cmd_join(ports, team, SimpleNamespace(wo="R"))
@@ -311,13 +315,14 @@ def test_join_refused_after_rebase_keeps_carried_row(tmp_path, monkeypatch):
     assert rows[1]["tree"] == git(request, "rev-parse", "HEAD^{tree}")
     assert git(repo, "rev-parse", "zone/app") == tip
 
-    ports.jin.recorded = True
     joining.cmd_join(ports, team, SimpleNamespace(wo="R"))
 
     joined = git(repo, "rev-parse", "zone/app")
     assert git(repo, "rev-parse", joined + "^") == tip
     assert git(repo, "show", joined + ":app/own.txt") == "request change"
     assert len(checks.read_text().splitlines()) == 2
+    assert [call[:3] for call in calls] == [("sync", request, joined), ("prove", request, joined)] * 2
+    assert [calls[1][3][-3:], calls[3][3][-3:]] == [["--base", tip, "--json"]] * 2
 
 
 def test_join_no_jin_rebases_before_tool_check(tmp_path, monkeypatch, capsys):

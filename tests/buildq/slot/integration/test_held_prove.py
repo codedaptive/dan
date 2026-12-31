@@ -47,9 +47,27 @@ def test_held_prove(ports, world, capsys, args, exits, expected, runs, remains, 
             return opened, chunks
 
         ports.proc.pump = forward_output
+    through_entry = owner is True and jin == 2
+    events = []
+    if through_entry:
+        from dan.buildq.slot.client import command
+
+        class SharedSync:
+            def before_slot(self, cwd, env):
+                events.append(("sync", cwd))
+                env.pop("TEST_SYNC_HANDOFF")
+                return True
+
+        ports.ting_sync = lambda operation_id, env: SharedSync()
+        ports.env.update({"ZONE_CCJIN": "/tools/ccjin", "TEST_SYNC_HANDOFF": "completed", "KEEP_CHILD_VALUE": "kept"})
+        argv = command(ports, "ccjin", args)
+        assert argv[2:] == ["--held-prove", "/tools/ccjin", *args]
+        ports.proc.env = dict(ports.env)
     calls = []
     def run(call):
         calls.append(call.argv)
+        if through_entry:
+            events.append(("prove", dict(call.env)))
         if owner == "gone":
             ports.files.remove(world.q / "O.json")
         if owner in ("locked", "queued-locked"):
@@ -70,6 +88,11 @@ def test_held_prove(ports, world, capsys, args, exits, expected, runs, remains, 
         result = held_prove(ports, ForwardSignals(ports), "/tools/ccjin", args)
     assert result == expected
     assert calls == [("/tools/ccjin", *args)] * runs
+    if through_entry:
+        assert [event[0] for event in events] == ["sync", "prove"]
+        assert events[0][1] == ports.cwd
+        assert "TEST_SYNC_HANDOFF" not in events[1][1]
+        assert events[1][1]["KEEP_CHILD_VALUE"] == "kept"
     output = capsys.readouterr()
     if "--json" in args:
         assert output.out == '{"report": 1}\n'

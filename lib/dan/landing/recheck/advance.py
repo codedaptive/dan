@@ -1,4 +1,5 @@
 import sys
+from contextlib import nullcontext
 from functools import partial
 
 from dan.landing.comment_only.entries import entry_members
@@ -26,6 +27,7 @@ from dan.landing.shared.exit_on_term import Terminated, stop_sweep
 from dan.landing.shared.slot_source import slot_source
 from dan.landing.validation.queue import drive_buildq_restart
 from dan.landing.validation.services import runner_restart
+from dan.manifest.landing import jin2
 from dan.ports.landing import LandingPorts
 from dan.review.batches import ready_batch
 from dan.zone.storage import children
@@ -108,28 +110,34 @@ def advance_queue(team, *, ports: LandingPorts) -> bool:
     or, under [land] v55, while integration or base is off its recorded position (positions_hold). A publish made
     under Lock moves its zones once Lock is released, in this process before this call goes on or returns
     (moves_after_lock): another process can land meanwhile, but this process's next pass starts after the moves."""
+    from dan.model.jin_index_unavailable import JinIndexUnavailable
+
     prune_queue(team, ports=ports)
     if ports.retry_gates_open(team):
         ports.retry_zone_moves(team)
-    with ports.moves_after_lock(team), Lock(ports, team):
-        if ports.files.exists(team.dir / "restart" / "queue-run.json"):
-            return False
-        if positions_hold(ports, team):
-            return False
-        queued = read_entries(entries(team, ports=ports), ports=ports)
-        ports.lane_hold_moved_owed(queued, entry_current, lambda p, e: ports.lane_hold_moved(team, p, e, entry_members(e),
-                                                                                 zone_session, ports.lane_branch_head))
-        priorities = queue_priorities(team, queued, ports=ports)
-        alone, batch = ready_batch(sorted(queued.items(), key=lambda item: priorities[item[0]]))
-        if alone is not None:
-            # land_entry consumes the queue file, so retain its contents until the boundary check.
-            team._restart_job = (ports.clock.now(), lambda: f"Stage 4 landing of {queued[alone]['wo']}")
-            return land_entry(team, alone, ports=ports) != REFUSED
-        if not batch:
-            return False
-        team._restart_job = (ports.clock.now(), lambda: "Stage 2 integration step and Stage 4 landing of "
-                                                  + ", ".join(queued[p]["wo"] for p in batch))
-    return ports.queue_batch(team, batch)
+    try:
+        with ports.moves_after_lock(team), Lock(ports, team):
+            if ports.files.exists(team.dir / "restart" / "queue-run.json"):
+                return False
+            if positions_hold(ports, team):
+                return False
+            queued = read_entries(entries(team, ports=ports), ports=ports)
+            ports.lane_hold_moved_owed(queued, entry_current, lambda p, e: ports.lane_hold_moved(team, p, e, entry_members(e),
+                                                                                     zone_session, ports.lane_branch_head))
+            priorities = queue_priorities(team, queued, ports=ports)
+            alone, batch = ready_batch(sorted(queued.items(), key=lambda item: priorities[item[0]]))
+            if alone is not None:
+                team._restart_job = (ports.clock.now(), lambda: f"Stage 4 landing of {queued[alone]['wo']}")
+                with ports.jin_operation(ports.clock.new_sid()) if jin2(team.m) else nullcontext():
+                    return land_entry(team, alone, ports=ports) != REFUSED
+            if not batch:
+                return False
+            team._restart_job = (ports.clock.now(), lambda: "Stage 2 integration step and Stage 4 landing of "
+                                                      + ", ".join(queued[p]["wo"] for p in batch))
+        with ports.jin_operation(ports.clock.new_sid()) if jin2(team.m) else nullcontext():
+            return ports.queue_batch(team, batch)
+    except JinIndexUnavailable:
+        return False
 
 
 def queue_idle_poll(team, *, ports: LandingPorts) -> float | None:

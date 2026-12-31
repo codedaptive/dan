@@ -103,7 +103,8 @@ def _join_fix(ports: LandingPorts, team: Team, folder: str, fix: str, key: str, 
             break
         if jin2(team.m):
             zone_before = git(ports, folder, "rev-parse", key).stdout.strip()
-            require_fix_proof()
+            with ports.jin_operation(ports.clock.new_sid()):
+                require_fix_proof()
     if folders_partners.not_joined(ports, result, folder, key, zone_before, tip):
         ports.emit(f"{what}: not-joined {key} stayed at {zone_before}; tip {tip}; kept folder {folder}")
         raise SystemExit(1)

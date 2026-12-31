@@ -1,5 +1,6 @@
 """Isolated landing validation inputs over the shared fakes."""
 import sys
+from contextlib import nullcontext
 from functools import partial
 from itertools import count
 from pathlib import Path
@@ -23,6 +24,7 @@ def validation_inputs(**jobs):
                              stdout=print, diagnostic=partial(print, file=sys.stderr),
                              root=root, stage_sequence=count(), reservation_said=set(), pid=42, uid=501,
                              own=str(root / "bin/codeteam-own"), **jobs)
+    vars(inputs).setdefault("jin_operation", lambda identity: nullcontext())
     vars(inputs).setdefault("open_orders", MemoryOpenOrders(inputs))
     return inputs
 

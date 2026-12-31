@@ -1,5 +1,6 @@
 """One landing invocation. Native services are supplied by the program at startup."""
 from collections.abc import Callable, Iterator, Mapping
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol, TextIO
@@ -55,6 +56,7 @@ class LandingPorts(WorktreePorts):
     build_dirs: Callable = field(init=False)
     exclude: Callable = field(init=False)
     jin: Jin = field(init=False)
+    jin_operation: Callable[[str], AbstractContextManager[None]] = field(init=False)
     ensure_zone_branch: Callable = field(init=False)
     exit_on_paused: Callable = field(init=False)
     join_base: Callable = field(init=False)

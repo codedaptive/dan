@@ -35,7 +35,9 @@ class LocalZone(LocalGit, ZoneContext):
     @cached_property
     def jin(self):
         from dan.adapters.ccjin import Ccjin
-        return Ccjin(self.proc, str(ROOT / "bin/ccjin"))
+        from dan.adapters.ting_sync import TingSync
+        batch = TingSync(self.proc, operation_id=self.nonce(16))
+        return Ccjin(self.proc, str(ROOT / "bin/ccjin"), sync=batch, slot=True)
 
     @cached_property
     def wuji(self):

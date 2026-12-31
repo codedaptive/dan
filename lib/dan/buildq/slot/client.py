@@ -8,8 +8,8 @@ from dan.buildq.slot.env_caps import ENV_CAPS
 from dan.buildq.slot.gated import gated
 from dan.buildq.slot.gated_verbs import GATED
 from dan.buildq.slot.is_ccjin_prove import is_ccjin_prove
-from dan.buildq.slot.jin_off import jin_off
 from dan.buildq.slot.landing_build_path import landing_build_path
+from dan.buildq.slot.prepare_jin import prepare_jin
 from dan.buildq.slot.real_tool import real_tool
 from dan.buildq.slot.served import Served
 from dan.buildq.slot.worktree import build_worktree
@@ -57,10 +57,10 @@ def _estimate(ports, name: str, tool: str, args: list[str]) -> float | None:
 
 
 def command(ports, name, args):
-    line = jin_off(ports, name, args)
-    if line:
+    if refusal := prepare_jin(ports, name, args):
+        code, line = refusal
         ports.report(line)
-        raise Served(2)
+        raise Served(code)
     tool = real_tool(ports, name)
     levels = None
     if is_ccjin_prove(name, args):

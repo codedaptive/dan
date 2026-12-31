@@ -94,6 +94,7 @@ def test_proof_job(queued, world, runner, ports, monkeypatch, count, passes, cod
         second = world.read("T")
         assert second["repeated"] and second["log_offset"] > 0 and second["pid"] != first["pid"]
         assert second["state"] == "running"
+        assert first["operation_id"] and second["operation_id"] == first["operation_id"]
         runner.reconcile_run(second, {})
     job = world.read("T")
     assert job.get("exit") == code and not job["env"] and not runner.children and not runner.exits
@@ -106,6 +107,9 @@ def test_proof_job(queued, world, runner, ports, monkeypatch, count, passes, cod
     else:
         assert job["state"] == "broken" and job["reason"] == f"Work remains in {queued['worktree']}"
         assert "result_ids" not in job
+    if count == 1:
+        runner.start(world.put("U", env=queued["env"], worktree=queued["worktree"], command=["pytest"]))
+        assert world.read("U")["operation_id"] != first["operation_id"]
 
 
 @pytest.mark.parametrize("failure", ["stall", "raise"])
@@ -252,16 +256,22 @@ def test_offset_lock_stall(queued, world, runner, ports, retry):
     ({"PATH": "/empty"}, "/missing", "ccjin"),
 ])
 def test_job_jin_start_prove(ports, tmp_path, env, runner_path, expected):
+    from dan.adapters.ting_sync import TingSync
+
     for binary in ("/explicit/ccjin", "/slot/bin/ccjin", "/job/bin/ccjin", "/runner/bin/ccjin"):
         ports.files.ensure_folder(Path(binary).parent)
         body = 'exec "$(dirname "$0")/codeteam-slot" ccjin "$@"' if binary == "/slot/bin/ccjin" else "#!/bin/sh\n"
         ports.files.write_text(binary, body, mode=0o755)
     ports.env["PATH"] = runner_path
     proc = FakeProc(FakeClock())
-    for binary in ("/explicit/ccjin", "/slot/bin/ccjin", "/job/bin/ccjin", "/runner/bin/ccjin", "ccjin"):
-        proc.programs[binary] = lambda invocation: (0, Result(0))
-    pid = JobJin(ports, lambda binary: Ccjin(proc, binary)).start_prove(
+    calls = []
+    for binary in ("/explicit/ccjin", "/slot/bin/ccjin", "/job/bin/ccjin", "/runner/bin/ccjin", "ccjin", "ccting"):
+        proc.programs[binary] = lambda invocation: (calls.append(invocation) or 0, Result(0))
+    ports.ting_sync = lambda operation_id: TingSync(proc, operation_id=operation_id)
+    pid = JobJin(ports, lambda binary, *, sync: Ccjin(proc, binary, sync=sync)).start_prove(
         tmp_path, level="zut", env=env, log=str(tmp_path / "job.log"), nice=5)
     invocation = proc.processes[pid].invocation
     assert invocation.argv[0] == expected
     assert invocation.env["PATH"] == env["PATH"]
+    assert [call.argv[0] for call in calls] == ["ccting", expected]
+    assert all(call.cwd == str(tmp_path) for call in calls)

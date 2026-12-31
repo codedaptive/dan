@@ -48,6 +48,12 @@ class LocalSlot(LocalGit):
         from dan.buildq.slot.ting_index import TingIndex
         return TingIndex(self.proc, "ccting")
 
+    def ting_sync(self, operation_id: str, env: "dict[str, str] | None" = None):
+        from dan.adapters.ting_sync import TingSync
+        if env is None:
+            return TingSync(self.proc, operation_id=operation_id)
+        return TingSync.for_slot(self.proc, env, operation_id=operation_id)
+
     @cached_property
     def rules(self):
         from dan.buildq.settlement import settled_env

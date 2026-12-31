@@ -42,7 +42,7 @@ class LocalQueue(LocalSlot):
 
     @cached_property
     def jin(self) -> JobJin:
-        return JobJin(self, lambda binary: Ccjin(self.proc, binary))
+        return JobJin(self, lambda binary, sync: Ccjin(self.proc, binary, sync=sync))
 
     @cached_property
     def panes(self):

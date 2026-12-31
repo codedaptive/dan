@@ -12,15 +12,23 @@ from dan.model.process import Result
 
 
 class _UnreadableAnswer:
-    def run(self, argv, *, stdout_log, **_):
+    def run(self, argv, *, stdout_log=None, **_):
+        if argv[0] == "ccting":
+            return Result(0)
         with open(stdout_log, "wb") as answer:
             answer.truncate(300 * 1024 * 1024)
         os.chmod(stdout_log, 0)
         return Result(0)
 
 
-def _small_answer():
+def _synced_proc():
     proc = FakeProc(FakeClock())
+    proc.programs["ccting"] = lambda call: (0, Result(0))
+    return proc
+
+
+def _small_answer():
+    proc = _synced_proc()
     proc.programs["ccjin"] = lambda call: (0, Result(0, b"x" * 4096))
     return proc
 
@@ -53,7 +61,7 @@ def _proof(code):
     pytest.param([5, 0], 5, id="exit-5-once"),
 ])
 def test_prove_tries(tmp_path, exits, expected):
-    proc, calls = FakeProc(FakeClock()), []
+    proc, calls = _synced_proc(), []
 
     def ccjin(call):
         code = exits[len(calls)]
@@ -77,7 +85,7 @@ def test_prove_tries(tmp_path, exits, expected):
     pytest.param(5, b'{"exit":5}', None, None, id="undocumented-exit"),
 ])
 def test_proven(tmp_path, code, body, zone, expected):
-    proc, calls = FakeProc(FakeClock()), []
+    proc, calls = _synced_proc(), []
 
     def ccjin(call):
         calls.append(call)

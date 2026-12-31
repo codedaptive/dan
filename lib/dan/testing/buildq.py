@@ -22,6 +22,14 @@ def queue_services(folder):
         def ready(self, folder: str) -> bool:
             return True
 
+    class QueueJin(FakeJin):
+        def start_prove(self, root, *, operation_id, **options):
+            return super().start_prove(root, **options)
+
+    class SyncedBatch:
+        def before_slot(self, cwd, env) -> bool:
+            return True
+
     def expand(value):
         path = Path(value)
         return folder.joinpath(*path.parts[1:]) if path.parts[:1] in (("~",), ("~builder",)) else path
@@ -32,7 +40,8 @@ def queue_services(folder):
     jobs.files = files
     proc = FakeProc(clock, files=files)
     return dict(files=files, clock=clock, proc=proc, launchd=jobs, git=FakeGit(clock),
-                jin=FakeJin(clock, {}, proc=proc), ting_index=ReadyIndex(),
+                jin=QueueJin(clock, {}, proc=proc), ting_index=ReadyIndex(),
+                ting_sync=lambda operation_id, env=None: SyncedBatch(),
                 panes=FakePanes(clock), root=folder / "checkout", home=folder, cwd=folder,
                 expand=expand, emit=partial(print, flush=True), report=lambda message: print(message, file=sys.stderr, flush=True),
                 pid=4242, uid=1234, host="testhost", cores=8, priority=0, env={}, ticket_suffix=lambda: "abc123")

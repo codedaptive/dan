@@ -3,7 +3,9 @@ import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from uuid import uuid4
 
+from dan.adapters.ting_sync import TingSync
 from dan.jin.argv import prove_words
 from dan.jin.proof import read_proof
 from dan.model.errors import JinError, ProcessError
@@ -25,9 +27,16 @@ def _failure(result: Result, message: str) -> JinError:
 
 
 class Ccjin:
-    def __init__(self, proc: Proc, binary: str, *, answer_cap: int = 256 * 1024 * 1024):
+    def __init__(self, proc: Proc, binary: str, *, answer_cap: int = 256 * 1024 * 1024,
+                 sync: TingSync | None = None, slot: bool = False):
         self.proc, self.binary = proc, binary
         self.answer_cap = answer_cap
+        self.batch, self.slot = sync, slot
+
+    def _synced_env(self, root, env):
+        """Wait for Ting, then give the environment for this one launch. Without a batch, every launch syncs."""
+        batch = self.batch or TingSync(self.proc, operation_id=str(uuid4()))
+        return batch.launch(root, env, slot=self.slot)
 
     def declared_levels(self, root: Path, *, env: dict[str, str] | None = None) -> list[str] | None:
         try:
@@ -37,6 +46,7 @@ class Ccjin:
         return jin_levels(text)
 
     def _run(self, root, words, env) -> Result:
+        env = self._synced_env(root, env)
         try:
             with TemporaryDirectory() as folder:
                 path = Path(folder) / "answer"
@@ -89,7 +99,7 @@ class Ccjin:
 
     def start_prove(self, root, *, level, env, log, nice, base=None, within=None):
         words = prove_words(self.binary, level, base=base, within=within)
-        return self.proc.start_job(words, cwd=str(root), env=env,
+        return self.proc.start_job(words, cwd=str(root), env=self._synced_env(root, env),
                                    new_session=True, stream=False, log=log, nice=nice)
 
     def tests_for(self, root, files, *, env=None):

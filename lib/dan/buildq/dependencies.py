@@ -10,8 +10,8 @@ from dan.buildq.admission import busy_teams, pool_totals
 from dan.paths.env_name import env_name
 
 if TYPE_CHECKING:
+    from dan.buildq.runner.job_jin import JobJin
     from dan.buildq.slot.index_ready import IndexReady
-    from dan.ports.ccjin import Jin
     from dan.ports.clock import Clock
     from dan.ports.files import Files
     from dan.ports.git import GitCheckout
@@ -71,12 +71,13 @@ class SlotPorts:
     expand: Callable[[str | Path], Path]
     report: Callable[[str], None]
     write_stream: Callable[[int, bytes], None]
+    ting_sync: Callable
 
 
 @dataclass
 class Ports(SlotPorts):
     rules: Rules
-    jin: Jin
+    jin: JobJin
     panes: Panes
     host: str
     cores: int

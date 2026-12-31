@@ -6,8 +6,9 @@ from dan.landing.docs_pass.versions import LEVELS
 from dan.landing.feature_store_fault import FeatureStoreFault
 from dan.landing.land_files import DRAIN_CHECK
 from dan.landing.review.findings import FINDING_KINDS
-from dan.landing.shared.commands import die
+from dan.landing.shared.commands import GATE, die
 from dan.model.errors import FileError
+from dan.model.jin_index_unavailable import JinIndexUnavailable
 
 
 def parser():
@@ -327,3 +328,5 @@ def main(open_ports, argv):
             if error.errno != errno.ETIMEDOUT:
                 raise
             die(ports, f"{a.cmd} refused: {error.filename}: {error.strerror}; run it again")
+        except JinIndexUnavailable as error:
+            die(ports, f"{a.cmd} refused: {error}; run it again", GATE)

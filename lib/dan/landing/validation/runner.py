@@ -43,15 +43,16 @@ def run_validation_tick(ports: LandingPorts, team: Team, tier: dict, C: str) -> 
                if not stage6_passed([r for r in at_commit if row_platform(r) == row_platform(t)], C)]
     if not pending:
         return at_commit[-1] if at_commit else {}, None
-    row = _skip_platforms(ports, team, C, rows, pending, "platforms" in tier)
-    if row is None:
-        row, job = _run_platforms(ports, team, pending, C)
-    else:
-        job = None
-        if row["result"] == "skipped":
-            return row, None
-    if (job is None and "platforms" not in tier) or stage6_passed(validation_rows(ports, team), C):
-        promote_validated(ports, team, C, row)
+    with ports.jin_operation(ports.clock.new_sid()) if jin2(team.m) else nullcontext():
+        row = _skip_platforms(ports, team, C, rows, pending, "platforms" in tier)
+        if row is None:
+            row, job = _run_platforms(ports, team, pending, C)
+        else:
+            job = None
+            if row["result"] == "skipped":
+                return row, None
+        if (job is None and "platforms" not in tier) or stage6_passed(validation_rows(ports, team), C):
+            promote_validated(ports, team, C, row)
     return row, job
 
 

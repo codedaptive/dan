@@ -2,6 +2,7 @@
 import os
 import subprocess
 import sys
+from contextlib import nullcontext
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
@@ -76,6 +77,7 @@ def folder_case(*roots, pid=101, home=Path("/home/test"), **services):
                             git_history=FakeGit(clock, files=files), history=SimpleNamespace(wuji=FakeWuji(clock)), env={}, die=refuse,
                             GATE=3, CONFLICT=2, pid=pid, home=home,
                             zone_ports=lambda: SimpleNamespace(files=files, rules=ZoneRules(files)), **services)
+    vars(ports).setdefault("jin_operation", lambda identity: nullcontext())
     vars(ports).setdefault("loose_owned_tests", partial(loose_owned_tests, ports=ports))
     vars(ports).setdefault("file_lock", partial(file_lock, ports))
     vars(ports).setdefault("features", LocalFeatures(FeatureStore(files, Path("/features.json"), ports.file_lock)))

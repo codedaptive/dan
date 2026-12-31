@@ -43,10 +43,39 @@ def test_run_slot_job(ports, world, name, args, first, second, expected, retry, 
     ports.report = reports.append
     world.files.lock(world.q / ".runner.lock")
     world.write(world.beat, {"beat": ports.clock.now()})
-    job_file = world.q / "original.json"
-    world.put("original", kind="slot", state="running", tool=name, command=[name, *args],
-              worktree=str(ports.cwd) if has_worktree else None, pid=ports.pid, started=1000.0,
-              lane="team", lane_reason="no stored time")
+    through_entry = (jin == 1 and first == 4 and retry) or (first == 5 and name == "ccjin") or (
+        first == 4 and "--json" in args and jin is None)
+    events = []
+    if through_entry:
+        from dan.buildq.slot.client import command
+
+        class SharedSync:
+            def before_slot(self, cwd, env):
+                events.append(("sync", cwd))
+                env.pop("TEST_SYNC_HANDOFF")
+                return True
+
+        ports.ting_sync = lambda operation_id, env: SharedSync()
+        ports.env.update({"ZONE_CCJIN": "/tools/ccjin", "TEST_SYNC_HANDOFF": "completed",
+                          "KEEP_CHILD_VALUE": "kept", env_name("CODETEAM_QUEUE_DIR"): str(world.q)})
+        ports.proc.programs["/tools/ccjin"] = lambda call: (
+            events.append(("plan", dict(call.env))) or 0, Result(0))
+
+        def initial_grant():
+            path, = world.files.glob(world.q, "*.json")
+            world.write(path, world.read(path.stem) | {"state": "running", "started": 1000.0,
+                                                        "lane": "team", "lane_reason": "no stored time"})
+
+        ports.clock.call_later(0.1, initial_grant)
+        argv = command(ports, name, args)
+        job_file = Path(argv[2])
+        assert argv[3:] == ["/tools/ccjin", *args]
+        ports.proc.env = dict(ports.env)
+    else:
+        job_file = world.q / "original.json"
+        world.put("original", kind="slot", state="running", tool=name, command=[name, *args],
+                  worktree=str(ports.cwd) if has_worktree else None, pid=ports.pid, started=1000.0,
+                  lane="team", lane_reason="no stored time")
     calls = []
     index_calls = []
     observed = []
@@ -54,14 +83,16 @@ def test_run_slot_job(ports, world, name, args, first, second, expected, retry, 
 
     def run(call):
         calls.append(list(call.argv))
+        if through_entry:
+            events.append(("prove", dict(call.env)))
         if len(calls) == 2:
-            row = world.read("original")
+            row = world.read(job_file.stem)
             assert row["state"] == "running" and not row.get("ting_wait")
             assert world.files.glob(world.q, "*.json") == [job_file]
         return 0, Result(first if len(calls) == 1 else second)
 
     def grant():
-        row = world.read("original")
+        row = world.read(job_file.stem)
         observed.append(row.copy())
         assert row["state"] == "queued" and not row.get("ting_wait")
         assert world.files.glob(world.q, "*.json") == [job_file]
@@ -70,7 +101,7 @@ def test_run_slot_job(ports, world, name, args, first, second, expected, retry, 
     class Index:
         def ready(self, folder):
             index_calls.append(folder)
-            row = world.read("original")
+            row = world.read(job_file.stem)
             assert row["state"] == "queued" and row["front"] is True
             assert row["started"] is None and row["ting_wait"] is True and row["first_started"] == 1000.0
             assert row.get("exit") != 4
@@ -86,7 +117,7 @@ def test_run_slot_job(ports, world, name, args, first, second, expected, retry, 
         ports.env[env_name("CODETEAM_BUILDQ_STALE")] = "200"
 
         def grant_when_ready():
-            if not world.read("original").get("ting_wait"):
+            if not world.read(job_file.stem).get("ting_wait"):
                 grant()
             else:
                 ports.clock.call_later(1, grant_when_ready)
@@ -103,7 +134,7 @@ def test_run_slot_job(ports, world, name, args, first, second, expected, retry, 
         ports.proc.programs["ccting"] = lambda call: (1000, Result(75))
     ports.proc.programs[tool] = run
     assert run_slot_job(ports, ForwardSignals(ports), job_file, tool, args) == expected
-    original = world.read("original")
+    original = world.read(job_file.stem)
     if jin == 2 and args[0] == "prove":
         assert (original["state"], original["exit"]) == ("broken", 4)
         assert original["reason"] == "ccjin prove exited 4: Jin's setup needs creator"
@@ -118,6 +149,12 @@ def test_run_slot_job(ports, world, name, args, first, second, expected, retry, 
             path = fault_log_path(ports.home)
             assert not ports.files.exists(path) or not ports.files.read_text(path)
     assert calls == [[tool, *args]] * (2 if retry or first == 5 else 1)
+    if through_entry:
+        assert [event[0] for event in events] == ["sync", "plan"] + ["prove"] * len(calls)
+        assert events[0][1] == ports.cwd
+        for _, child_env in events[1:]:
+            assert "TEST_SYNC_HANDOFF" not in child_env
+            assert child_env["KEEP_CHILD_VALUE"] == "kept"
     assert world.files.glob(world.q, "*.json") == [job_file]
     if retry:
         assert any(line.startswith("ccdan slot: waiting for Ting's index") for line in reports)

@@ -9,7 +9,9 @@ from dan.model.process import Result
 
 
 class ScriptedProc:
-    def run(self, argv, *, stdout_log, stderr_log=None, **_):
+    def run(self, argv, *, stdout_log=None, stderr_log=None, **_):
+        if argv[0] == "ccting":
+            return Result(0)
         Path(stdout_log).write_bytes(b"")
         if stderr_log is not None:
             Path(stderr_log).write_bytes(b"jin refused: boom\n")

@@ -2,7 +2,6 @@ import os
 import shutil
 import signal
 import time
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -16,7 +15,7 @@ from dan.landing.recheck import advance
 from dan.landing.review import ended
 from dan.testing.landing_jobs import isolate
 from dan.program.landing_commands import commands
-from real_requests import real_join_case
+from real_requests import jin_processes, real_join_case
 
 
 @pytest.fixture
@@ -28,12 +27,20 @@ def real_case(tmp_path, monkeypatch):
     return repo, ports, team, request, git
 
 
-def test_join_proof_sigterm_cleans_worktree(real_case):
+def _assert_synced_before_proofs(calls, repo, request, git):
+    head, zone_tip = git(request, "rev-parse", "HEAD"), git(repo, "rev-parse", "zone/app")
+    proof_root = calls[-1][1]
+    assert proof_root.parent.name.startswith("dan-proof-")
+    assert [call[:3] for call in calls] == [("sync", request, head), ("prove", request, head),
+                                            ("sync", proof_root, zone_tip), ("prove", proof_root, zone_tip)]
+
+
+def test_join_proof_sigterm_cleans_worktree(real_case, monkeypatch):
     repo, ports, team, request, git = real_case
     observed = []
 
-    def prove(root, *, level, base=None, within=None, env=None):
-        is_request = Path(root) == request
+    def prove(root):
+        is_request = root == request
         if not is_request:
             handler = signal.getsignal(signal.SIGTERM)
             observed.append(handler)
@@ -41,10 +48,9 @@ def test_join_proof_sigterm_cleans_worktree(real_case):
                 os.kill(os.getpid(), signal.SIGTERM)
         row = {"test": "tests/unit/test_x.py::test_y", "result_id": "result-1", "outcome": "fail",
                "seconds": 0.0, "answered": True, "disputed": False}
-        return {"exit": int(is_request), "inventory": 1, "answered": 1, "ran": 0, "remaining": 0,
-                "tests": [row] if is_request else [], "refusal": None, "findings": [], "feedback": []}
+        return {"exit": int(is_request), "inventory": 1, "answered": 1, "tests": [row] if is_request else []}
 
-    ports.jin = SimpleNamespace(prove=prove)
+    calls = jin_processes(ports, monkeypatch, prove)
     previous = signal.signal(signal.SIGTERM, signal.SIG_DFL)
     exit_code = None
     try:
@@ -57,6 +63,7 @@ def test_join_proof_sigterm_cleans_worktree(real_case):
     assert observed and observed[0] != signal.SIG_DFL
     assert exit_code == 143
     assert "dan-proof-" not in git(repo, "worktree", "list", "--porcelain")
+    _assert_synced_before_proofs(calls, repo, request, git)
 
 
 def test_sweep_join_sigterm_cleans_worktree(real_case, monkeypatch):
@@ -69,8 +76,8 @@ def test_sweep_join_sigterm_cleans_worktree(real_case, monkeypatch):
     monkeypatch.setattr(ended, "tool_check", lambda *args, **kwargs: 0)
     observed = []
 
-    def prove(root, *, level, base=None, within=None, env=None):
-        is_request = Path(root) == request
+    def prove(root):
+        is_request = root == request
         if not is_request:
             handler = signal.getsignal(signal.SIGTERM)
             observed.append(handler)
@@ -78,10 +85,9 @@ def test_sweep_join_sigterm_cleans_worktree(real_case, monkeypatch):
                 os.kill(os.getpid(), signal.SIGTERM)
         row = {"test": "tests/unit/test_x.py::test_y", "result_id": "result-1", "outcome": "fail",
                "seconds": 0.0, "answered": True, "disputed": False}
-        return {"exit": int(is_request), "inventory": 1, "answered": 1, "ran": 0, "remaining": 0,
-                "tests": [row] if is_request else [], "refusal": None, "findings": [], "feedback": []}
+        return {"exit": int(is_request), "inventory": 1, "answered": 1, "tests": [row] if is_request else []}
 
-    ports.jin = SimpleNamespace(prove=prove)
+    calls = jin_processes(ports, monkeypatch, prove)
     previous = signal.signal(signal.SIGTERM, signal.SIG_DFL)
     exit_code = None
     try:
@@ -94,6 +100,7 @@ def test_sweep_join_sigterm_cleans_worktree(real_case, monkeypatch):
     assert observed and observed[0] != signal.SIG_DFL
     assert exit_code == 143
     assert "dan-proof-" not in git(repo, "worktree", "list", "--porcelain")
+    _assert_synced_before_proofs(calls, repo, request, git)
 
 
 @pytest.mark.parametrize("state", ["killed", "running"])

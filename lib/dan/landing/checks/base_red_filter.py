@@ -24,6 +24,10 @@ def base_rows(ports: LandingPorts, team: LandingTeam, base: str, paths: list[str
             index_folder(ports, tree)
             return ports.jin.tests_for(tree, paths, env=team_env(ports, team, None))
         except JinError as error:
+            from dan.model.jin_index_unavailable import JinIndexUnavailable
+
+            if isinstance(error, JinIndexUnavailable):
+                raise
             if "build queue unavailable" in str(error):
                 ports.emit(f"G7 base comparison at {base} skipped: build queue unavailable", file=ports.stderr())
                 return []
