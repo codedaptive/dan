@@ -1,4 +1,4 @@
-<img src="docs/assets/dan-hero.png" alt="Code Chi Dan takes a change through planning, coding, testing and review to a landed commit." width="100%">
+<img src="docs/assets/dan-hero.png" alt="Code Chi Dan. Run a team of coding agents." width="100%">
 
 # Code Chi Dan
 
