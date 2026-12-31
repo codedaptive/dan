@@ -39,6 +39,10 @@ def test_fallback_cancel_stops_process_tree(tmp_path):
     manifest = tmp_path / "team.toml"
     manifest.write_text('[land]\njin = 2\nroot_files = ["jin.toml"]\n')
     env[env_name("CODETEAM_MANIFEST")] = str(manifest)
+    ting = tmp_path / "ting"
+    ting.write_text('#!/bin/sh\n[ "$#" -eq 1 ] && [ "$1" = sync ]\n')
+    ting.chmod(0o755)
+    env[env_name("CODETEAM_CCTING")] = str(ting)
     files = LocalFiles()
     local = LocalZone(files, SystemClock(), ZoneRules(files), env, root, ROOT, tmp_path,
                       os.getuid(), os.getpid(), os.cpu_count(), platform.system(),
