@@ -200,21 +200,44 @@ def test_before_slot_consumes_only_matching_one_launch_handoff(tmp_path, monkeyp
     assert event_names(proc).count("sync") - before == (0 if scenario in ("matching", "explicit") else 1)
 
 
-@pytest.mark.parametrize("verb", ["prove", "start_prove"])
-def test_direct_dispatch_strips_inherited_handoff_without_mutating_caller(tmp_path, verb):
+@pytest.mark.parametrize("verb,slot,inherited,failure", [
+    pytest.param("prove", False, True, 0, id="prove-direct-inherited"),
+    pytest.param("start_prove", False, True, 0, id="start-prove-direct-inherited"),
+    pytest.param("proven", True, False, 0, id="proven-slot-clean"),
+    pytest.param("proven", True, True, 0, id="proven-slot-inherited"),
+    pytest.param("proven", True, True, 1, id="proven-slot-inherited-sync-failure"),
+])
+def test_dispatch_without_handoff_does_not_mutate_caller(tmp_path, verb, slot, inherited, failure):
     from dan.adapters.ting_sync import TingSync
+    from dan.model.jin_index_unavailable import JinIndexUnavailable
 
     proc = Proc()
     batch = TingSync(proc, operation_id=str(uuid4()))
     invoke(Ccjin(proc, "ccjin", sync=batch, slot=True), "start_prove", tmp_path, {"KEEP": "yes"})
-    env = proc.child_env
+    handoff = proc.child_env
+    assert handoff != {"KEEP": "yes"}
+    env = dict(handoff) if inherited else {"KEEP": "yes"}
     original = dict(env)
-    assert env != {"KEEP": "yes"}
     proc.events.clear()
-    invoke(Ccjin(proc, "ccjin", sync=TingSync(proc, operation_id=str(uuid4()))), verb, tmp_path, env)
+    proc.failures = [failure]
+    jin = Ccjin(proc, "ccjin", sync=TingSync(proc, operation_id=str(uuid4())), slot=slot)
+    if failure:
+        with pytest.raises(JinIndexUnavailable):
+            invoke(jin, verb, tmp_path, env)
+        assert env == original
+        assert event_names(proc) == ["sync", "sync-done"]
+        return
+    invoke(jin, verb, tmp_path, env)
     assert env == original
     assert proc.child_env == {"KEEP": "yes"}
     assert event_names(proc) == ["sync", "sync-done", verb.replace("_", "-")]
+    if slot:
+        for later in ("prove", "tests_for", "start_prove"):
+            invoke(jin, later, tmp_path, env)
+            assert env == original
+            assert proc.child_env.keys() == handoff.keys()
+            assert proc.child_env["KEEP"] == "yes"
+        assert event_names(proc)[3:] == ["prove", "tests-for", "start-prove"]
 
 
 @pytest.mark.parametrize("failure", [1, "missing", "building"])

@@ -33,10 +33,10 @@ class Ccjin:
         self.answer_cap = answer_cap
         self.batch, self.slot = sync, slot
 
-    def _synced_env(self, root, env):
+    def _synced_env(self, root, env, *, slot: bool):
         """Wait for Ting, then give the environment for this one launch. Without a batch, every launch syncs."""
         batch = self.batch or TingSync(self.proc, operation_id=str(uuid4()))
-        return batch.launch(root, env, slot=self.slot)
+        return batch.launch(root, env, slot=slot)
 
     def declared_levels(self, root: Path, *, env: dict[str, str] | None = None) -> list[str] | None:
         try:
@@ -45,8 +45,8 @@ class Ccjin:
             return None
         return jin_levels(text)
 
-    def _run(self, root, words, env) -> Result:
-        env = self._synced_env(root, env)
+    def _run(self, root, words, env, *, slot: bool) -> Result:
+        env = self._synced_env(root, env, slot=slot)
         try:
             with TemporaryDirectory() as folder:
                 path = Path(folder) / "answer"
@@ -75,7 +75,7 @@ class Ccjin:
 
     def prove(self, root, *, level, base=None, within=None, env=None) -> Proof:
         words = prove_words(self.binary, level, base=base, within=within)
-        result = self._run(root, words, env)
+        result = self._run(root, words, env, slot=self.slot)
         answer = self._decode(result)
         if answer is None or answer.get("exit") != result.returncode:
             raise _failure(result, f"ccjin prove exited {result.returncode}: invalid answer {_detail(result)}")
@@ -90,7 +90,7 @@ class Ccjin:
         if zone:
             words.extend(["--zone", zone])
         words.append("--json")
-        result = self._run(root, words, env)
+        result = self._run(root, words, env, slot=False)
         answer = self._decode(result)
         if (result.returncode in (0, 1) and answer is not None and answer.get("exit") == result.returncode
                 and isinstance(answer.get("findings"), list)):
@@ -99,13 +99,13 @@ class Ccjin:
 
     def start_prove(self, root, *, level, env, log, nice, base=None, within=None):
         words = prove_words(self.binary, level, base=base, within=within)
-        return self.proc.start_job(words, cwd=str(root), env=self._synced_env(root, env),
+        return self.proc.start_job(words, cwd=str(root), env=self._synced_env(root, env, slot=self.slot),
                                    new_session=True, stream=False, log=log, nice=nice)
 
     def tests_for(self, root, files, *, env=None):
         if not files:
             return []
-        result = self._run(root, [self.binary, "tests-for", *files, "--json"], env)
+        result = self._run(root, [self.binary, "tests-for", *files, "--json"], env, slot=self.slot)
         if result.returncode:
             raise _failure(result, f"ccjin tests-for exited {result.returncode}: {_detail(result)}")
         answer = self._decode(result) or {}
