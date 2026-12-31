@@ -25,12 +25,13 @@ with Path(os.environ["RIT_EVENTS"]).open("a") as stream:
 if kind == "ting":
     assert sys.argv[1:] == ["sync"]
     sys.exit(1 if root in json.loads(Path(os.environ["RIT_FAILURES"]).read_text()) else 0)
-assert sys.argv[1] == "prove"
-print(json.dumps({"exit": 0, "inventory": 1, "answered": 0, "ran": 1, "remaining": 0,
-                  "tests": [{"test": "unit/wrapper-result", "outcome": "pass",
-                             "result_id": "wrapper-result-pass", "seconds": 0.1,
-                             "answered": False, "disputed": False}],
-                  "refusal": None, "findings": [], "feedback": []}))
+else:
+    assert sys.argv[1] == "prove"
+    print(json.dumps({"exit": 0, "inventory": 1, "answered": 0, "ran": 1, "remaining": 0,
+                      "tests": [{"test": "unit/wrapper-result", "outcome": "pass",
+                                 "result_id": "wrapper-result-pass", "seconds": 0.1,
+                                 "answered": False, "disputed": False}],
+                      "refusal": None, "findings": [], "feedback": []}))
 '''
 
 
