@@ -15,13 +15,19 @@ def _recipients(manifest: dict, to: str, is_user: Callable[[str], bool]) -> bool
 
 
 def director_command(ctx, words: list[str], cwd: str) -> bool:
+    if words == [str(ctx.CT_HOME / "bin" / "codeteam"), "milestone", ctx.manifest, "--read"]:
+        return True
     words = [word for word in words if word != "--no-wake"]
     if not words:
         return False
     program = os.path.basename(words[0])
     if program == "codeteam-question":
         return True
-    if program != "codeteam2" or len(words) < 2:
+    return program == "codeteam2" and _codeteam2(ctx, words, cwd)
+
+
+def _codeteam2(ctx, words: list[str], cwd: str) -> bool:
+    if len(words) < 2:
         return False
     if words[1] == "status":
         return True
