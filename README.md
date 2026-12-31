@@ -1,4 +1,4 @@
-<img src="docs/assets/dan-hero.png" alt="Code Chi Dan. Run the agent team." width="100%">
+<img src="docs/assets/dan-hero.png" alt="Code Chi Dan. Run a team of coding agents." width="100%">
 
 <div align="center">
 
