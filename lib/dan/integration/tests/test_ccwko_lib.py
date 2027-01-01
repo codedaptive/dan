@@ -9,11 +9,26 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+if __package__:
+    from .ccwko_test_inputs import ccwko_test_inputs
+else:
+    from ccwko_test_inputs import ccwko_test_inputs
+
 
 _AT = "2026-12-26T10:00:00Z"
 _LATER = "2026-12-26T11:00:00Z"
 _REPORT = {"at": _AT, "actor": "lead", "evidence": ("proof",)}
 _POLICY = {"transitions": {"zone": {"default": ["zone-test"]}}}
+
+
+def setUpModule():
+    global _inputs
+    _inputs = ccwko_test_inputs()
+    _inputs.__enter__()
+
+
+def tearDownModule():
+    _inputs.__exit__(None, None, None)
 
 
 class NativeAdapterContract(unittest.TestCase):
