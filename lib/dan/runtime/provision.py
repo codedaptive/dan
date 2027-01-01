@@ -39,6 +39,7 @@ def link_team_skills(ports: WorktreePorts, tree, skills_home):
 
 
 class Provision(Resources):
+    CLAUDE_ENTRIES = ("agents", "skills", "rules", "hooks", "commands", "settings.json")
     link = link
     link_ignored_claude = link_ignored_claude
 
