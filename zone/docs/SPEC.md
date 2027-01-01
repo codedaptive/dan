@@ -1408,6 +1408,26 @@ whole runs plus its grants. Past it, `zone-tool job submit` exits 5 with
 `zone-tool grant <worktree> <short form> --reason <why>` (unquoted). On a ccjin team the count rises as
 `bin/zone-tool on a ccjin team` says.
 
+### Ting sync before Jin starts
+
+Land, Buildq, `codeteam-slot` and zone-tool run `ccting sync` in the worktree before they start Jin (SPEC v5.5 §1,
+"Ting is synced before Jin starts"; `dan.adapters.ting_sync`). `CODETEAM_CCTING` names another Ting binary; without
+it, `ccting` on PATH is used.
+
+- **Once per operation and worktree.** One operation syncs each real worktree path once, and that result, success or
+  failure, holds for every Jin launch in the operation. A Buildq job keeps its operation when its proof is repeated.
+- **No second sync in the slot.** A launch from Land or zone-tool tells the `codeteam-slot` wrapper it starts that the
+  folder is already synced (`CODETEAM_TING_SYNCED`).
+- **A failed sync starts no Jin.** The sync fails when Ting cannot be started, exits other than 0, or prints
+  `Ting is building the index for ` on stdout, even with exit 0. The result is no verdict.
+  - A `codeteam-land` command prints `<command> refused: <cause>; run it again` and exits 3.
+  - A queue advance stops, and a recheck stays pending, for a later run.
+  - Validation records a `could not run` row with the cause and sends no tool-fault notice.
+  - A remembered known failure is not marked as retried.
+  - A Buildq job settles `broken` with `could not start: <cause>`.
+  - `codeteam-slot` refuses `ccjin prove`, `run` and `tests-for` (not their help or version forms) with
+    `ccjin <verb> not started: Ting sync did not complete; no verdict, retry the call` and exits 7.
+
 ### bin/zone-tool on a ccjin team (SPEC-tatertot-stage5 5.1)
 
 A ccjin team is one whose manifest (`CODETEAM_MANIFEST`, a leading `~` read as HOME) sets `[land] jin = 2`. The key
