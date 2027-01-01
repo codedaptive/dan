@@ -2913,6 +2913,13 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     an untracked file at a path the new base adds. `accept-positions` applies the same check to a hotfix move it
     records, and refuses, exit 5, on a checkout the move left stale. The lines below about a dirty checkout that stays
     with a NOTE hold only for a checkout on a detached head.
+  - **A clean checkout on base follows without a reset** (`move_live_checkout`, `attached`). A live checkout that was
+    clean on base just before the move is detached at the old commit, where its index and files already are, and then
+    checked out at the new one, both with `--no-overwrite-ignore`. It is not moved when it changed meanwhile, its HEAD
+    or base is not where the publish left it, a tracked file is marked assume-unchanged or skip-worktree, or an
+    untracked or ignored file is in the way of a path the new base adds (compared ignoring case and Unicode
+    normalisation). Nothing is then reset or discarded: one NOTE gives the reason and the commands to run, and no
+    restart runs or is requested. The clean state is not saved, so a resumed publish has none and takes the rules below.
   - **The live checkout.** `bin/land_v55/publish_landing.py` `publish_landing`, which publishes a lone squash (and each
     batch member after `publish_batch`), moves the team's live checkout onto base itself when this publish moved base
     from its recorded position (`move_live_checkout`; a batch member's publish, base already there, leaves it be): a
