@@ -29,10 +29,12 @@ def test_request_base(managed, tmp_path, issue):
     if issue != "missing":
         managed.files.ensure_folder(record.parent)
         managed.files.write_atomic(record, json.dumps(info))
-    managed.wuji_git.merge_bases.return_value = ["start"]
-    managed.wuji_git.is_ancestor.return_value = issue != "stale"
+    shared = {"HEAD", "refs/heads/zone/shared"}
+    managed.wuji_git.merge_bases.side_effect = lambda repo, *pair, **_: ["merge"] if set(pair) == shared else []
+    ancestors = set() if issue == "stale" else {("start", "merge"), ("start", "HEAD"), ("merge", "HEAD")}
+    managed.wuji_git.is_ancestor.side_effect = lambda repo, older, newer: (older, newer) in ancestors
     if issue == "valid":
-        assert jin_proof_base(root, ports=managed) == "start"
+        assert jin_proof_base(root, ports=managed) == "merge"
     else:
         with pytest.raises((ValueError, OSError)):
             jin_proof_base(root, ports=managed)
