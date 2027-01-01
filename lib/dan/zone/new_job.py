@@ -11,6 +11,7 @@ from dan.zone.record_path import record_path
 
 def new_job(root, o, *, ports):
     return {
+        **({"jin_base": o["jin_base"]} if o.get("jin_base") else {}),
         "ticket": f"{local_time(ports.clock).strftime('%Y%m%d-%H%M%S')}-{ports.nonce(3)}",
         "kind": "run", "class": o["class"], "key": o["key"], "command": o["cmd"],
         "worktree": str(root), "env": dict(ports.env),
