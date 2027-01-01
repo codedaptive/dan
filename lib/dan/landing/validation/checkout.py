@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import hashlib
+import unicodedata
+from itertools import accumulate
 from pathlib import Path
 
 from dan.landing.folders.changes import uncommitted
 from dan.landing.shared.commands import git, out
 from dan.landing.validation.changes import changed_since
-from dan.model.errors import ProcessError
+from dan.model.errors import GitError, ProcessError
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 from dan.zone.storage import is_file
@@ -52,7 +54,23 @@ def lfs_pointer_kept(ports: LandingPorts, repo: Path, base: str, line: str) -> s
     return pointer if fields.get("oid") == f"sha256:{digest}" else None
 
 
-def move_live_checkout(ports: LandingPorts, team: Team, old: str | None, tip: str) -> None:
+def tracked_changes(ports: LandingPorts, wt: str, revision: str, target: str) -> set[str]:
+    """The tracked paths of wt whose index or working file differs from revision, other than the LFS files kept for
+    target (lfs_pointer_kept)."""
+    history = ports.git_history
+    staged = set(history.changed_paths(wt, revision, staged=True))
+    unstaged = set(history.changed_paths(wt, revision)) - staged
+    if not unstaged:
+        return staged
+    status = history.status(wt, untracked="no")
+    return staged | {
+        path for path in unstaged
+        if status.get(path) != " M" or lfs_pointer_kept(ports, Path(wt), target, f" M {path}") is None
+    }
+
+
+def move_live_checkout(ports: LandingPorts, team: Team, old: str | None, tip: str,
+                       attached: tuple[str, str] | None = None) -> None:
     """At a publish, put team.repo's live checkout on the published base, so it shows the published code: `git checkout
     --detach <base>` (SPEC v5.5 §9 step 8). Once it has moved, the restarts the publish's diff
     from old to tip owes (_owed_restarts) follow: if the checkout holds v2/bin/codeteam2 and the diff touches loop
@@ -68,30 +86,25 @@ def move_live_checkout(ports: LandingPorts, team: Team, old: str | None, tip: st
     build-queue restarts it owes once moved. The base has already moved: a git status that fails (die's SystemExit,
     whose reason die has written to stderr) or a failed move, or a kept file's
     content not written back (OSError), is a NOTE and restarts nothing, and a restart or restart request that fails with
-    OSError is a NOTE; none is raised past the publish."""
+    OSError is a NOTE; none is raised past the publish.
+
+    attached is the (base ref, commit) of a checkout that was clean on base just before this publish moved base, so
+    its index and files are still that commit's while its HEAD names tip. It follows by _follow_attached_error
+    instead: nothing is reset or written back, and anything else is a NOTE that restarts and requests nothing."""
     base = team.m.get("base", "main")
-    try:
-        dirty = uncommitted(ports, {"tree": str(team.repo), "paths": ["."]}, except_records=True)
-    except (SystemExit, OSError, ProcessError) as ex:
-        promote_note(ports, team, f"live checkout {team.repo} not moved to {base} at {tip[:10]}: its git status failed: "
-                           f"{ex!r}")
-        return
-    kept = {line: pointer for line in dirty.splitlines() if (pointer := lfs_pointer_kept(ports, team.repo, base, line))}
-    paths = [path for line in dirty.splitlines() if line not in kept for path in line[3:].split(" -> ")]
-    if paths:
+    if not attached:
+        note = _detached_move_note(ports, team, base, old, tip)
+    elif error := _follow_attached_error(ports, team, base, old, attached, tip):
         owed = _owed_wording(*_owed_restarts(ports, team, old, tip))
-        promote_note(ports, team, f"live checkout {team.repo} not moved to {base} at {tip[:10]}: commit or restore its "
-                           f"uncommitted changes, then run git checkout --detach {base} there{owed}. Changed: "
-                           f"{' '.join(paths)}")
-        return
-    try:
-        error = _move_live_checkout_error(ports, team, base, {team.repo / line[3:]: pointer for line, pointer in kept.items()})
-    except OSError as ex:      # writing a kept file's content back failed; git lfs checkout restores it from the store
-        promote_note(ports, team, f"live checkout {team.repo} at {tip[:10]}: an LFS file's content was not written back "
-                           f"after the move: {ex!r}; run git lfs checkout there")
-        return
-    if error:
-        promote_note(ports, team, f"live checkout {team.repo} not moved to {base} at {tip[:10]}: {error}")
+        note = (f"live checkout {team.repo} not confirmed on {base} at {tip[:10]}: {error}. Nothing was reset or "
+                f"discarded; it was clean at {attached[1][:10]} before the publish. Preserve any work and move aside "
+                f"what is in the way. If HEAD is still on {base} with index and files at that commit, first run git "
+                f"checkout --detach --no-overwrite-ignore {attached[1]} there. Then run git checkout --detach "
+                f"--no-overwrite-ignore {tip}{owed}")
+    else:
+        note = ""
+    if note:
+        promote_note(ports, team, note)
         return
     loops, buildq, runners = _owed_restarts(ports, team, old, tip)
     if loops:
@@ -109,6 +122,95 @@ def move_live_checkout(ports: LandingPorts, team: Team, old: str | None, tip: st
             request_buildq_restart(ports, ports.buildq_dir(), tip, buildq)
         except OSError as ex:
             promote_note(ports, team, f"build queue restart not requested at {tip[:10]}: {ex!r}; restart it by hand")
+
+
+def _detached_move_note(ports: LandingPorts, team: Team, base: str, old: str | None, tip: str) -> str:
+    """Move a checkout whose git status is clean but for kept LFS files onto base; else the NOTE saying why not."""
+    stayed = f"live checkout {team.repo} not moved to {base} at {tip[:10]}"
+    try:
+        dirty = uncommitted(ports, {"tree": str(team.repo), "paths": ["."]}, except_records=True)
+    except (SystemExit, OSError, ProcessError) as ex:
+        return f"{stayed}: its git status failed: {ex!r}"
+    kept = {line: pointer for line in dirty.splitlines() if (pointer := lfs_pointer_kept(ports, team.repo, base, line))}
+    paths = [path for line in dirty.splitlines() if line not in kept for path in line[3:].split(" -> ")]
+    if paths:
+        owed = _owed_wording(*_owed_restarts(ports, team, old, tip))
+        return (f"{stayed}: commit or restore its uncommitted changes, then run git checkout --detach {base} "
+                f"there{owed}. Changed: {' '.join(paths)}")
+    try:
+        error = _move_live_checkout_error(ports, team, base,
+                                          {team.repo / line[3:]: pointer for line, pointer in kept.items()})
+    except OSError as ex:
+        return (f"live checkout {team.repo} at {tip[:10]}: an LFS file's content was not written back after the move: "
+                f"{ex!r}; run git lfs checkout there")
+    return f"{stayed}: {error}" if error else ""
+
+
+def _attached_state_error(ports: LandingPorts, team: Team, base: str, expected: str | None,
+                          attached: tuple[str, str]) -> str:
+    """Why attached, the (base ref, commit) from before the publish, is not what this publish moved, or git diff cannot
+    see every edit in the checkout; "" when neither."""
+    ref, old = attached
+    if ref != f"refs/heads/{base}" or expected not in (None, old):
+        return "the publish did not move the base it was clean on"
+    listed = git(ports, team.repo, "ls-files", "-v", "-z", check=False)
+    if listed.returncode:
+        return f"git ls-files failed: {listed.stderr.strip()}"
+    if hidden := [row[2:] for row in listed.stdout.split("\0") if row[:1] == "S" or row[:1].islower()]:
+        return f"git diff cannot see edits to {' '.join(hidden)}"
+    return ""
+
+
+def _folded(path: str) -> str:
+    """path as a file system that ignores case and Unicode normalization compares it."""
+    return unicodedata.normalize("NFD", unicodedata.normalize("NFD", path).casefold())
+
+
+def _collision_error(ports: LandingPorts, team: Team, old: str, tip: str) -> str:
+    """Why a path tip adds to old cannot be written: an untracked file, ignored ones included, is at it, at one of its
+    folders or under it; "" when none is. Paths compare _folded."""
+    added = {_folded(item.path) for item in ports.git_history.changes(str(team.repo), old, tip) if item.status == "A"}
+    if not added:
+        return ""
+    others = git(ports, team.repo, "ls-files", "--others", "-z", check=False)
+    if others.returncode:
+        return f"git ls-files failed: {others.stderr.strip()}"
+    folders = {folder for path in added for folder in list(accumulate(path.split("/"), "{}/{}".format))[:-1]}
+    blocking = []
+    for name in filter(None, others.stdout.split("\0")):
+        parts = list(accumulate(_folded(name.rstrip("/")).split("/"), "{}/{}".format))
+        if parts[-1] in folders or not added.isdisjoint(parts):
+            blocking.append(name)
+    return f"untracked or ignored files are in the way of what it adds: {' '.join(blocking)}" if blocking else ""
+
+
+def _follow_attached_error(ports: LandingPorts, team: Team, base: str, expected: str | None,
+                           attached: tuple[str, str], tip: str) -> str:
+    """Move a checkout that was clean on base, before base moved to tip, to a detached tip; "" when its HEAD, base,
+    index and tracked files then match tip, else the reason. git checks out the old commit, where the index and files
+    already are, which detaches HEAD from base without writing them, then checks out tip. With --no-overwrite-ignore
+    git refuses rather than overwrite an ignored file, also one that appears after _collision_error looked."""
+    history, repo, (ref, old) = ports.git_history, str(team.repo), attached
+    try:
+        if reason := (_attached_state_error(ports, team, base, expected, attached)
+                      or _collision_error(ports, team, old, tip)):
+            return reason
+        for commit, head in ((old, (ref, tip)), (tip, (None, old))):
+            if (history.symbolic_ref(repo), history.resolve(repo), history.resolve(repo, ref)) != (*head, tip):
+                return f"its HEAD or {base} is not where this publish left it"
+            if changed := tracked_changes(ports, repo, old, commit):
+                return f"it changed since it was clean, at {' '.join(sorted(changed))}"
+            moved = git(ports, team.repo, "checkout", "-q", "--detach", "--no-overwrite-ignore", commit, check=False)
+            if moved.returncode:
+                return (f"git checkout of {commit[:10]} failed, leaving HEAD at {history.resolve(repo)[:10]} and "
+                        f"{base} at {history.resolve(repo, ref)[:10]}: {moved.stderr.strip()}")
+        if (history.symbolic_ref(repo), history.resolve(repo), history.resolve(repo, ref)) != (None, tip, tip):
+            return f"its HEAD or {base} is not at that commit after the checkout"
+        if changed := tracked_changes(ports, repo, tip, tip):
+            return f"after the checkout it still differs at {' '.join(sorted(changed))}"
+    except (GitError, ProcessError, OSError, ValueError) as ex:
+        return str(ex)
+    return ""
 
 
 def _move_live_checkout_error(ports: LandingPorts, team: Team, base: str, kept: dict[Path, str]) -> str:

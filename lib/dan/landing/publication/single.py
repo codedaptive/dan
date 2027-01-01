@@ -58,7 +58,9 @@ def publish_landing(
     LANDING_FILE with integration on the landed merge and base unmoved, or already on that merge when only the read-back
     after the move failed. The tested tip is saved before base moves. `land-verdict <change> pass` retries the publish
     or finishes a matching move without duplicating the change's row at that commit. The live checkout
-    then moves onto base unless detached and dirty. Once it has moved, its loops restart, its landing
+    then moves onto base unless detached and dirty; one that was clean on base just before the move follows it
+    without resetting anything (move_live_checkout's attached, never saved, so a resumed publish has none).
+    Once it has moved, its loops restart, its landing
     runners are asked to restart and, in codeteam's own checkout, the build queue's restart is requested
     (move_live_checkout) if the diff from the recorded
     base touches their code (or there is no recorded base, or the diff or a program file cannot be read).
@@ -92,7 +94,7 @@ def publish_landing(
     base = team.m.get("base", "main")
     base_ref = f"refs/heads/{base}"
     expected = recorded_base(ports, team)
-    left, refused, target = [], None, published
+    left, refused, target, clean_at = [], None, published, []
     if published is None:
         left, refused, target = gate.publish(
             ports,
@@ -104,6 +106,7 @@ def publish_landing(
             passed=g7_passed,
             comments=comments_only,
             no_new_failure=no_new_failure,
+            clean_at=clean_at,
         )
     if published is not None and recheck:
         expected = rec["base"]
@@ -134,7 +137,7 @@ def publish_landing(
         die(ports, reason, GATE)
     record_positions(ports, team, {base_ref: target}, "publish")
     if target != expected:
-        move_live_checkout(ports, team, expected, target)
+        move_live_checkout(ports, team, expected, target, attached=clean_at[0] if clean_at else None)
         publication_journal.pack_refs(ports, team)
     approval_storage.mark_approval_published(ports, team, rec["zone"], rec["commit"])
     row = publication_rows.published_row(ports, rec, target, folder)

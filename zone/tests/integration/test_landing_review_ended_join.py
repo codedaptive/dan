@@ -227,7 +227,7 @@ def test_ended_joins_uncarried_own_work(tmp_path, monkeypatch, case):
                zone_boundary=base, paths=["app"], cut="2020-01-01T00:00:00+00:00")
     team.save_wo(rec)
     team.cfg["check_command"] = ["python3", "-c", "print('{\"exit\": 0}')"]
-    ports.jin = FakeJin(ports.clock, {}, recorded=False)
+    jin_processes(ports, monkeypatch, lambda _: {"exit": 0})
     check = Mock(wraps=ended.tool_check)
     join = Mock(wraps=ended.cmd_join)
     monkeypatch.setattr(ended, "tool_check", check)
