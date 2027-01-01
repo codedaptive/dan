@@ -1416,8 +1416,9 @@ it, `ccting` on PATH is used.
 
 - **Once per operation and worktree.** One operation syncs each real worktree path once, and that result, success or
   failure, holds for every Jin launch in the operation. A Buildq job keeps its operation when its proof is repeated.
-- **No second sync in the slot.** A launch from Land or zone-tool tells the `codeteam-slot` wrapper it starts that the
-  folder is already synced (`CODETEAM_TING_SYNCED`).
+- **No second sync in the slot.** A `ccjin prove` or `tests-for` launch from Land or zone-tool tells the
+  `codeteam-slot` wrapper it starts that the folder is already synced (`CODETEAM_TING_SYNCED`). A `ccjin proven`
+  launch still waits for the sync but carries no such handoff, and no launch passes on an inherited one.
 - **A failed sync starts no Jin.** The sync fails when Ting cannot be started, exits other than 0, or prints
   `Ting is building the index for ` on stdout, even with exit 0. The result is no verdict.
   - A `codeteam-land` command prints `<command> refused: <cause>; run it again` and exits 3.
