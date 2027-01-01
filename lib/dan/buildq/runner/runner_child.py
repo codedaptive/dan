@@ -79,7 +79,8 @@ class RunnerChild:
         log = self.q / f"{job['ticket']}.log"
         if job.get("jin2"):
             return self.ports.jin.start_prove(Path(job["worktree"]), level=proof_level(job["worktree"], env),
-                                              env=env, log=str(log), nice=nice, operation_id=job["operation_id"])
+                                              env=env, log=str(log), nice=nice, operation_id=job["operation_id"],
+                                              **({"base": job["jin_base"]} if job.get("jin_base") else {}))
         return self.ports.proc.start_job([job["tool"], "test", *flags, "--", *job["command"]],
                                          cwd=job.get("worktree"), env=env, new_session=True,
                                          stream=False, log=str(log), nice=nice)
