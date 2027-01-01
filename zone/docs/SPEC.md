@@ -1470,10 +1470,22 @@ Each call prints `ccjin run <words>`, then one line per check. The exit is 0 onl
 **The budget.** `zone-tool job submit` still refuses past `ZONE_WHOLE_BUDGET` plus grants (exit 5, the same text). The
 count of `whole[key]` rises only after a `zone-tool test` on a folder DIR, whatever its filter words, whose whole call (step 4) ran a check (`"answered": false`). The type-check call and the `--failed` calls
 never count, so one test counts at most one whole run. A run answered wholly from receipts costs nothing. Submit answers
-with no job and no guard when `ccjin proven` for the session's zone at the level answers proven; submit then prints the answer's receipts and `zone-test: PASS (exit 0, proven: no job)` and exits 0, with or without `--wait`. A read that cannot answer prints its error and is read as not proven. When the answer is not proven, the job is queued, and the runner runs it, or job submit's fallback does when no runner is live. On an owns lane the selection is the lane's zone at the level ("Reading the proof"; ADR 0251).
+with no job and no guard when `ccjin proven` for the session's zone at the level answers proven (not on a managed worktree that has a comparison base, "The comparison base" below: the job is always queued); submit then prints the answer's receipts and `zone-test: PASS (exit 0, proven: no job)` and exits 0, with or without `--wait`. A read that cannot answer prints its error and is read as not proven. When the answer is not proven, the job is queued, and the runner runs it, or job submit's fallback does when no runner is live. On an owns lane the selection is the lane's zone at the level ("Reading the proof"; ADR 0251).
 An answer selecting no check is not proven, nor is a nameless lane's zone or repo root, nor a folder zone with no own checks at the level, nor a scope that is an existing file or a folder that is no zone (neither asks ccjin), so the job goes on and `zone-tool test` exits 8 (2 for a nameless lane; for a file or a folder that is no zone, the exit of its one ccjin run). The type-check guard
 (`ZONE_CHECK_CMD` / `make check`) and the whole-rerun lock do not apply: step 2's level-`unit` `command` checks and
 step 3's `--failed` run take their place.
+
+**The comparison base.** zone-tool's `ccjin prove` (a job's proof, its fallback and `commit-record`) passes `--base` in
+a managed worktree of the team (`dan.zone.jin_proof_base`); elsewhere it passes none.
+- A request folder (`wo/<zone>/<name>`): the work order record's `zone_boundary`, else its `base`, moved to the merge
+  base with `zone/<zone>` once the zone has been merged in past it (`commit_own_base`). The base must be in HEAD's
+  history.
+- A zone folder (`zwt/<zone>`) or `jj-integration`: the merge base of HEAD and the team's base branch.
+- When no base can be worked out (the manifest cannot be verified against the folder, the record is missing or names
+  another folder or zone, or there is no common base), nothing falls back to HEAD: `job submit` prints
+  `ccjin comparison base unavailable: <cause>` and exits 5, and a run reports no verdict.
+- `ccjin proven` takes no base, so `job submit` does not use it to skip the job where there is one. A queued proof is
+  shared only between jobs with the same base.
 
 **Reading the proof.**
 - **A Jin 2.0 read is zone-wide** (zonetool #50652, Kong, via Orc-Dan #50687; ADR 0251). `ccjin proven` takes only
