@@ -13,8 +13,17 @@ from dan.program.landing import open_landing
 from dan.program.wujiflow import workflow
 
 
+def checkpoint_binary():
+    value = os.environ.get("CCWUJI_TEST_BINARY", "")
+    path = Path(value)
+    if not (path.is_absolute() and path.is_file() and os.access(path, os.X_OK)):
+        pytest.fail("CCWUJI_TEST_BINARY must be the absolute path of an executable checkpoint-capable ccwuji, "
+                    f"got {value!r}")
+    return value
+
+
 def real_request(tmp_path, monkeypatch, *, lock=False, extra=False, checkpoint=False):
-    binary = shutil.which("ccwuji")
+    binary = checkpoint_binary() if checkpoint else shutil.which("ccwuji")
     if binary is None:
         pytest.skip("ccwuji is not on PATH")
     for key in tuple(os.environ):

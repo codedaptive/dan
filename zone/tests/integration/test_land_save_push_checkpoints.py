@@ -2,12 +2,12 @@
 import json
 import os
 import shlex
-import shutil
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from real_requests import checkpoint_binary
 
 from dan.failures.parse_fault_line import parse_fault_line
 from dan.landing.checks.command import tool_check
@@ -57,11 +57,8 @@ def checkpoint(tmp_path, monkeypatch):
                         'heads_remote = "backup"\n[v2]\nsave_push = true\n'
                         '[land]\nenabled = true\nv55 = true\n'
                         '[[lanes]]\nname = "app"\npath = "app"\n')
-    binary = shutil.which("ccwuji")
-    if binary is None:
-        pytest.skip("ccwuji is not on PATH")
     ports = open_landing(Path(__file__).resolve().parents[3] / "bin")
-    ports.history = workflow(proc=ports.proc, files=ports.files, clock=ports.clock, binary=binary)
+    ports.history = workflow(proc=ports.proc, files=ports.files, clock=ports.clock, binary=checkpoint_binary())
     ports.home = tmp_path / "home"
     team = ports.team(manifest)
     team.m["land"]["jin"] = 0

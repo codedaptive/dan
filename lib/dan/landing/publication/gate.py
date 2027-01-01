@@ -63,8 +63,9 @@ def _require_reach_answer(ports, rec):
         die(ports, "G8: g7-run --second must pass before publishing", GATE)
 
 
-def publish(ports, team, rec, folder, expected, *, recheck, passed, comments, no_new_failure):
-    """On a refused move, release the approvals lock before the caller resets integration."""
+def publish(ports, team, rec, folder, expected, *, recheck, passed, comments, no_new_failure, clean_at=None):
+    """On a refused move, release the approvals lock before the caller resets integration. clean_at, a list, receives
+    what refuse_stale_checkout returns just before the move."""
     _require_reach_answer(ports, rec)
     base = team.m.get("base", "main")
     current = jin2(team.m)
@@ -86,7 +87,9 @@ def publish(ports, team, rec, folder, expected, *, recheck, passed, comments, no
             add_evidence(ports, team, evidence, tip)
             if integration_tip(ports, team, folder) != tip:
                 die(ports, "G8: integration moved after proof; nothing published", GATE)
-        refuse_stale_checkout(ports, team)
+        attached = refuse_stale_checkout(ports, team)
+        if clean_at is not None:
+            clean_at.append(attached)
         try:
             target = ports.history.publish(folder, base, team.integration, expected)
         except PublishRefused as refusal:
