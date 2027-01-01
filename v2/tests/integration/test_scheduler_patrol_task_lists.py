@@ -1,13 +1,20 @@
 # codechi:test zit
 """Exercise patrol delivery with in-memory task files, panes, mail and time."""
+import json
+from dataclasses import replace
+from unittest.mock import patch
+
 import pytest
 from dan.fakes.mailstore import FakeMailStore
 from dan.fakes.panes import FakePanes
 from dan.model.process import Result
 from dan.team.team import Team
+from dan.testing import scheduler as loop
+from dan.testing.patrol_records import work_tree
+from dan.testing.scheduler_panes import FakeHerdr
 from dan.testing.team import patrol_manifest, write_tasks, SAVE_PUSH_OFF
 
-from loop_support import make_runtime
+from loop_support import SCREEN_EMPTY, make_runtime
 
 
 
@@ -30,25 +37,31 @@ def list_patrol(tmp_path, team_inputs, bind_patrol):
     return build
 
 
-def test_integration_tick_delivers_mail_while_patrol_carries_lanes(tmp_path, team_inputs):
-    from dataclasses import replace
-    from dan.testing import scheduler as loop
-    from dan.testing.scheduler_panes import FakeHerdr
-    from loop_support import SCREEN_EMPTY
+@pytest.fixture
+def tick_team(tmp_path, team_inputs):
+    def build(idle):
+        manifest, settings, ports = team_inputs(tmp_path, product="fake", lanes=["alpha", "beta", "gamma"],
+                                                cfg={"patrol_min": 1, "gather_s": 0})
+        team = Team(manifest, settings, replace(ports, files=loop.files, clock=loop.clock), SAVE_PUSH_OFF)
+        team.t = patrol_manifest(team)
+        sessions = {session.key: session for session in team.sessions()}
+        herdr = FakeHerdr({s.agent: "idle" if key in idle else "absent" for key, s in sessions.items()})
+        herdr.screen = SCREEN_EMPTY
+        state = team.load_state()
+        for key, session in sessions.items():
+            herdr.births[session.agent] = 1000.0
+            state.setdefault(key, {})["identity"] = herdr.agent_identity(session.agent)
+        state["_patrol"] = {"at": loop.clock.now() - 1000}
+        team.save_state(state)
+        return team, sessions, herdr
 
-    manifest, settings, ports = team_inputs(tmp_path, product="fake", lanes=["alpha", "beta", "gamma"],
-                                            cfg={"patrol_min": 1, "gather_s": 0})
-    team = Team(manifest, settings, replace(ports, files=loop.files, clock=loop.clock), SAVE_PUSH_OFF)
-    team.t = patrol_manifest(team)
-    sessions = team.sessions()
-    gamma = next(session for session in sessions if session.key == "gamma")
-    herdr = FakeHerdr({session.agent: "idle" if session.key == "gamma" else "absent" for session in sessions})
-    herdr.screen = SCREEN_EMPTY
+    return build
+
+
+def test_integration_tick_delivers_mail_while_patrol_carries_lanes(tmp_path, tick_team):
+    team, sessions, herdr = tick_team({"gamma"})
+    gamma = sessions["gamma"]
     state = team.load_state()
-    for session in sessions:
-        herdr.births[session.agent] = 1000.0
-        state.setdefault(session.key, {})["identity"] = herdr.agent_identity(session.agent)
-    state["_patrol"] = {"at": loop.clock.now() - 1000}
     for lane, size in (("alpha", 600), ("beta", 1400), ("gamma", 600)):
         transcript = tmp_path / f"{lane}.jsonl"
         loop.write(transcript, "{}\n")
@@ -74,6 +87,44 @@ def test_integration_tick_delivers_mail_while_patrol_carries_lanes(tmp_path, tea
             break
     assert rt.files.exists(stamp)
     assert team.load_state()["_patrol"]["at"] == loop.clock.now()
+
+
+def test_integration_tick_after_patrol_of_ineligible_tree_delivers_and_keeps_held_mail(tick_team):
+    team, sessions, herdr = tick_team({"beta", "gamma"})
+    files = team.ports.files
+    files.ensure_folder(team.home / "held")
+    for key in ("orc", "beta"):
+        files.write_text(team.home / "held" / key, "")
+    store = FakeMailStore(loop.clock)
+    rt = make_runtime(team, log=lambda line: None, herdr=herdr, store=store)
+    git = rt.ports.git
+    tree = team.t.root / "wo" / "alpha" / "repair"
+    base = work_tree(rt.ports, tree, loop.clock.now() - 7200)
+    git.create_branch(str(tree), "zone/alpha", base)
+    loop.write(team.t.root / "land" / "wo" / "repair.json",
+               json.dumps({"wo": "repair", "zone": "alpha", "tree": str(tree), "v55": True}))
+
+    def next_tick():
+        loop.clock.sleep(5)
+        rt.tick()
+
+    with patch.object(git, "unmatched_commits", wraps=git.unmatched_commits) as history, \
+            patch.object(git, "status", wraps=git.status) as status:
+        rt.tick()
+        history.assert_any_call(str(tree), "zone/alpha", "HEAD")
+        lines = json.loads(files.read_text(team.dir / "patrol.json"))["lines"]
+        assert any(line.startswith("alpha: STALLED WORK ORDER repair,") for line in lines)
+        mail = {key: store.add("general", "sender", "REQUEST", sessions[key].display, key, "work")
+                for key in ("beta", "gamma")}
+        next_tick()
+        assert store.get(mail["gamma"])["state"] == "delivered"
+        assert store.get(mail["beta"])["state"] == "queued"
+        next_tick()
+        assert store.get(mail["beta"])["state"] == "queued"
+        files.remove(team.home / "held" / "beta")
+        next_tick()
+        assert store.get(mail["beta"])["state"] == "delivered"
+    assert str(tree) not in [read.args[0] for read in status.call_args_list]
 
 
 def test_integration_patrol_persists_start_before_findings_and_restart(list_patrol):
