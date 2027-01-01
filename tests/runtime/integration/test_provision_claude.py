@@ -127,6 +127,73 @@ def test_provision_claude_tracked_directory(init_git_team, tmp_path, capsys, col
         assert git("-C", str(launch), "status", "--porcelain") == ""
 
 
+def snapshot(path):
+    if path.is_symlink():
+        return ("link", str(path.readlink()))
+    if path.is_dir():
+        return {child.name: snapshot(child) for child in path.iterdir()}
+    return path.read_bytes() if path.exists() else None
+
+
+@pytest.mark.parametrize("case", [
+    "missing-hooks", "missing-tracked-name", "untracked-link", "untracked-dangling-link", "foreign-directory",
+])
+def test_provision_claude_refresh_only_worktree(init_git_team, tmp_path, case):
+    from dan.ports.session import WorktreePorts
+    from dan.runtime.recover_zone_claude import recover_zone_claude
+
+    _, git, make = init_git_team
+    session, team = make()
+    ports = WorktreePorts(files=session.ports.files, proc=session.ports.proc, git=session.ports.git)
+    old = tmp_path / "old-hooks"
+    old.mkdir()
+    (old / "keep").write_text("keep\n")
+    if case != "foreign-directory":
+        (team.repo / ".claude").mkdir()
+        (team.repo / ".claude/PROJECT.md").write_text("project\n")
+        if case == "missing-tracked-name":
+            (team.repo / ".claude/hooks").symlink_to(old)
+        git("add", ".claude")
+        git("commit", "-qm", "tracked claude")
+    for name in ("agents", "skills", "rules", "hooks", "commands"):
+        (team.home / "claude" / name).mkdir(parents=True)
+    (team.home / "claude/settings.json").write_text("{}\n")
+    app, neighbor = team.root / "zwt/app", team.root / "zwt/neighbor"
+    for zone in (app, neighbor):
+        git("worktree", "add", "-qb", zone.name, str(zone))
+    folder = app / ".claude"
+    if case == "foreign-directory":
+        folder.mkdir()
+        (folder / "settings.json").write_text('{"foreign": true}\n')
+    else:
+        for zone in (app, neighbor):
+            session.provision_claude(team, zone, team.ledger(zone.name) / "memory", quiet=True)
+            (zone / ".claude/hooks").unlink()
+        if case == "untracked-link":
+            (folder / "hooks").symlink_to(old)
+        elif case == "untracked-dangling-link":
+            (folder / "hooks").symlink_to(tmp_path / "gone")
+    exclude = team.repo / ".git/info/exclude"
+    excluded, neighbors, unrelated = snapshot(exclude), snapshot(neighbor / ".claude"), snapshot(old)
+    status = [git("-C", str(zone), "status", "--porcelain") for zone in (app, neighbor)]
+    expected = snapshot(folder)
+    if case == "missing-hooks":
+        expected["hooks"] = ("link", str(team.home / "claude/hooks"))
+
+    def refresh():
+        return recover_zone_claude(ports, app, team.home / "claude", team.ledger("app") / "memory")
+
+    assert refresh() is (case == "missing-hooks")
+    assert snapshot(folder) == expected
+    assert refresh() is False
+    assert snapshot(folder) == expected
+    assert snapshot(exclude) == excluded
+    assert snapshot(neighbor / ".claude") == neighbors
+    assert snapshot(old) == unrelated
+    assert not (tmp_path / "gone").exists()
+    assert [git("-C", str(zone), "status", "--porcelain") for zone in (app, neighbor)] == status
+
+
 @pytest.mark.parametrize("ignored,failure", [
     (set(), ""), ({"refocus"}, ""), ({"refocus", "zone-tests"}, ""),
     ({"refocus", "zone-tests"}, "symlink"), ({"refocus", "zone-tests"}, "check-ignore"),
