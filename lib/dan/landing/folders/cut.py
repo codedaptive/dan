@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sys
+from contextlib import suppress
 from pathlib import Path
 
 from dan.landing.folders.partners import wuji_base_reason
@@ -11,9 +12,11 @@ from dan.landing.folders.zones import ccwuji_folder_retry, ensure_zone_folder
 from dan.landing.landing.workspace import prepare
 from dan.landing.shared.commands import now, out
 from dan.runtime.provision import link_team_skills
+from dan.runtime.recover_zone_claude import recover_zone_claude
 from dan.landing.folders.ting_index import index_folder_later
 from dan.landing.wo_trees.links import root_links
 from dan.landing.folders.remove_owned_folder import remove_owned_folder
+from dan.manifest import reader
 from dan.ports.landing import LandingPorts
 from dan.ports.team import LandingTeam as Team
 
@@ -41,7 +44,7 @@ def wo_cut_folder(ports: LandingPorts, team: Team, zone: str, wo: str, paths: li
     Without it, refuse the cut, attempt to remove the folder and restore the prior record."""
     ensure_ccwuji_repo(ports, team)
     ports.git_history.prune_worktrees(str(team.repo))
-    zone_folder, bookmark = ensure_zone_folder(ports, team, zone, wait=True)
+    zone_folder, bookmark = _refresh_zone_folder(ports, team, zone)
     path = team.root / "wo" / zone / wo
     ports.files.ensure_folder(path.parent)
     root_links(ports, team, path)
@@ -83,6 +86,21 @@ def wo_cut_folder(ports: LandingPorts, team: Team, zone: str, wo: str, paths: li
     if refused:
         print(f"team skills not linked (the repo's .gitignore would show them): {', '.join(refused)}", file=sys.stderr)
     return path
+
+
+def _refresh_zone_folder(ports: LandingPorts, team: Team, zone: str) -> tuple[Path, str]:
+    existed = identical = False
+    with suppress(OSError):
+        existed = zone != "orc" and ports.files.is_dir(team.root / "zwt" / zone)
+    folder, bookmark = ensure_zone_folder(ports, team, zone, wait=True)
+    if existed and "product" in team.m:
+        root = Path(ports.files.expanduser(reader.session_root(team.m)))
+        with suppress(OSError):
+            identical = root.is_absolute() and ports.files.same_file(folder, root / "zwt" / zone)
+        if identical:
+            recover_zone_claude(ports, folder, root / "team" / "claude",
+                                root / "workcrews" / zone / "ledger" / "memory")
+    return folder, bookmark
 
 
 def _merge_base(ports: LandingPorts, repo: Path, path: Path, rec: dict, record: Path, prior: bytes | None) -> str:

@@ -16,8 +16,11 @@ from dan.model.git import Worktree
 from dan.paths.env_prefix import env_prefix
 from dan.paths.wuji import ccwuji_binary
 from dan.program.landing import open_landing
+from dan.program.session import open_session, runtime_ports
 from dan.testing.landing_folders import folder_case
 from dan.testing.landing_jobs import isolate
+
+CHECKOUT = Path(__file__).resolve().parents[3]
 
 
 @pytest.fixture
@@ -145,7 +148,8 @@ def test_cut_records_workspace_and_expanded_paths_before_add(setup):
     assert setup.ports.files.is_dir(setup.path) and setup.team.wo("w")["workspace"] == "rwt-w"
 
 
-def test_cut_registers_workspace_with_ccwuji(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.fixture
+def real_team(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     binary = shutil.which(ccwuji_binary(os.path.expanduser))
     if binary is None:
         pytest.skip("ccwuji is unavailable at the path used by the Wuji port")
@@ -171,17 +175,102 @@ def test_cut_registers_workspace_with_ccwuji(tmp_path: Path, monkeypatch: pytest
                  ("commit", "-m", "base")):
         subprocess.run(["git", *args], cwd=repo, check=True)
     manifest = tmp_path / "team.toml"
-    manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path}"\nbase = "main"\n'
-                        '[land]\nenabled = true\nv55 = true\n'
+    manifest.write_text(f'product = "throwaway"\nrepo = "{repo}"\nworktree_root = "{tmp_path}"\nbase = "main"\n'
+                        '[land]\nenabled = true\nv55 = true\nseed_index = false\n'
                         'root_files = ["v2/bin"]\n'
                         '[[lanes]]\nname = "app"\npath = "app"\n')
-    ports = open_landing(Path(__file__).resolve().parents[3] / "bin")
-    team = ports.team(manifest)
+    ports = open_landing(CHECKOUT / "bin")
+    return manifest, ports, ports.team(manifest)
+
+
+def test_cut_registers_workspace_with_ccwuji(real_team) -> None:
+    _, ports, team = real_team
     path = cut.wo_cut_folder(ports, team, "app", "CUT", None)
     assert ports.history.wuji.status(path)["request"] == "rwt-CUT"
     assert team.wo("CUT")["workspace"] == "rwt-CUT"
     assert (path / "v2/bin/codeteam2").is_file()
     assert not (path / "other").exists()
+
+
+def write_root_form(manifest: Path, tmp_path: Path, root: str) -> None:
+    if root == "alias":
+        (tmp_path / "alias").symlink_to(tmp_path)
+    explicit = f'worktree_root = "{tmp_path}"\n'
+    line = {"explicit": explicit, "alias": f'worktree_root = "{tmp_path}/alias"\n',
+            "empty": 'worktree_root = ""\n'}.get(root, "")
+    manifest.write_text(manifest.read_text().replace(explicit, line))
+
+
+def other_destination(runtime_root: Path, tmp_path: Path, root: str) -> list[Path]:
+    if root not in ("omitted", "unresolvable"):
+        return []
+    (runtime_root / "zwt/app").mkdir(parents=True)
+    (runtime_root / "zwt/app/sentinel").write_text("theirs\n")
+    if root == "omitted":
+        return [runtime_root]
+    moved = runtime_root.rename(tmp_path / "moved")
+    runtime_root.symlink_to(runtime_root)
+    return [moved]
+
+
+def contents(folders: list[Path]) -> list:
+    return [(str(p), p.is_file() and p.read_bytes()) for folder in folders for p in sorted(folder.rglob("*"))]
+
+
+@pytest.mark.parametrize("missing,root", [
+    pytest.param(".claude/hooks", "explicit", id="missing-hooks"),
+    pytest.param(".claude", "explicit", id="missing-claude"),
+    pytest.param(".claude", "alias", id="identity-alias"),
+    pytest.param(".claude", "omitted", id="identity-omitted"),
+    pytest.param(".claude", "empty", id="identity-empty"),
+    pytest.param(".claude", "unresolvable", id="identity-unresolvable"),
+])
+def test_cut_refresh_recovers_existing_zone_hooks(real_team, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                  missing: str, root: str) -> None:
+    manifest, ports, _ = real_team
+    monkeypatch.chdir(tmp_path)
+    write_root_form(manifest, tmp_path, root)
+    team, recovers = ports.team(manifest), root in ("explicit", "alias")
+    cut.wo_cut_folder(ports, team, "app", "BEFORE", None)
+    if root == "empty":
+        monkeypatch.chdir(team.root)
+    zone, session = team.root / "zwt/app", open_session(runtime_ports(checkout=CHECKOUT), "")
+    provisioned, claude, foreign = session.Team(manifest), zone / ".claude", tmp_path / "foreign"
+    for home in (team.root / "team/claude", provisioned.home / "claude"):
+        for name in ("hooks", "rules"):
+            (home / name).mkdir(parents=True, exist_ok=True)
+        (home / "settings.json").write_text("{}\n")
+    expected = {name: str(provisioned.home / "claude" / name) for name in ("hooks", "rules", "settings.json")}
+    expected["agent-memory"] = str(provisioned.ledger("app") / "memory")
+    session.provision_claude(provisioned, zone, Path(expected["agent-memory"]))
+    assert {name: os.readlink(claude / name) for name in expected} == expected
+
+    aside, local, exclude = tmp_path / "aside", zone / "local", tmp_path / "repo/.git/info/exclude"
+    for folder in (aside, foreign, local):
+        folder.mkdir()
+    (zone / missing).rename(aside / "missing")
+    (local / ".gitignore").write_text("*\n")
+    (local / "file").write_text("mine\n")
+    (local / "link").symlink_to(foreign)
+    if missing == ".claude/hooks":
+        (claude / "rules").rename(aside / "rules")
+        (claude / "rules").symlink_to(foreign)
+        (claude / "settings.json").rename(aside / "settings.json")
+        (claude / "settings.json").write_text("local settings\n")
+        expected |= {"rules": str(foreign), "settings.json": "local settings\n"}
+    watched = other_destination(provisioned.root, tmp_path, root)
+    if not recovers:
+        watched.append(team.root / "workcrews")
+        expected = dict.fromkeys(expected)
+    before, excluded = contents(watched), exclude.read_bytes()
+    request = cut.wo_cut_folder(ports, team, "app", "AFTER", None)
+    assert exclude.read_bytes() == excluded
+    assert contents(watched) == before
+    assert os.path.lexists(claude) is recovers
+    assert not os.path.lexists(request / ".claude/hooks")
+    paths = [claude / name for name in expected] + [local / "file", local / "link"]
+    found = [os.readlink(p) if p.is_symlink() else p.read_text() if p.is_file() else None for p in paths]
+    assert found == [*expected.values(), "mine\n", str(foreign)]
 
 
 @pytest.mark.parametrize(
