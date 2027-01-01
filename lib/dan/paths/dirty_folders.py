@@ -1,5 +1,6 @@
 import json
 from dataclasses import replace
+from datetime import datetime
 from functools import cache
 from os.path import normpath
 from pathlib import Path
@@ -90,12 +91,46 @@ def _zone(record: dict) -> str | None:
     return zone if isinstance(zone, str) else None
 
 
-def _record_rows(files, git, readable: dict) -> tuple[set[DirtyFolder], set[DirtyFolder]]:
+def _named(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _cut(name: str, record: dict) -> tuple | None:
+    request = _stem(name)
+    zone, workspace, branch = (record.get(key) for key in ("zone", "workspace", "branch"))
+    if not (_named(request) and record.get("wo", request) == request and _named(zone)):
+        return None
+    if not (_named(workspace) or _named(branch)):
+        return None
+    try:
+        instant = datetime.fromisoformat(record["cut"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return None if instant.utcoffset() is None else (request, zone, workspace, branch, instant)
+
+
+def _unsettled_trees(readable: dict, unreadable: set[str]) -> set[str]:
+    stems = {_stem(name) for name in unreadable}
+    cuts, unsettled = {}, set()
+    for name, record in readable.items():
+        tree, cut = normpath(record["tree"]), _cut(name, record)
+        if "held" in record or _stem(name) in stems or tree in cuts and (cut is None or cut != cuts[tree]):
+            unsettled.add(tree)
+        cuts[tree] = cut
+    return unsettled
+
+
+def _withheld(record: dict, unsettled: set[str]) -> bool:
+    return normpath(record["tree"]) in unsettled or (
+        "retired_reason" in record and not _named(record.get("removed_by")))
+
+
+def _record_rows(files, git, readable: dict, unsettled: set[str]) -> tuple[set[DirtyFolder], set[DirtyFolder]]:
     is_dir = cache(files.is_dir)
     residue, active = set(), set()
     for name, record in readable.items():
         state = _state(name, record)
-        if not is_dir(record["tree"]):
+        if not is_dir(record["tree"]) or state == "retired" and _withheld(record, unsettled):
             continue
         row = DirtyFolder(
             record["tree"], f"on-disk-after-{state}" if state else "on-disk-unjoined", CLEAN_COMMAND,
@@ -129,9 +164,10 @@ def dirty_folders(files, git, records: str | Path, *, publication=None) -> Dirty
     team_root = directory.parent.parent
     readable, unreadable = _records(files, directory)
     unreadable_paths = set(_unreadable_paths(files, team_root / "wo", unreadable))
-    residue, active = _record_rows(files, git, readable)
+    unsettled = _unsettled_trees(readable, unreadable) | set(map(str, unreadable_paths))
+    residue, active = _record_rows(files, git, readable, unsettled)
     zones = {zone for record in readable.values() if (zone := _zone(record)) is not None}
-    for path in unreadable_paths - {Path(record["tree"]) for record in readable.values()}:
+    for path in unreadable_paths - {Path(normpath(record["tree"])) for record in readable.values()}:
         zones.add(path.parent.name)
         residue.add(DirtyFolder(str(path), "unreadable-record", CLEAN_COMMAND, path.parent.name, path.name))
     kept = _kept(files, team_root, zones)
