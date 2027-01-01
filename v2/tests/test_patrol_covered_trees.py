@@ -23,15 +23,16 @@ def test_covered_tree_missing_fields(patrol_inputs, tmp_path, rec):
     assert covered_tree(patrol_inputs(tmp_path), rec, frozenset()) is False
 
 
-@pytest.mark.parametrize("case,expect_stalled", [
-    pytest.param("covered", False, id="clean-rowless-covered"),
-    pytest.param("unpicked", True, id="unpicked-commit"),
-    pytest.param("dirty", True, id="untracked-file"),
-    pytest.param("ledger", True, id="working-ledger-row"),
-    pytest.param("cherry-error", True, id="failed-cherry-read"),
-    pytest.param("status-error", True, id="failed-status-read"),
+@pytest.mark.parametrize("case,expect_stalled,expect_covered,expect_status", [
+    pytest.param("covered", False, True, True, id="clean-rowless-covered"),
+    pytest.param("unpicked", True, False, False, id="unpicked-commit"),
+    pytest.param("no-own-commit", False, False, False, id="no-own-commit"),
+    pytest.param("dirty", True, False, True, id="untracked-file"),
+    pytest.param("ledger", True, False, None, id="working-ledger-row"),
+    pytest.param("cherry-error", True, False, None, id="failed-cherry-read"),
+    pytest.param("status-error", True, False, True, id="failed-status-read"),
 ])
-def test_covered_trees(patrol_inputs, tmp_path, case, expect_stalled):
+def test_covered_trees(patrol_inputs, tmp_path, case, expect_stalled, expect_covered, expect_status):
     root = tmp_path / "team"
     tree = root / "wo" / "alpha" / "repair"
     ports = patrol_inputs(root / "land/wo")
@@ -46,12 +47,13 @@ def test_covered_trees(patrol_inputs, tmp_path, case, expect_stalled):
     git.stage(repo)
     zone_commit = git.commit(repo, "zone change")
     git.checkout(repo, base, detached=True)
-    git.working(repo).files["change"] = b"other patch" if case == "unpicked" else b"same patch"
-    git.stage(repo)
-    head_commit = git.commit(repo, "work change")
+    if case != "no-own-commit":
+        git.working(repo).files["change"] = b"other patch" if case == "unpicked" else b"same patch"
+        git.stage(repo)
+        git.commit(repo, "work change")
     ports.clock.wall_ns = round(now * 1_000_000_000)
-    assert head_commit != zone_commit
-    assert git.count_since(repo, "zone/alpha") == 1
+    assert git.resolve(repo) != zone_commit
+    assert git.count_since(repo, "zone/alpha") == (0 if case == "no-own-commit" else 1)
     assert bool(git.unmatched_commits(repo, "zone/alpha", "HEAD")) == (case == "unpicked")
     if case == "dirty":
         git.working(repo).files["untracked"] = b"x"
@@ -64,14 +66,15 @@ def test_covered_trees(patrol_inputs, tmp_path, case, expect_stalled):
     assert ledgered == (frozenset({tree}) if case == "ledger" else frozenset())
     method = {"cherry-error": "unmatched_commits", "status-error": "status"}.get(case)
     failure = patch.object(git, method, side_effect=GitError("read failed")) if method else nullcontext()
-    with failure:
+    with failure, patch.object(git, "status", wraps=git.status) as status:
         lines = stalled_work_orders(ports, root / "land", {"alpha": "absent"}, {}, {}, now,
                                     records=[rec], ledgered=ledgered)
         parked = parked_list([rec], None, now, covered=lambda r: covered_tree(ports, r, ledgered))
     if expect_stalled:
         assert len(lines) == 1
         assert lines[0].startswith("alpha: STALLED WORK ORDER repair,")
-        assert parked is None
     else:
         assert lines == []
-        assert parked == "HELD ON PURPOSE: repair (alpha): covered, kept"
+    assert parked == ("HELD ON PURPOSE: repair (alpha): covered, kept" if expect_covered else None)
+    if expect_status is not None:
+        assert status.called is expect_status
