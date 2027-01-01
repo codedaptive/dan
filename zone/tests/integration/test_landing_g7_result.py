@@ -16,8 +16,9 @@ from dan.testing.wujiflow import approved_landing
 from test_landing_sets_held import make_held_set_case
 
 
-@pytest.mark.parametrize("jin", [0, 2], ids=["jin0", "jin2"])
-def test_batch_publishes_g7_evidence(tmp_path, monkeypatch, jin):
+@pytest.mark.parametrize("jin, attached", [(0, False), (2, False), (0, True)],
+                         ids=["jin0", "jin2", "jin0-attached"])
+def test_batch_publishes_g7_evidence(tmp_path, monkeypatch, capsys, jin, attached):
     if shutil.which(ccwuji_binary(os.path.expanduser)) is None:
         pytest.skip("ccwuji is unavailable at the path used by the Wuji port")
     ports, team, git, repo, app, web, _, _ = make_held_set_case(
@@ -52,8 +53,23 @@ def test_batch_publishes_g7_evidence(tmp_path, monkeypatch, jin):
         cmd_g7_run(ports, team, SimpleNamespace(step=None))
     assert result.value.code == 0
     rec = json.loads((team.dir / LANDING_FILE).read_text())
-    git(repo, "checkout", "--detach")
+    if attached:
+        team.m["land"]["notify"] = "true"
+        assert git(repo, "rev-parse", "--symbolic-full-name", "HEAD") == "refs/heads/main"
+        assert git(repo, "rev-parse", "HEAD") == base
+        assert git(repo, "status", "--porcelain", "--untracked-files=no") == ""
+        assert not (repo / "app/file").exists() and not (repo / "web/file").exists()
+    else:
+        git(repo, "checkout", "--detach")
+    capsys.readouterr()
     publish_batch(ports, team, rec, integration, g7_passed=True)
+    if attached:
+        assert git(repo, "rev-parse", "--symbolic-full-name", "HEAD") == "HEAD"
+        assert git(repo, "rev-parse", "HEAD") == git(repo, "rev-parse", "main") == members[-1]["position"]
+        assert git(repo, "status", "--porcelain", "--untracked-files=no") == ""
+        assert (repo / "app/file").read_text() == "app\n"
+        assert (repo / "web/file").read_text() == "web\n"
+        assert f"live checkout {team.repo}" not in capsys.readouterr().err
     rows = [json.loads(line) for line in (team.dir / PUBLISHED_FILE).read_text().splitlines()]
     assert [row["zone"] for row in rows] == ["app", "web"]
     jobs = [json.loads(line) for line in (team.root / "land" / "docs-queue.jsonl").read_text().splitlines()]
