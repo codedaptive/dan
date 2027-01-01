@@ -80,7 +80,7 @@ def publish_batch(
     base = team.m.get("base", "main")
     base_ref = f"refs/heads/{base}"
     expected = recorded_base(ports, team)
-    left, refused, target = [], None, published
+    left, refused, target, clean_at = [], None, published, []
     if published is None:
         left, refused, target = gate.publish(
             ports,
@@ -92,6 +92,7 @@ def publish_batch(
             passed=g7_passed,
             comments=comments_only,
             no_new_failure=no_new_failure,
+            clean_at=clean_at,
         )
     if published is not None:
         expected = rec["base"]
@@ -110,7 +111,7 @@ def publish_batch(
     checks_owed.off_path_fix_forward(ports, team, rec, [], owe_only=True)
     checks_owed.file_placeless(ports, team, rec)
     if target != expected:
-        move_live_checkout(ports, team, expected, target)
+        move_live_checkout(ports, team, expected, target, attached=clean_at[0] if clean_at else None)
         publication_journal.pack_refs(ports, team)
     _publish_members(ports, team, members, rec, folder, step, target)
 
