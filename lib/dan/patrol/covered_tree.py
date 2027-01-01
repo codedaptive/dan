@@ -16,8 +16,8 @@ def covered_tree(ports, rec, ledgered) -> bool:
     if not since or tree in ledgered:
         return False
     try:
-        return bool(directory(ports.files, tree) and not ports.git.status(str(tree))
-                    and ports.git.count_since(str(tree), since) > 0
-                    and not ports.git.unmatched_commits(str(tree), since, "HEAD"))
+        return bool(directory(ports.files, tree) and ports.git.count_since(str(tree), since) > 0
+                    and not ports.git.unmatched_commits(str(tree), since, "HEAD")
+                    and not ports.git.status(str(tree)))
     except (GitError, ValueError, OSError):
         return False
