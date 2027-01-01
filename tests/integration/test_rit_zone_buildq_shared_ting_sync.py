@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from dan.zone.ccjin_exit import NO_VERDICT
-from zone_buildq_shared_ting_fixture import WrapperSync
+from fixtures.zone_buildq_shared_ting_fixture import WrapperSync
 
 
 @pytest.fixture
