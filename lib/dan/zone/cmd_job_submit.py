@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 from dan.jin.argv import proof_level
-from dan.model.errors import CouldNotRunRefusal, JinError, LockStall
+from dan.model.errors import CouldNotRunRefusal, GitError, JinError, LockStall
 from dan.zone._zone_dir import _zone_dir
 from dan.zone.answer_from_record import answer_from_record
 from dan.zone.ccjin_unselected import ccjin_unselected
@@ -15,6 +15,7 @@ from dan.zone.enqueue import enqueue
 from dan.zone.ensure_runner import ensure_runner
 from dan.zone.guard_paths import guard_paths
 from dan.zone.guard_run import guard_run
+from dan.zone.jin_proof_base import jin_proof_base
 from dan.zone.jin_team import jin_team
 from dan.zone.lane_nameless import lane_nameless
 from dan.zone.new_job import new_job
@@ -86,7 +87,14 @@ def cmd_job_submit(args, *, ports):
     if use_jin and ports.which("ccjin", path=ports.env.get("PATH", "")) is None:
         print("zone-tool: ccjin is not on PATH, so the runner cannot start ccjin prove", file=sys.stderr)
         return 2
-    if use_jin and _proven(root, ports=ports):
+    if use_jin:
+        try:
+            o["jin_base"] = jin_proof_base(root, ports=ports)
+        except (GitError, OSError, ValueError) as error:
+            print(f"ccjin comparison base unavailable: {error}", file=sys.stderr)
+            return REFUSED
+    # proven has no --base. Only prove can check a managed work order's changes.
+    if use_jin and not o["jin_base"] and _proven(root, ports=ports):
         return 0
     return _submit(root, o, test_args, deadline, use_jin, refusal, ports=ports)
 

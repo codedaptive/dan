@@ -14,7 +14,8 @@ def _identical(j, job):
 
 
 def _same_prove(j, job):
-    return (_live(j, job) and j.get("stopped") is None and j.get("class") == job.get("class")
+    return (_live(j, job) and j.get("stopped") is None
+            and j.get("jin_base") == job.get("jin_base") and j.get("class") == job.get("class")
             and proof_level(j["worktree"], j.get("env") or {}) == proof_level(job["worktree"], job.get("env") or {}))
 
 
