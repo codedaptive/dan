@@ -1580,6 +1580,7 @@ once the runner marks it running: it execs `bin/buildq/slot/run_tool.py`, which 
 | `key` str | the record key (run); `"slot <tool>"` (slot) |
 | `command` [str] | argv: after `--` for a run job; `[tool, *args]` for a slot job |
 | `worktree` str or null | the git top level of the submitter's folder |
+| `jin_base` str, absent without one | the comparison base `job submit` recorded for a Jin proof; the Buildq runner passes it to `ccjin prove` as `--base` |
 | `env` {str: str} | run: the submitter's environment while the job is queued or running, adopted and fallback jobs included, so a job can be re-run exactly (Bob, Q-18), except secret values: a variable whose name matches the secret-name list (one list, which creator can extend; today names holding `TOKEN`, `KEY`, `PASS`, `SECRET`, `AUTH`, `CRED`, `COOKIE` or `DSN`) is stored by name only, marked dropped, and a rerun takes its value from the runner's own environment at that moment, failing with the variable's name when the runner lacks it (buildq 7c931ca93, creator's security order #39968; Orc-Dan #40070; ADR 0170); `{}` once it settles (done or broken, a cancel included), and the runner empties every settled record already in Q when it starts (D560); slot: `{}`. The deck never shows it (S-16) |
 | `team` str or null | the first `team-<x>` folder in `worktree`. The runner takes a job's team from this field when it is a non-empty string, else from that folder; a job with neither has no team |
 | `session` str or null | `CODETEAM_SESSION`; empty is null |
