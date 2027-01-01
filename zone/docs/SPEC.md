@@ -1506,6 +1506,10 @@ a managed worktree of the team (`dan.zone.jin_proof_base`); elsewhere it passes 
   `ccjin comparison base unavailable: <cause>` and exits 5, and a run reports no verdict.
 - `ccjin proven` takes no base, so `job submit` does not use it to skip the job where there is one. A queued proof is
   shared only between jobs with the same base.
+- `test-status` and `covered` do not read `ccjin proven` where there is a comparison base, or where none can be worked
+  out: they print why (`ccjin proven cannot answer: it accepts no comparison base, and this worktree is compared with
+  <base>`, or `ccjin comparison base unavailable: <cause>`) and exit 2. The `ccjin proven` reads described under
+  "Reading the proof" hold only for a worktree with no comparison base.
 
 **Reading the proof.**
 - **A Jin 2.0 read is zone-wide** (zonetool #50652, Kong, via Orc-Dan #50687; ADR 0251). `ccjin proven` takes only
