@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 from dan.model.errors import JinError, ProcessError
+from dan.zone.ccjin_read_refusal import ccjin_read_refusal
 from dan.zone.ccjin_zone import ccjin_zone
 from dan.zone.code_hash import code_hash
 from dan.zone.constants import PASSING
@@ -43,6 +44,9 @@ def cmd_covered(args, *, ports):
 
 def _proven(root, ports):
     if lane_nameless(ports=ports):
+        return 2
+    if refusal := ccjin_read_refusal(root, ports=ports):
+        print(refusal, file=sys.stderr)
         return 2
     try:
         answer = ports.jin.proven(root, level="zut", zone=ccjin_zone(ports=ports), env=ports.env)
