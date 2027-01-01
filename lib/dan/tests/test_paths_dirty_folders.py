@@ -1,5 +1,6 @@
 # codechi:test zut
 import json
+from os.path import normpath
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -37,6 +38,8 @@ from dan.paths.dirty_folders import CLEAN_COMMAND, dirty_folders
     pytest.param({"x.landed.json": {}}, ["/t/wo/x/a/b/__pycache__"], "", [
         DirtyFolder("/t/wo/x", "on-disk-after-landed", "make zone-clean")], id="deep-not-scanned"),
     pytest.param({"x.landed.json": {}}, ["/t/wo/x/target"], "kept: /t/wo/x 2026-12-23 waits for review\n", [], id="kept"),
+    pytest.param({"heron.retired.json": {}}, ["/t/wo/x/target"], "kept: /t/wo/x 2031-05-06 otter asks\n", [],
+        id="kept-retired"),
     pytest.param({}, [], "", [], id="empty"),
     pytest.param({"x.txt": {}, "nested/x.landed.json": {}}, ["/t/wo/x"], "", [], id="direct-json-only"),
     )],
@@ -71,6 +74,10 @@ from dan.paths.dirty_folders import CLEAN_COMMAND, dirty_folders
         DirtyFolder("/t/wo/loop/y", "unreadable-record", "make zone-clean"),
         DirtyFolder("/t/wo/shared/y", "unreadable-record", "make zone-clean")],
         (), {"y.json": "{"}, ("y.json",), (("y.json", None),), id="multiple-zones"),
+    pytest.param({"heron.retired.json": {"held": {"because": "otter review", "at": "2031-05-07T10:00:00+00:00"}}},
+        ["/t/wo/x/target", "/t/wo/shared/otter"], "", [
+        DirtyFolder("/t/wo/shared/otter", "unreadable-record", "make zone-clean")],
+        (), {"otter.json": "{"}, ("otter.json",), (("otter.json", "shared"),), id="held-beside-unreadable"),
     pytest.param({"x.landed.json": {"paths": ["../y"]}}, ["/t/wo/x", "/t/wo/y/target"], "", [
         DirtyFolder("/t/wo/x", "on-disk-after-landed", "make zone-clean")],
         (), {}, (), (), id="path-escape"),
@@ -192,3 +199,62 @@ def test_dirty_folders_with_publication(name, fields, observation, expected_rows
         assert scan.unjoined == ()
     assert scan.unreadable == (("alpha.json",) if isinstance(fields, str) else ())
     assert scan.unreadable_zones == ((("alpha.json", "shared"),) if isinstance(fields, str) else ())
+
+
+HERON = {"wo": "heron", "zone": "shared", "tree": "/t/wo/shared/heron", "workspace": "rwt-heron",
+         "cut": "2031-05-06T07:08:09+00:00"}
+HELD = {"because": "otter review", "at": "2031-05-07T10:00:00+00:00"}
+KEPT_REASON = "folder kept: 2 paths no request tip holds"
+LATER = "2031-05-08T07:08:09+00:00"
+RETIRED = (("build-output:target", "retired-before-join"), ("on-disk-after-retired", "retired-before-join"))
+LIVE = (("build-output:target", "unjoined"), ("on-disk-unjoined", "unjoined"))
+JOINED = (("build-output:target", "joined"), ("on-disk-after-joined", "joined"))
+BRANCH_ONLY = {"workspace": None, "branch": "wo/shared/heron"}
+
+
+@pytest.mark.parametrize("retired,live,rows,unjoined", [
+    pytest.param({}, None, RETIRED, (), id="standalone"),
+    pytest.param({"retired_reason": KEPT_REASON, "removed_by": "folder-remove"}, None, RETIRED, (),
+        id="reason-with-remover"),
+    pytest.param({"held": HELD}, None, (), (), id="held"),
+    pytest.param({"held": HELD}, {}, (), LIVE, id="held-beside-live"),
+    pytest.param(None, {"retired": LATER, "held": HELD}, (), (), id="held-inline-retired"),
+    pytest.param({"retired_reason": KEPT_REASON}, None, (), (), id="reason-without-remover"),
+    pytest.param({"retired_reason": "abandoned, remove this folder"}, None, (), (), id="reason-prose-not-parsed"),
+    pytest.param({}, {}, RETIRED, LIVE, id="same-cut"),
+    pytest.param({}, {"cut": "2031-05-06T09:08:09+02:00"}, RETIRED, LIVE, id="same-instant-other-offset"),
+    pytest.param({}, {"tree": "/t/wo/shared/./heron"}, RETIRED, LIVE, id="same-normalized-tree"),
+    pytest.param({}, {"tree": "/t/wo/shared/./heron", "cut": LATER}, (), LIVE,
+        id="superseded-by-later-cut-normalized-tree"),
+    pytest.param(BRANCH_ONLY, BRANCH_ONLY, RETIRED, LIVE, id="same-branch"),
+    pytest.param({}, {"cut": LATER}, (), LIVE, id="superseded-by-later-cut"),
+    pytest.param({}, {"cut": LATER, "joined": LATER}, JOINED, (), id="superseded-by-joined-later-cut"),
+    pytest.param({}, {"cut": "2031-05-06T07:08:09+01:00"}, (), LIVE, id="same-clock-other-instant"),
+    pytest.param({"cut": "2031-05-06T07:08:09"}, {"cut": "2031-05-06T07:08:09"}, (), LIVE, id="naive-cuts"),
+    pytest.param({"cut": "heron-dawn"}, {"cut": "heron-dawn"}, (), LIVE, id="invalid-cuts"),
+    pytest.param({"cut": None}, {"cut": None}, (), LIVE, id="absent-cuts"),
+    pytest.param({}, {"wo": "otter"}, (), LIVE, id="other-wo"),
+    pytest.param({}, {"zone": "loop"}, (), LIVE, id="other-zone"),
+    pytest.param({}, {"workspace": "rwt-otter"}, (), LIVE, id="other-workspace"),
+    pytest.param(BRANCH_ONLY, {**BRANCH_ONLY, "branch": "wo/shared/otter"}, (), LIVE, id="other-branch"),
+])
+def test_dirty_folders_retirement_duty(retired, live, rows, unjoined):
+    clock = FakeClock()
+    files = FakeFiles(clock=clock)
+    git = FakeGit(clock)
+    git.init(HERON["tree"])
+    files.ensure_folder(Path(HERON["tree"]) / "target")
+    records_dir = Path("/t/land/wo")
+    files.ensure_folder(records_dir)
+    for name, fields in (("heron.retired.json", retired), ("heron.json", live)):
+        if fields is not None:
+            record = {key: value for key, value in {**HERON, **fields}.items() if value is not None}
+            files.write_text(records_dir / name, json.dumps(record))
+
+    scan = dirty_folders(files, git, records_dir)
+
+    assert tuple((row.why, row.state) for row in scan.rows) == rows
+    assert tuple((row.why, row.state) for row in scan.unjoined) == unjoined
+    assert {(normpath(row.folder), row.request, row.command) for row in (*scan.rows, *scan.unjoined)} <= {
+        (HERON["tree"], "heron", "make zone-clean")}
+    assert scan.unreadable == ()
