@@ -2573,7 +2573,8 @@ ADR 0182 records the readings below.
    - a request lead's start, which hooks refuse.
 
    The check lists each of the team's landed, joined or retired requests whose folder is still on disk or holds
-   build output. A folder with a kept-on-purpose line (step 4) is left out. Each listed folder is judged by its state
+   build output. A folder with a kept-on-purpose line (step 4) is left out. So is a retired request whose
+   retirement is held or cannot be settled from the records (zone/docs/SPEC.md, `dirty_folders`). Each listed folder is judged by its state
    (creator #65697 and #65698, hooks #65738; ADR 0294):
    - **Joined, waiting on its zone tests or verified push.** This is active work. It refuses nothing, anywhere, its
      own lane included.
